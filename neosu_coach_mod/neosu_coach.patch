@@ -1,8 +1,16 @@
 diff --git a/src/App/Neomod/BeatmapInterface.cpp b/src/App/Neomod/BeatmapInterface.cpp
-index e8ac795..81f6ff0 100644
+index e8ac795..73b2ad4 100644
 --- a/src/App/Neomod/BeatmapInterface.cpp
 +++ b/src/App/Neomod/BeatmapInterface.cpp
-@@ -377,6 +377,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
+@@ -10,6 +10,7 @@
+ 
+ #include "Environment.h"
+ #include "AnimationHandler.h"
++#include "AutoGamma.h"
+ #include "BackgroundImageHandler.h"
+ #include "Bancho.h"
+ #include "BanchoNetworking.h"
+@@ -377,6 +378,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
  
          // key overlay & counter
          ui->getHUD()->animateInputOverlay(key_flag, true);
@@ -10,7 +18,7 @@ index e8ac795..81f6ff0 100644
  
          if(this->judge && this->judge->hasFailed()) return;
  
-@@ -392,6 +393,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
+@@ -392,6 +394,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
  
          // always allow released key to animate
          ui->getHUD()->animateInputOverlay(key_flag, false);
@@ -18,7 +26,7 @@ index e8ac795..81f6ff0 100644
          this->current_keys &= ~key_flag;
          if(osu->isInPlayMode()) {
              this->key_events.push_back(
-@@ -474,6 +476,36 @@ bool BeatmapInterface::play() {
+@@ -474,6 +477,36 @@ bool BeatmapInterface::play() {
      return false;
  }
  
@@ -55,7 +63,16 @@ index e8ac795..81f6ff0 100644
  bool BeatmapInterface::watch(const FinishedScore &score, u32 start_ms) {
      if(score.replay.size() < 3) {
          // Replay is invalid
-@@ -829,6 +861,9 @@ void BeatmapInterface::actualRestart() {
+@@ -769,6 +802,8 @@ bool BeatmapInterface::start() {
+     osu->updateConfineCursor();
+     osu->updateWindowsKeyDisable();
+ 
++    AutoGamma::applyForGameplay(this->getApproachRateForSpeedMultiplier());
++
+     if(cv::mod_fposu.getBool() && cv::fposu_center_cursor_on_start.getBool() &&
+        !(env->isCursorVisible() || !env->isCursorInWindow() || !env->winFocused())) {
+         osu->getFPoSu()->resetCamera();
+@@ -829,6 +864,9 @@ void BeatmapInterface::actualRestart() {
      // reset position
      this->seekToStart(std::exchange(this->bIsRestartScheduledQuick, false));
      this->bWasSeekFrame = true;
@@ -65,10 +82,11 @@ index e8ac795..81f6ff0 100644
  
      this->bIsPlaying = true;
  }
-@@ -972,12 +1007,14 @@ void BeatmapInterface::pause(bool quitIfWaiting) {
+@@ -972,12 +1010,15 @@ void BeatmapInterface::pause(bool quitIfWaiting) {
  }
  
  void BeatmapInterface::stop(bool quit) {
++    AutoGamma::restore();
 +    this->pendingDrillSeekMS.reset();
      osu->bIsPlayingASelectedBeatmap = false;
      this->music.setVirtualTime(false);
@@ -80,7 +98,7 @@ index e8ac795..81f6ff0 100644
          osu->setShouldPauseBGThreads(false);
          return;
      }
-@@ -986,8 +1023,15 @@ void BeatmapInterface::stop(bool quit) {
+@@ -986,8 +1027,15 @@ void BeatmapInterface::stop(bool quit) {
      this->bIsPaused = false;
      this->bContinueScheduled = false;
  
@@ -97,7 +115,7 @@ index e8ac795..81f6ff0 100644
          score = this->replay_data;
      } else if(BanchoState::is_playing_a_multi_map()) {
          score = ui->getRoomScreen()->get_approximate_score();
-@@ -1007,7 +1051,7 @@ void BeatmapInterface::stop(bool quit) {
+@@ -1007,7 +1055,7 @@ void BeatmapInterface::stop(bool quit) {
  
      // (outside of a room there is nothing else that a session could be for, so whatever is left of one ends
      // here as well)
@@ -106,7 +124,7 @@ index e8ac795..81f6ff0 100644
          end_play_mod_session();
      }
  
-@@ -1021,7 +1065,11 @@ void BeatmapInterface::stop(bool quit) {
+@@ -1021,7 +1069,11 @@ void BeatmapInterface::stop(bool quit) {
      this->unloadObjects();
      cvars().clearLayer(CvarEditor::CONTEXT);
  
@@ -119,7 +137,7 @@ index e8ac795..81f6ff0 100644
          // back to the screen it was started from (see start()), closing what a screen switch closes
          ui->setScreen(ui->getActiveScreen());
          osu->updateConfineCursor();
-@@ -2020,6 +2068,12 @@ void BeatmapInterface::update() {
+@@ -2020,6 +2072,12 @@ void BeatmapInterface::update() {
          return;
      }
  
@@ -132,7 +150,7 @@ index e8ac795..81f6ff0 100644
      // @PPV3: also calculate live ppv3
      if(ui->getHUD()->getScoringMetric() == WinCondition::PP || cv::draw_statistics_pp.getBool() ||
         cv::draw_statistics_livestars.getBool()) {
-@@ -2137,6 +2191,21 @@ void BeatmapInterface::update2() {
+@@ -2137,6 +2195,21 @@ void BeatmapInterface::update2() {
          return;
      }
  
@@ -154,6 +172,17 @@ index e8ac795..81f6ff0 100644
      // detect and handle music end (the music track's virtual time goes on past it until the last hitobject is done, plus
      // end_delay_time, because some beatmaps have hitobjects going until >= the exact end of the music ffs)
      if(!this->bIsWaiting && this->music.isReady()) {
+@@ -2662,6 +2735,10 @@ void BeatmapInterface::onModUpdate(bool rebuildSliderVertexBuffers, bool recompu
+     // Updates not just speed but also nightcore state
+     this->setMusicSpeed(this->getSpeedMultiplier());
+ 
++    if(this->bIsPlaying) {
++        AutoGamma::applyForGameplay(this->getApproachRateForSpeedMultiplier());
++    }
++
+     // recalculate slider vertexbuffers
+     if(osu->getModHR() != this->bWasHREnabled ||
+        cv::playfield_mirror_horizontal.getBool() != this->bWasHorizontalMirrorEnabled ||
 diff --git a/src/App/Neomod/BeatmapInterface.h b/src/App/Neomod/BeatmapInterface.h
 index 126038b..b10bd1c 100644
 --- a/src/App/Neomod/BeatmapInterface.h
@@ -303,7 +332,7 @@ index 49f0e7c..346be73 100644
 +    CoachLiveTelemetry coachTelemetry;
  };
 diff --git a/src/App/Neomod/OptionsOverlay.cpp b/src/App/Neomod/OptionsOverlay.cpp
-index ff072b2..b968d8f 100644
+index ff072b2..198a790 100644
 --- a/src/App/Neomod/OptionsOverlay.cpp
 +++ b/src/App/Neomod/OptionsOverlay.cpp
 @@ -161,6 +161,7 @@ struct OptionsOverlayImpl final {
@@ -314,7 +343,17 @@ index ff072b2..b968d8f 100644
      void onDPIScalingChange(CBaseUICheckbox *checkbox);
      void openCurrentSkinFolder();
      void onSkinSelect2(std::string_view skinName, int id = -1);
-@@ -1132,6 +1133,11 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+@@ -211,6 +212,9 @@ struct OptionsOverlayImpl final {
+     void onSliderChange(CBaseUISlider *slider);
+     void onSliderChangeOneDecimalPlace(CBaseUISlider *slider);
+     void onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider);
++    void onSliderChangeFixedOneDecimal(CBaseUISlider *slider);
++    void onSliderChangeFixedTwoDecimals(CBaseUISlider *slider);
++    void onSliderChangeFixedDecimals(CBaseUISlider *slider, int decimals);
+     void onSliderChangeOneDecimalPlaceMeters(CBaseUISlider *slider);
+     void onSliderChangeInt(CBaseUISlider *slider);
+     void onSliderChangeIntMS(CBaseUISlider *slider);
+@@ -1132,6 +1136,11 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
      if constexpr(Env::cfg(OS::WASM)) resolutionSelect->render_condition = {[]() { return !cv::fullscreen.getBool(); }};
      this->fullscreenCheckbox = this->addCheckbox(_("Fullscreen"), &cv::fullscreen);
      this->fullscreenCheckbox->setChangeCallback(SA::MakeDelegate<&OptionsOverlayImpl::onFullscreenChange>(this));
@@ -326,7 +365,32 @@ index ff072b2..b968d8f 100644
      {
          auto *minimizeOnAltTabCbx =
              this->addCheckbox(_("Minimize on ALT+TAB"), &cv::minimize_on_focus_lost_if_fullscreen);
-@@ -3247,6 +3253,30 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
+@@ -1169,6 +1178,24 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+         this->elemContainers.back()->render_condition = letterboxingCondition;
+     }
+ 
++    this->addSubSection(_("Auto Gamma (High AR)"));
++    this->addCheckbox(
++        _("Auto Gamma on High AR"),
++        _("Automatically applies display gamma, brightness, and contrast during gameplay on high-AR beatmaps."),
++        &cv::auto_gamma_enable);
++    this->addSlider(_("AR Threshold:"), 8.0f, 11.5f, &cv::auto_gamma_ar_threshold)
++        ->setChangeCallback(SA::MakeDelegate<&OptionsOverlayImpl::onSliderChangeFixedOneDecimal>(this))
++        ->setKeyDelta(0.1f);
++    this->addSlider(_("Gamma:"), 0.5f, 3.5f, &cv::auto_gamma_value)
++        ->setChangeCallback(SA::MakeDelegate<&OptionsOverlayImpl::onSliderChangeFixedTwoDecimals>(this))
++        ->setKeyDelta(0.01f);
++    this->addSlider(_("Brightness:"), -100.0f, 100.0f, &cv::auto_gamma_brightness)
++        ->setChangeCallback(SA::MakeDelegate<&OptionsOverlayImpl::onSliderChangeInt>(this))
++        ->setKeyDelta(1.0f);
++    this->addSlider(_("Contrast:"), 50.0f, 150.0f, &cv::auto_gamma_contrast)
++        ->setChangeCallback(SA::MakeDelegate<&OptionsOverlayImpl::onSliderChangeInt>(this))
++        ->setKeyDelta(1.0f);
++
+     // TRANSLATORS: Global UI scale, to make text bigger on big screens
+     this->addSubSection(_("UI scaling"));
+     this->addCheckbox(
+@@ -3247,6 +3274,30 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
      }
  }
  
@@ -357,11 +421,50 @@ index ff072b2..b968d8f 100644
  void OptionsOverlayImpl::onDPIScalingChange(CBaseUICheckbox *checkbox) {
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(checkbox);
+@@ -3861,6 +3912,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
+     }
+ }
+ 
++void OptionsOverlayImpl::onSliderChangeFixedOneDecimal(CBaseUISlider *slider) {
++    this->onSliderChangeFixedDecimals(slider, 1);
++}
++
++void OptionsOverlayImpl::onSliderChangeFixedTwoDecimals(CBaseUISlider *slider) {
++    this->onSliderChangeFixedDecimals(slider, 2);
++}
++
++void OptionsOverlayImpl::onSliderChangeFixedDecimals(CBaseUISlider *slider, int decimals) {
++    OptionsElement *element = nullptr;
++    if(const auto &it = this->uiToOptElemMap.find(slider); it != this->uiToOptElemMap.end() && (element = it->second)) {
++        const float factor = (decimals == 1) ? 10.0f : 100.0f;
++        setFromWidget(element->cvar, std::round(slider->getFloat() * factor) / factor);
++        if(element->baseElems.size() == 3) {
++            auto *labelPointer = dynamic_cast<CBaseUILabel *>(element->baseElems[2].get());
++            labelPointer->setText(decimals == 1 ? fmt::format("{:.1f}", element->cvar->getFloat())
++                                                : fmt::format("{:.2f}", element->cvar->getFloat()));
++        }
++
++        this->onResetUpdate(element->resetButton.get());
++        DO_UPDATE_LAYOUT_CHECK(slider);
++    }
++}
++
+ void OptionsOverlayImpl::onSliderChangeOneDecimalPlaceMeters(CBaseUISlider *slider) {
+     OptionsElement *element = nullptr;
+     if(const auto &it = this->uiToOptElemMap.find(slider); it != this->uiToOptElemMap.end() && (element = it->second)) {
 diff --git a/src/App/Neomod/Osu.cpp b/src/App/Neomod/Osu.cpp
-index daaef7a..e770f8f 100644
+index daaef7a..4eccdfa 100644
 --- a/src/App/Neomod/Osu.cpp
 +++ b/src/App/Neomod/Osu.cpp
-@@ -76,6 +76,7 @@
+@@ -2,6 +2,7 @@
+ #include "Osu.h"
+ 
+ #include "Accounts.h"
++#include "AutoGamma.h"
+ #include "ContainerRanges.h"
+ #include "BeatmapInstaller.h"
+ #include "Migrations.h"
+@@ -76,6 +77,7 @@
  #include "SongBrowser/SongBrowser.h"
  #include "SoundEngine.h"
  #include "SpectatorScreen.h"
@@ -369,7 +472,15 @@ index daaef7a..e770f8f 100644
  #include "TooltipOverlay.h"
  #include "TransferOverlay.h"
  #include "Touch.h"
-@@ -639,6 +640,9 @@ void Osu::update() {
+@@ -482,6 +484,7 @@ void Osu::doDeferredInitTasks() {
+ }
+ 
+ Osu::~Osu() {
++    AutoGamma::shutdown();
+     // remove mouse listener status (TODO: don't register ourselves explicitly, let apprunner do that)
+     {
+         mouse->removeListener(this);
+@@ -639,6 +642,9 @@ void Osu::update() {
      // gated out of play mode so we don't auto-select a map mid-gameplay.
      if(!this->isInPlayMode()) {
          this->beatmapInstaller->update();
@@ -379,11 +490,28 @@ index daaef7a..e770f8f 100644
  
          // a score opened from the command line (e.g. the website's score-preview link) can't show its
          // ranking screen until its beatmap is in the db: the map may still be installing from a .osz
+@@ -1823,6 +1829,8 @@ void Osu::doChangeFocus(bool focused) {
+     // grab/ungrab cursor+keyboard
+     this->updateConfineCursor();
+     this->updateWindowsKeyDisable();
++
++    AutoGamma::onFocusChanged(focused);
+ }
+ 
+ void Osu::onMinimized() {
+@@ -1849,6 +1857,7 @@ bool Osu::onShutdown() {
+         return false;
+     }
+ 
++    AutoGamma::shutdown();
+     this->saveEverything();
+     BanchoState::disconnect(true);
+     Discord::clear_activity();
 diff --git a/src/App/Neomod/OsuConVars/OsuConVarDefs.h b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
-index ac12391..c5972d6 100644
+index ac12391..d54adfd 100644
 --- a/src/App/Neomod/OsuConVars/OsuConVarDefs.h
 +++ b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
-@@ -1004,6 +1004,13 @@ CONVAR(draw_video, true, CLIENT | SERVER);
+@@ -1004,6 +1004,23 @@ CONVAR(draw_video, true, CLIENT | SERVER);
  CONVAR(draw_storyboard, true, CLIENT | SERVER | GAMEPLAY);
  CONVAR(save_failed_scores, false, CLIENT | HIDDEN, "save scores locally, even if there was a fail");
  
@@ -393,6 +521,16 @@ index ac12391..c5972d6 100644
 +CONVAR(coach_drill_speed, 0.88f, CLIENT, "playback speed multiplier used when drilling a rough spot", Range{0.5, 2.0});
 +CONVAR(coach_sync_replays_to_osu_folder, true, CLIENT,
 +       "copy saved replays into <osu_folder>/Replays/ for external X-Ray & Pro Ghost analysis");
++
++// Auto Gamma (High AR)
++CONVAR(auto_gamma_enable, true, CLIENT, "automatically apply display gamma boost on high-AR beatmaps during gameplay");
++CONVAR(auto_gamma_ar_threshold, 10.3f, CLIENT, "effective AR threshold at which Auto Gamma activates",
++       Range{8.0, 11.5});
++CONVAR(auto_gamma_value, 1.6f, CLIENT, "display gamma value applied when Auto Gamma is active", Range{0.5, 3.5});
++CONVAR(auto_gamma_brightness, 20.0f, CLIENT, "display brightness offset applied when Auto Gamma is active",
++       Range{-100.0, 100.0});
++CONVAR(auto_gamma_contrast, 100.0f, CLIENT, "display contrast percentage applied when Auto Gamma is active",
++       Range{50.0, 150.0});
 +
  // NOLINTEND(misc-definitions-in-headers)
  
