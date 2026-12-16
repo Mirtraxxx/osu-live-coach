@@ -1,5 +1,5 @@
 diff --git a/src/App/Neomod/BeatmapInterface.cpp b/src/App/Neomod/BeatmapInterface.cpp
-index e8ac795..e0e47a8 100644
+index e8ac795..81f6ff0 100644
 --- a/src/App/Neomod/BeatmapInterface.cpp
 +++ b/src/App/Neomod/BeatmapInterface.cpp
 @@ -377,6 +377,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
@@ -18,7 +18,7 @@ index e8ac795..e0e47a8 100644
          this->current_keys &= ~key_flag;
          if(osu->isInPlayMode()) {
              this->key_events.push_back(
-@@ -474,6 +476,18 @@ bool BeatmapInterface::play() {
+@@ -474,6 +476,36 @@ bool BeatmapInterface::play() {
      return false;
  }
  
@@ -34,10 +34,38 @@ index e8ac795..e0e47a8 100644
 +    return true;
 +}
 +
++bool BeatmapInterface::playSlice(u32 startMS, u32 endMS, f32 speed, bool loop) {
++    if(endMS <= startMS + 500 || !this->beatmap) return false;
++    const f32 clampedSpeed = std::clamp(speed, 0.5f, 2.0f);
++    if(!cvars().isInSession()) {
++        Replay::Mods::begin_session();
++    }
++    cv::speed_override.setValue(clampedSpeed);
++    this->sliceState = SliceState{true, startMS, endMS, clampedSpeed, loop};
++    this->pendingDrillSeekMS = (startMS > 1500 ? startMS - 1500 : 0);
++    if(!this->play()) {
++        this->sliceState = {};
++        this->pendingDrillSeekMS.reset();
++        end_play_mod_session();
++        return false;
++    }
++    return true;
++}
++
  bool BeatmapInterface::watch(const FinishedScore &score, u32 start_ms) {
      if(score.replay.size() < 3) {
          // Replay is invalid
-@@ -972,6 +986,7 @@ void BeatmapInterface::pause(bool quitIfWaiting) {
+@@ -829,6 +861,9 @@ void BeatmapInterface::actualRestart() {
+     // reset position
+     this->seekToStart(std::exchange(this->bIsRestartScheduledQuick, false));
+     this->bWasSeekFrame = true;
++    if(this->sliceState.active) {
++        this->pendingDrillSeekMS = (this->sliceState.startMS > 1500 ? this->sliceState.startMS - 1500 : 0);
++    }
+ 
+     this->bIsPlaying = true;
+ }
+@@ -972,12 +1007,14 @@ void BeatmapInterface::pause(bool quitIfWaiting) {
  }
  
  void BeatmapInterface::stop(bool quit) {
@@ -45,7 +73,53 @@ index e8ac795..e0e47a8 100644
      osu->bIsPlayingASelectedBeatmap = false;
      this->music.setVirtualTime(false);
  
-@@ -2020,6 +2035,12 @@ void BeatmapInterface::update() {
+     soundEngine->stop(this->getSkin()->s_fail);
+ 
+     if(unlikely(!this->beatmap)) {
++        this->sliceState = {};
+         osu->setShouldPauseBGThreads(false);
+         return;
+     }
+@@ -986,8 +1023,15 @@ void BeatmapInterface::stop(bool quit) {
+     this->bIsPaused = false;
+     this->bContinueScheduled = false;
+ 
++    const bool wasSlice = std::exchange(this->sliceState.active, false);
++    if(wasSlice) {
++        this->sliceState = {};
++    }
++
+     FinishedScore score;
+-    if(this->kind == PlayKind::REPLAY) {
++    if(wasSlice) {
++        // Slice drills do not save or submit scores
++    } else if(this->kind == PlayKind::REPLAY) {
+         score = this->replay_data;
+     } else if(BanchoState::is_playing_a_multi_map()) {
+         score = ui->getRoomScreen()->get_approximate_score();
+@@ -1007,7 +1051,7 @@ void BeatmapInterface::stop(bool quit) {
+ 
+     // (outside of a room there is nothing else that a session could be for, so whatever is left of one ends
+     // here as well)
+-    if(this->kind != PlayKind::PLAY || !BanchoState::is_in_a_multi_room()) {
++    if(wasSlice || this->kind != PlayKind::PLAY || !BanchoState::is_in_a_multi_room()) {
+         end_play_mod_session();
+     }
+ 
+@@ -1021,7 +1065,11 @@ void BeatmapInterface::stop(bool quit) {
+     this->unloadObjects();
+     cvars().clearLayer(CvarEditor::CONTEXT);
+ 
+-    if(kind == PlayKind::TEST) {
++    if(wasSlice) {
++        ui->setScreen(ui->getStudioScreenBase());
++        osu->updateConfineCursor();
++        osu->updateWindowsKeyDisable();
++    } else if(kind == PlayKind::TEST) {
+         // back to the screen it was started from (see start()), closing what a screen switch closes
+         ui->setScreen(ui->getActiveScreen());
+         osu->updateConfineCursor();
+@@ -2020,6 +2068,12 @@ void BeatmapInterface::update() {
          return;
      }
  
@@ -58,23 +132,55 @@ index e8ac795..e0e47a8 100644
      // @PPV3: also calculate live ppv3
      if(ui->getHUD()->getScoringMetric() == WinCondition::PP || cv::draw_statistics_pp.getBool() ||
         cv::draw_statistics_livestars.getBool()) {
+@@ -2137,6 +2191,21 @@ void BeatmapInterface::update2() {
+         return;
+     }
+ 
++    // handle slice drill bounds / looping
++    if(this->sliceState.active && !this->bIsWaiting && !this->pendingDrillSeekMS.has_value() &&
++       this->music.isReady()) {
++        const bool isMusicFinished = this->music.isFinished();
++        if(this->getTime() >= this->sliceState.endMS + 500 || (this->sliceState.loop && isMusicFinished)) {
++            if(this->sliceState.loop) {
++                const u32 startSeek = (this->sliceState.startMS > 1500 ? this->sliceState.startMS - 1500 : 0);
++                this->seekMS(startSeek);
++                return;
++            }
++            this->stop(true);
++            return;
++        }
++    }
++
+     // detect and handle music end (the music track's virtual time goes on past it until the last hitobject is done, plus
+     // end_delay_time, because some beatmaps have hitobjects going until >= the exact end of the music ffs)
+     if(!this->bIsWaiting && this->music.isReady()) {
 diff --git a/src/App/Neomod/BeatmapInterface.h b/src/App/Neomod/BeatmapInterface.h
-index 126038b..18d673f 100644
+index 126038b..b10bd1c 100644
 --- a/src/App/Neomod/BeatmapInterface.h
 +++ b/src/App/Neomod/BeatmapInterface.h
-@@ -155,6 +155,7 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
+@@ -155,6 +155,16 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
      };
  
      bool play();
 +    bool playAtTimestamp(u32 seek_ms, f32 speed_override);
++    struct SliceState {
++        bool active{false};
++        u32 startMS{0};
++        u32 endMS{0};
++        f32 speed{1.f};
++        bool loop{false};
++    };
++    bool playSlice(u32 startMS, u32 endMS, f32 speed, bool loop);
++    [[nodiscard]] bool isSliceActive() const { return this->sliceState.active; }
      // the replay of score from start_ms, in map time like seekMS()
      bool watch(const FinishedScore &score, u32 start_ms);
      bool spectate();
-@@ -410,6 +411,7 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
+@@ -410,6 +420,8 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
      PlayKind kind{PlayKind::PLAY};
      i32 iTestStartMS{0};
      i32 iTestEndMS{0};
 +    std::optional<u32> pendingDrillSeekMS;
++    SliceState sliceState{};
  
      // playfield
      f32 fScaleFactor;
@@ -252,7 +358,7 @@ index ff072b2..b968d8f 100644
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(checkbox);
 diff --git a/src/App/Neomod/OsuConVars/OsuConVarDefs.h b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
-index ac12391..f0ff2d9 100644
+index ac12391..c5972d6 100644
 --- a/src/App/Neomod/OsuConVars/OsuConVarDefs.h
 +++ b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
 @@ -1004,6 +1004,13 @@ CONVAR(draw_video, true, CLIENT | SERVER);
@@ -262,7 +368,7 @@ index ac12391..f0ff2d9 100644
 +// Live Coach
 +CONVAR(coach_hud_enable, true, CLIENT, "show live finger-balance and timing mini-HUD during gameplay");
 +CONVAR(coach_panel_enable, true, CLIENT, "show Live Coach analysis card on the results screen");
-+CONVAR(coach_drill_speed, 0.88f, CLIENT, "playback speed multiplier used when drilling a rough spot", Range{0.5, 1.5});
++CONVAR(coach_drill_speed, 0.88f, CLIENT, "playback speed multiplier used when drilling a rough spot", Range{0.5, 2.0});
 +CONVAR(coach_sync_replays_to_osu_folder, true, CLIENT,
 +       "copy saved replays into <osu_folder>/Replays/ for external X-Ray & Pro Ghost analysis");
 +
@@ -270,7 +376,7 @@ index ac12391..f0ff2d9 100644
  
  }  // namespace cv
 diff --git a/src/App/Neomod/RankingScreen.cpp b/src/App/Neomod/RankingScreen.cpp
-index ab7ef24..0f78059 100644
+index ab7ef24..b04550e 100644
 --- a/src/App/Neomod/RankingScreen.cpp
 +++ b/src/App/Neomod/RankingScreen.cpp
 @@ -18,6 +18,7 @@
@@ -281,113 +387,153 @@ index ab7ef24..0f78059 100644
  #include "OsuConVars.h"
  #include "Graphics.h"
  #include "Database.h"
-@@ -51,6 +52,7 @@
+@@ -47,6 +48,7 @@
+ #include "SString.h"
+ #include "SyncStoptoken.h"
+ #include "SpectatorScreen.h"
++#include "StudioScreen.h"
+ #include "TooltipOverlay.h"
  #include "UI.h"
  #include "UIButton.h"
- #include "UIBackButton.h"
-+#include "UICoachPanel.h"
- #include "UIRankingScreenInfoLabel.h"
- #include "UIRankingScreenRankingPanel.h"
- #include "URLHistory.h"
-@@ -59,6 +61,11 @@
+@@ -59,6 +61,100 @@
  namespace {
  constexpr vec2 RANKING_PANEL_STATS_SIZE{622, 505};
  
-+[[nodiscard]] std::string formatMSMMSS(u32 ms) {
-+    const u32 totalSec = ms / 1000;
-+    return fmt::format("{}:{:02d}", totalSec / 60, totalSec % 60);
++[[nodiscard]] std::string formatSignedMs(f32 ms) {
++    if(std::abs(ms) < 0.05f) return "0.0ms";
++    return fmt::format("{:+.1f}ms", ms);
 +}
++
++[[nodiscard]] Color offsetStatusColor(f32 absMs) {
++    if(absMs <= 4.0f) return rgb(0x34d399);
++    if(absMs <= 10.0f) return rgb(0xfbbf24);
++    return rgb(0xfb7185);
++}
++
++void drawCardTextFit(McFont *font, std::string_view text, f32 x, f32 baselineY, f32 maxWidth, Color color,
++                     f32 baseScale = 1.0f) {
++    if(!font || text.empty() || maxWidth <= 1.f) return;
++    const f32 rawWidth = font->getStringWidth(text) * baseScale;
++    const f32 fitScale = (rawWidth > maxWidth) ? baseScale * (maxWidth / rawWidth) : baseScale;
++
++    g->pushTransform();
++    g->scale(fitScale, fitScale);
++    g->translate((i32)std::round(x), (i32)std::round(baselineY));
++    g->drawString(font, text, TextFX{.col_text = color, .offs_px = 1.f});
++    g->popTransform();
++}
++
++class RankingStudioMiniCard final : public CBaseUIElement {
++   public:
++    RankingStudioMiniCard() : CBaseUIElement(0, 0, 0, 0, "studioMiniCard") {}
++
++    void setData(const CoachReport &rep, std::string k1, std::string k2) {
++        this->report = rep;
++        this->k1Label = std::move(k1);
++        this->k2Label = std::move(k2);
++    }
++
++    void draw() override {
++        if(!this->bVisible) return;
++
++        const vec2 pos = this->getPos();
++        const vec2 size = this->getSize();
++        if(size.x < 80.f || size.y < 40.f) return;
++
++        const f32 s = Osu::getUIScale();
++        const f32 pad = 11.f * s;
++        const f32 radius = 9.f * s;
++
++        g->setColor(rgba(16, 22, 36, 220));
++        g->fillRoundedRect(pos, size, (int)std::round(radius));
++        g->setColor(rgba(255, 255, 255, 26));
++        g->drawRoundedRect(pos, size, (int)std::round(radius));
++
++        McFont *smallFont = engine->getDefaultFont();
++        if(!smallFont) return;
++
++        const f32 textScale = 0.95f;
++        const f32 lineH = smallFont->getHeight() * textScale;
++        const f32 innerW = size.x - pad * 2.f;
++
++        // Row 1: Keys
++        const f32 row1Y = pos.y + pad + lineH;
++        drawCardTextFit(smallFont, "Keys", pos.x + pad, row1Y, innerW * 0.3f, rgb(0x8b9ab2), textScale);
++
++        std::string keysVal = "No replay";
++        Color keysCol = rgb(0x8b9ab2);
++        if(this->report.valid && this->report.hasReplayData) {
++            keysVal = fmt::format("{} {} · {} {}", this->k1Label, formatSignedMs(this->report.k1MeanErrMs),
++                                  this->k2Label, formatSignedMs(this->report.k2MeanErrMs));
++            keysCol = rgb(0xeef2ff);
++        }
++        const f32 keysValW = Mc::min(innerW * 0.72f, smallFont->getStringWidth(keysVal) * textScale);
++        drawCardTextFit(smallFont, keysVal, pos.x + size.x - pad - keysValW, row1Y, innerW * 0.72f, keysCol,
++                        textScale);
++
++        // Row 2: Avg Offset
++        const f32 row2Y = row1Y + lineH + 8.f * s;
++        drawCardTextFit(smallFont, "Avg Offset", pos.x + pad, row2Y, innerW * 0.4f, rgb(0x8b9ab2), textScale);
++
++        std::string offVal = "—";
++        Color offCol = rgb(0x8b9ab2);
++        if(this->report.valid && this->report.hasReplayData) {
++            const char *dir = std::abs(this->report.meanOffsetMs) < 0.05f ? "on beat"
++                              : (this->report.meanOffsetMs < 0.f ? "early" : "late");
++            offVal = fmt::format("{} {}", formatSignedMs(this->report.meanOffsetMs), dir);
++            offCol = offsetStatusColor(std::abs(this->report.meanOffsetMs));
++        }
++        const f32 offValW = Mc::min(innerW * 0.62f, smallFont->getStringWidth(offVal) * textScale);
++        drawCardTextFit(smallFont, offVal, pos.x + size.x - pad - offValW, row2Y, innerW * 0.62f, offCol, textScale);
++    }
++
++   private:
++    CoachReport report{};
++    std::string k1Label{"K1"};
++    std::string k2Label{"K2"};
++};
 +
  class RankingScreenIndexLabel final : public CBaseUILabel {
     public:
      RankingScreenIndexLabel() : CBaseUILabel(-1, 0, 0, 0, "", _("You achieved the #1 score on local rankings!")) {
-@@ -238,6 +245,28 @@ struct RankingScreen::RankingScreenImpl {
+@@ -238,6 +334,15 @@ struct RankingScreen::RankingScreenImpl {
          this->watch_btn->setClickCallback(SA::MakeDelegate<&RankingScreen::onWatchClicked>(parent));
          this->rankings->container.addBaseUIElement(this->watch_btn);
  
-+        this->coachPanel = new UICoachPanel();
-+        this->rankings->container.addBaseUIElement(this->coachPanel);
++        this->studioMiniCard = new RankingStudioMiniCard();
++        this->rankings->container.addBaseUIElement(this->studioMiniCard);
 +
-+        constexpr f32 pillSpeeds[4] = {0.85f, 0.90f, 0.95f, 1.00f};
-+        for(u32 i = 0; i < 4; i++) {
-+            this->speedBtns[i] = new UIButton(0, 0, 0, 0, "", fmt::format("{:.2f}x", pillSpeeds[i]));
-+            this->speedBtns[i]->setClickCallback(
-+                [parent, speed = pillSpeeds[i]] { parent->onSpeedPillClicked(speed); });
-+            this->speedBtns[i]->bVisible2 = false;
-+            this->speedBtns[i]->setVisible(false);
-+            this->rankings->container.addBaseUIElement(this->speedBtns[i]);
-+        }
-+
-+        for(u32 i = 0; i < 3; i++) {
-+            this->spotBtns[i] = new UIButton(0, 0, 0, 0, "", "");
-+            this->spotBtns[i]->setColor(rgb(0x1f8b6d));
-+            this->spotBtns[i]->setClickCallback([parent, i] { parent->onDrillSpotClicked(i); });
-+            this->spotBtns[i]->bVisible2 = false;
-+            this->spotBtns[i]->setVisible(false);
-+            this->rankings->container.addBaseUIElement(this->spotBtns[i]);
-+        }
++        this->openStudioBtn = new UIButton(0, 0, 0, 0, "", "Open Studio");
++        this->openStudioBtn->setColor(rgb(0x0284c7));
++        this->openStudioBtn->setTextColor(rgb(0xffffff));
++        this->openStudioBtn->setClickCallback(SA::MakeDelegate<&RankingScreen::onOpenStudioClicked>(parent));
++        this->rankings->container.addBaseUIElement(this->openStudioBtn);
 +
          this->onlinePanel = new RankingScreenOnlinePanel();
          this->rankings->container.addBaseUIElement(this->onlinePanel);
  
-@@ -268,6 +297,9 @@ struct RankingScreen::RankingScreenImpl {
+@@ -268,6 +373,8 @@ struct RankingScreen::RankingScreenImpl {
  
      UIButton *retry_btn;
      UIButton *watch_btn;
-+    UICoachPanel *coachPanel{nullptr};
-+    std::array<UIButton *, 4> speedBtns{};
-+    std::array<UIButton *, 3> spotBtns{};
++    RankingStudioMiniCard *studioMiniCard{nullptr};
++    UIButton *openStudioBtn{nullptr};
  
      RankingScreenOnlinePanel *onlinePanel;
      UIButton *like_btn;
-@@ -503,6 +535,46 @@ void RankingScreen::onRetryClicked() {
+@@ -503,6 +610,11 @@ void RankingScreen::onRetryClicked() {
  
  void RankingScreen::onWatchClicked() { Replay::load_and_watch(m_impl->storedScore); }
  
-+void RankingScreen::onSpeedPillClicked(f32 speed) {
-+    cv::coach_drill_speed.setValue(speed);
-+    this->refreshSpeedPills();
-+}
-+
-+void RankingScreen::refreshSpeedPills() {
-+    constexpr f32 pillSpeeds[4] = {0.85f, 0.90f, 0.95f, 1.00f};
-+    const f32 cur = cv::coach_drill_speed.getFloat();
-+    u32 best = 0;
-+    f32 bestDist = std::fabs(pillSpeeds[0] - cur);
-+    for(u32 i = 1; i < 4; i++) {
-+        const f32 d = std::fabs(pillSpeeds[i] - cur);
-+        if(d < bestDist) {
-+            bestDist = d;
-+            best = i;
-+        }
-+    }
-+    for(u32 i = 0; i < 4; i++) {
-+        const bool sel = (i == best);
-+        m_impl->speedBtns[i]->setColor(sel ? rgb(0x1f8b6d) : rgb(0x33333d));
-+        m_impl->speedBtns[i]->setTextColor(sel ? argb(255, 255, 255, 255) : rgb(0x999999));
-+    }
-+}
-+
-+void RankingScreen::onDrillSpotClicked(u32 spotIndex) {
-+    const auto &rep = m_impl->coachPanel->getReport();
-+    if(spotIndex >= rep.chokeSpots.size()) return;
-+    const auto &spot = rep.chokeSpots[spotIndex];
-+
-+    DatabaseBeatmap *map = db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash);
-+    if(map == nullptr) return;
-+
-+    if(osu->getMapInterface()->getBeatmap() != map) {
-+        ui->getSongBrowser()->onDifficultySelected(map, false);
-+        ui->getSongBrowser()->selectSelectedBeatmapSongButton();
-+    }
-+    ui->setScreen(ui->getSongBrowser());
-+    osu->getMapInterface()->playAtTimestamp(spot.seekMS, cv::coach_drill_speed.getFloat());
++void RankingScreen::onOpenStudioClicked() {
++    ui->getStudioScreen()->openForScore(m_impl->storedScore);
++    ui->setScreen(ui->getStudioScreenBase());
 +}
 +
  void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      m_impl->storedScore = newscore;
      auto &sc = m_impl->storedScore;
-@@ -547,6 +619,32 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -547,6 +659,19 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setGrade(sc.calculate_grade());
      this->setIndex(-1);
  
@@ -395,110 +541,62 @@ index ab7ef24..0f78059 100644
 +        Replay::load_from_disk(sc, false);
 +    }
 +    CoachReport coachReport = CoachAnalyzer::analyzeReplay(sc, map);
-+    const bool showCoach = cv::coach_panel_enable.getBool() && coachReport.valid;
-+    const bool showDrill =
-+        showCoach && !coachReport.chokeSpots.empty() && map != nullptr && !BanchoState::is_in_a_multi_room();
-+    m_impl->coachPanel->setReport(std::move(coachReport));
-+    m_impl->coachPanel->setVisible(showCoach);
-+
-+    for(u32 i = 0; i < 4; i++) {
-+        m_impl->speedBtns[i]->bVisible2 = showCoach;
-+        m_impl->speedBtns[i]->setVisible(showCoach);
-+    }
-+    this->refreshSpeedPills();
-+
-+    const auto &spots = m_impl->coachPanel->getReport().chokeSpots;
-+    for(u32 i = 0; i < 3; i++) {
-+        const bool show = showDrill && i < spots.size();
-+        m_impl->spotBtns[i]->bVisible2 = show;
-+        m_impl->spotBtns[i]->setVisible(show);
-+        if(show)
-+            m_impl->spotBtns[i]->setText(
-+                fmt::format("Drill {:s} ({:d}x)", formatMSMMSS(spots[i].startMS), spots[i].missCount));
-+    }
++    std::string k1Label;
++    std::string k2Label;
++    CoachAnalyzer::getBoundKeyLabels(k1Label, k2Label);
++    const bool showStudioCard = !BanchoState::is_in_a_multi_room();
++    m_impl->studioMiniCard->setData(coachReport, std::move(k1Label), std::move(k2Label));
++    m_impl->studioMiniCard->setVisible(showStudioCard);
++    m_impl->openStudioBtn->bVisible2 = showStudioCard;
++    m_impl->openStudioBtn->setVisible(showStudioCard);
 +
      m_impl->fUnstableRate = sc.unstableRate;
      m_impl->fHitErrorAvgMin = sc.hitErrorAvgMin;
      m_impl->fHitErrorAvgMax = sc.hitErrorAvgMax;
-@@ -757,6 +855,63 @@ void RankingScreen::updateLayout() {
+@@ -757,6 +882,30 @@ void RankingScreen::updateLayout() {
  
      this->setGrade(m_impl->grade);
  
 +    {
-+        const f32 gap = 20.f * dpiScale;
-+        const f32 panelRight = m_impl->rankingPanel->getRelPos().x + m_impl->rankingPanel->getSize().x;
-+        const f32 panelBottom = m_impl->rankingPanel->getRelPos().y + m_impl->rankingPanel->getSize().y;
-+        const f32 rightBound = Mc::min(m_impl->rankingGrade->getRelPos().x, m_impl->retry_btn->getRelPos().x) - gap;
-+        const f32 leftBound = panelRight + gap;
-+        const f32 availRightW = rightBound - leftBound;
-+        const f32 drillH = 38.f * dpiScale;
-+        const f32 pillH = 30.f * dpiScale;
-+        const f32 drillGap = 8.f * dpiScale;
-+        const f32 maxCardW = 460.f * dpiScale;
-+        const f32 minSideCardW = 320.f * dpiScale;
++        const f32 cardW = 248.f * dpiScale;
++        const f32 cardH = 98.f * dpiScale;
++        const f32 pad = 11.f * dpiScale;
++        const f32 btnH = 30.f * dpiScale;
++        const f32 gradeBottom = m_impl->rankingGrade->getRelPos().y + m_impl->rankingGrade->getSize().y;
++        const f32 retryTop = m_impl->retry_btn->getRelPos().y;
++        const f32 rightEdge = m_impl->rankings->getSize().x * 0.98f;
 +
-+        const bool showPills = m_impl->speedBtns[0]->isVisible();
-+        const bool showSpots = m_impl->spotBtns[0]->isVisible();
-+        const f32 rowsH = (showPills ? pillH + drillGap : 0.f) + (showSpots ? drillH + drillGap : 0.f);
-+
-+        f32 cardX = 0.f;
-+        f32 cardY = 0.f;
-+        f32 cardW = 0.f;
-+        f32 cardH = 0.f;
-+
-+        if(availRightW >= minSideCardW) {
-+            cardW = Mc::min(availRightW, maxCardW);
-+            cardX = leftBound;
-+            cardY = 14.f * dpiScale;
-+            const f32 maxAvailH =
-+                Mc::max(240.f * dpiScale, m_impl->rankings->getSize().y - cardY - 16.f * dpiScale - rowsH);
-+            cardH = Mc::clamp(310.f * dpiScale, 240.f * dpiScale, maxAvailH);
-+        } else {
-+            cardW = Mc::min(m_impl->rankings->getSize().x - 24.f * dpiScale, maxCardW);
-+            cardX = 12.f * dpiScale;
-+            cardY = panelBottom + 14.f * dpiScale;
-+            cardH = 300.f * dpiScale;
++        f32 cardX = rightEdge - cardW;
++        f32 cardY = Mc::max(gradeBottom + 12.f * dpiScale, (gradeBottom + retryTop - cardH) * 0.5f);
++        if(cardY + cardH > retryTop - 10.f * dpiScale) {
++            // Short viewport fallback: tuck to the left of Retry/Watch buttons
++            cardX = m_impl->retry_btn->getRelPos().x - cardW - 14.f * dpiScale;
++            cardY = m_impl->watch_btn->getRelPos().y + m_impl->watch_btn->getSize().y - cardH;
 +        }
 +
-+        m_impl->coachPanel->setRelPos(cardX, cardY);
-+        m_impl->coachPanel->setSize(cardW, cardH);
++        m_impl->studioMiniCard->setRelPos(cardX, cardY);
++        m_impl->studioMiniCard->setSize(cardW, cardH);
 +
-+        f32 rowY = cardY + cardH + drillGap;
-+        if(showPills) {
-+            const f32 pillW = (cardW - 3.f * drillGap) / 4.f;
-+            for(u32 i = 0; i < 4; i++) {
-+                m_impl->speedBtns[i]->setRelPos(cardX + (f32)i * (pillW + drillGap), rowY);
-+                m_impl->speedBtns[i]->setSize(pillW, pillH);
-+            }
-+            rowY += pillH + drillGap;
-+        }
-+        if(showSpots) {
-+            const f32 spotW = (cardW - 2.f * drillGap) / 3.f;
-+            for(u32 i = 0; i < 3; i++) {
-+                m_impl->spotBtns[i]->setRelPos(cardX + (f32)i * (spotW + drillGap), rowY);
-+                m_impl->spotBtns[i]->setSize(spotW, drillH);
-+            }
-+        }
++        m_impl->openStudioBtn->setRelPos(cardX + pad, cardY + cardH - pad - btnH);
++        m_impl->openStudioBtn->setSize(cardW - pad * 2.f, btnH);
 +    }
 +
      this->update_pos();
      m_impl->rankings->container.update_pos();
      m_impl->rankings->setScrollSizeToContent(0);
 diff --git a/src/App/Neomod/RankingScreen.h b/src/App/Neomod/RankingScreen.h
-index 8bdfd7d..da40a08 100644
+index 8bdfd7d..607f949 100644
 --- a/src/App/Neomod/RankingScreen.h
 +++ b/src/App/Neomod/RankingScreen.h
-@@ -31,6 +31,9 @@ class RankingScreen final : public ScreenBackable {
+@@ -31,6 +31,7 @@ class RankingScreen final : public ScreenBackable {
  
      void onRetryClicked();
      void onWatchClicked();
-+    void onSpeedPillClicked(f32 speed);
-+    void onDrillSpotClicked(u32 spotIndex);
-+    void refreshSpeedPills();
++    void onOpenStudioClicked();
  
      // just_played: the score is from a play of the player that just ended, so it can be retried
      void setScore(const FinishedScore &score, bool just_played = false);
-@@ -56,5 +59,5 @@ class RankingScreen final : public ScreenBackable {
+@@ -56,5 +57,5 @@ class RankingScreen final : public ScreenBackable {
      [[nodiscard]] std::string getPPString() const;
  
      struct RankingScreenImpl;
@@ -894,3 +992,93 @@ index d6d1ea9..a4686b5 100644
  
      rebuildAfterGroupOrSortChange(group_id);
  }
+diff --git a/src/App/Neomod/UI.cpp b/src/App/Neomod/UI.cpp
+index 0e14933..59ee109 100644
+--- a/src/App/Neomod/UI.cpp
++++ b/src/App/Neomod/UI.cpp
+@@ -36,6 +36,7 @@
+ #include "RoomScreen.h"
+ #include "SongBrowser/SongBrowser.h"
+ #include "SpectatorScreen.h"
++#include "StudioScreen.h"
+ #include "TooltipOverlay.h"
+ #include "TransferOverlay.h"
+ #include "UIUserContextMenu.h"
+diff --git a/src/App/Neomod/UI.h b/src/App/Neomod/UI.h
+index 361eabc..fddd12d 100644
+--- a/src/App/Neomod/UI.h
++++ b/src/App/Neomod/UI.h
+@@ -39,6 +39,7 @@ class RankingScreen;
+ class RoomScreen;
+ class SongBrowser;
+ class SpectatorScreen;
++class StudioScreen;
+ class TooltipOverlay;
+ class UIUserContextMenuScreen;
+ class UserStatsScreen;
+@@ -67,14 +68,14 @@ class UIDebug;
+ // comment is the only place the stack reads in order. The active base screen draws at the frame
+ // bottom, the overlay band draws over it; input + key routing walk the whole stack top-down.
+ //
+-//   BASE band (ranks 1-12): at most one visible at a time, so order WITHIN the band does not
+-//     matter; the 11 setScreen-swapped base screens (room, rankingscreen, userstatsscreen,
++//   BASE band (ranks 1-13): at most one visible at a time, so order WITHIN the band does not
++//     matter; the 12 setScreen-swapped base screens (room, rankingscreen, userstatsscreen,
+ //     spectatorscreen, songbrowser, osudirectscreen, lobby, aboutscreen, mainmenu, editorscreen,
+-//     presenttestscreen), then hud (rank 12, drawn by the gameplay composite).
+-//   OVERLAY band (ranks 13-23): occlusion matters here, so this order is important:
+-//     13 pauseoverlay  14 mapsettingsoverlay  15 chat  16 modselector  17 useractions
+-//     18 optionsoverlay  19 promptoverlay  20 transferoverlay  21 volumeoverlay
+-//     22 notificationoverlay  23 tooltipoverlay
++//     presenttestscreen, studioscreen), then hud (rank 13, drawn by the gameplay composite).
++//   OVERLAY band (ranks 14-24): occlusion matters here, so this order is important:
++//     14 pauseoverlay  15 mapsettingsoverlay  16 chat  17 modselector  18 useractions
++//     19 optionsoverlay  20 promptoverlay  21 transferoverlay  22 volumeoverlay
++//     23 notificationoverlay  24 tooltipoverlay
+ //   mapsettingsoverlay > pauseoverlay: it's reachable while paused (the pause menu is modal).
+ //   chat < modselector/options: they cover the chat (the menu modselector leaves it up underneath, dimmed).
+ //   notification > volume is deliberate: VolumeOverlay::onKeyDown is ungated (KEY_MUTE, volume
+@@ -83,29 +84,30 @@ class UIDebug;
+ 
+ // clang-format off
+ #define UI_SCREEN_REGISTRY(X) \
+-    X(22, UIF_DEFAULT,           NotificationOverlay,     notificationoverlay) \
+-    X(21, UIF_DEFAULT,           VolumeOverlay,           volumeoverlay) \
+-    X(19, UIF_MODAL | UIF_CLOSE, PromptOverlay,           promptoverlay) \
+-    X(16, UIF_MODAL | UIF_CLOSE, ModSelector,             modselector) \
+-    X(17, UIF_DEFAULT,           UIUserContextMenuScreen, useractions) \
++    X(23, UIF_DEFAULT,           NotificationOverlay,     notificationoverlay) \
++    X(22, UIF_DEFAULT,           VolumeOverlay,           volumeoverlay) \
++    X(20, UIF_MODAL | UIF_CLOSE, PromptOverlay,           promptoverlay) \
++    X(17, UIF_MODAL | UIF_CLOSE, ModSelector,             modselector) \
++    X(18, UIF_DEFAULT,           UIUserContextMenuScreen, useractions) \
+     X( 1, UIF_DEFAULT,           RoomScreen,              room) \
+-    X(15, UIF_DEFAULT,           Chat,                    chat) \
+-    X(18, UIF_CLOSE,             OptionsOverlay,          optionsoverlay) \
++    X(16, UIF_DEFAULT,           Chat,                    chat) \
++    X(19, UIF_CLOSE,             OptionsOverlay,          optionsoverlay) \
+     X( 2, UIF_DEFAULT,           RankingScreen,           rankingscreen) \
+     X( 3, UIF_DEFAULT,           UserStatsScreen,         userstatsscreen) \
+     X( 4, UIF_DEFAULT,           SpectatorScreen,         spectatorscreen) \
+-    X(13, UIF_MODAL | UIF_CLOSE, PauseOverlay,            pauseoverlay) \
+-    X(14, UIF_DEFAULT,           MapSettingsOverlay,      mapsettingsoverlay) \
+-    X(12, UIF_DEFAULT,           HUD,                     hud) \
++    X(14, UIF_MODAL | UIF_CLOSE, PauseOverlay,            pauseoverlay) \
++    X(15, UIF_DEFAULT,           MapSettingsOverlay,      mapsettingsoverlay) \
++    X(13, UIF_DEFAULT,           HUD,                     hud) \
+     X( 5, UIF_DEFAULT,           SongBrowser,             songbrowser) \
+     X( 6, UIF_DEFAULT,           OsuDirectScreen,         osudirectscreen) \
+     X( 7, UIF_DEFAULT,           Lobby,                   lobby) \
+     X( 8, UIF_DEFAULT,           AboutScreen,             aboutscreen) \
+     X( 9, UIF_DEFAULT,           MainMenu,                mainmenu) \
+-    X(23, UIF_DEFAULT,           TooltipOverlay,          tooltipoverlay) \
+-    X(20, UIF_DEFAULT,           TransferOverlay,         transferoverlay) \
++    X(24, UIF_DEFAULT,           TooltipOverlay,          tooltipoverlay) \
++    X(21, UIF_DEFAULT,           TransferOverlay,         transferoverlay) \
+     X(10, UIF_DEFAULT,           EditorScreen,            editorscreen) \
+-    X(11, UIF_DEFAULT,           PresentTestScreen,       presenttestscreen)
++    X(11, UIF_DEFAULT,           PresentTestScreen,       presenttestscreen) \
++    X(12, UIF_DEFAULT,           StudioScreen,            studioscreen)
+ // clang-format on
+ 
+ struct UI final {

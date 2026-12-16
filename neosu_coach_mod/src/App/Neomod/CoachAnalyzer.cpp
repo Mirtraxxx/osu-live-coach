@@ -2,9 +2,11 @@
 
 #include "Algorithms.h"
 #include "DatabaseBeatmap.h"
+#include "Environment.h"
 #include "GameplayJudge.h"
 #include "HitObjects.h"
 #include "OsuConVars.h"
+#include "OsuKeyBinds.h"
 #include "ReplayFile.h"
 #include "score.h"
 
@@ -300,6 +302,24 @@ CoachLiveSnapshot CoachLiveTelemetry::snapshot(u32 k1Count, u32 k2Count, f32 ur)
 namespace CoachAnalyzer {
 
 CoachReport analyzeReplay(const FinishedScore &score, const DatabaseBeatmap *map) {
+    return analyzeReplayDetailed(score, map, nullptr);
+}
+
+void getBoundKeyLabels(std::string &outK1, std::string &outK2) {
+    auto resolveLabel = [](const OsuKeyBinds::Bind &bind, const char *fallback) -> std::string {
+        const SCANCODE sc = bind.get();
+        if(sc == 0 || env == nullptr) return fallback;
+        std::string label = env->scanCodeToString(sc);
+        if(label.empty()) return fallback;
+        return label;
+    };
+    outK1 = resolveLabel(binds::LEFT_CLICK, "K1");
+    outK2 = resolveLabel(binds::RIGHT_CLICK, "K2");
+}
+
+CoachReport analyzeReplayDetailed(const FinishedScore &score, const DatabaseBeatmap *map,
+                                  std::vector<CoachMissDetail> *outMisses) {
+    if(outMisses != nullptr) outMisses->clear();
     CoachReport report;
     report.valid = true;
     report.urOverall = score.unstableRate;
@@ -451,6 +471,8 @@ CoachReport analyzeReplay(const FinishedScore &score, const DatabaseBeatmap *map
         f64 k2ErrSum = 0.0;
         u32 k1Hits = 0;
         u32 k2Hits = 0;
+        f64 dwellSumMs = 0.0;
+        u32 dwellCount = 0;
 
         std::vector<i32> missTimesMS;
         u32 cursorOnCircleMisses = 0;
@@ -460,6 +482,14 @@ CoachReport analyzeReplay(const FinishedScore &score, const DatabaseBeatmap *map
             if(objs.types[i] == neomod::HitObjectType::SPINNER) continue;
             const auto &o = listener->outcomes[i];
             if(!o.hasTimed || o.timedHit == LiveHitResult::HIT_MISS) continue;
+
+            const vec2 objPos = simJudge->osuCoords2Pixels(objs.positions[i]);
+            const f32 clickF = (f32)objs.clickTimes[i];
+            const SegmentHitInfo hitSeg = checkCursorCircleInWindow(score.replay, objPos, radius, clickF - hit50, clickF + hit50);
+            if(hitSeg.touched && hitSeg.leaveTimeMS >= hitSeg.enterTimeMS) {
+                dwellSumMs += (f64)(hitSeg.leaveTimeMS - hitSeg.enterTimeMS) / (f64)clockRate;
+                dwellCount++;
+            }
 
             const f32 realErr = (f32)o.timedDelta / clockRate;
             allDeltasReal.push_back(realErr);
@@ -508,6 +538,7 @@ CoachReport analyzeReplay(const FinishedScore &score, const DatabaseBeatmap *map
         if(!allDeltasReal.empty()) {
             report.urOverall = computeUR(allDeltasReal);
             report.meanErrorMs = (f32)(errSum / (f64)allDeltasReal.size());
+            report.meanOffsetMs = report.meanErrorMs;
         } else if(simScore->getUnstableRate() > 0.f) {
             report.urOverall = simScore->getUnstableRate();
         }
@@ -536,6 +567,16 @@ CoachReport analyzeReplay(const FinishedScore &score, const DatabaseBeatmap *map
 
             if(objs.types[i] == neomod::HitObjectType::SPINNER) {
                 report.noTapCount++;
+                if(outMisses != nullptr) {
+                    CoachMissDetail detail;
+                    detail.objectIndex = (i32)i;
+                    detail.clickTimeMS = clickMS;
+                    detail.circlePos = vec2{256.f, 192.f};
+                    detail.circleRadius = radius;
+                    detail.kind = CoachMissKind::NO_TAP;
+                    detail.shortReason = "Didn't Tap";
+                    outMisses->push_back(std::move(detail));
+                }
                 continue;
             }
 
@@ -543,7 +584,13 @@ CoachReport analyzeReplay(const FinishedScore &score, const DatabaseBeatmap *map
             const f32 t0 = (f32)clickMS - hit50;
             const f32 t1 = (f32)clickMS + hit50;
             const SegmentHitInfo seg = checkCursorCircleInWindow(score.replay, objPos, radius, t0, t1);
-            if(seg.touched) cursorOnCircleMisses++;
+            if(seg.touched) {
+                cursorOnCircleMisses++;
+                if(seg.leaveTimeMS >= seg.enterTimeMS) {
+                    dwellSumMs += (f64)(seg.leaveTimeMS - seg.enterTimeMS) / (f64)clockRate;
+                    dwellCount++;
+                }
+            }
 
             // Find closest unmatched tap in [t0 - 35, t1 + 35]
             const i32 searchStart = (i32)std::floor(t0 - 35.f);
@@ -561,24 +608,63 @@ CoachReport analyzeReplay(const FinishedScore &score, const DatabaseBeatmap *map
                 }
             }
 
+            CoachMissKind missKind = CoachMissKind::MISSED_AIM;
+            std::string shortReason = "Missed Aim";
+
             if(nearestTap == nullptr) {
                 report.noTapCount++;
+                missKind = CoachMissKind::NO_TAP;
+                shortReason = "Didn't Tap";
             } else if(seg.touched) {
                 const f32 tapT = (f32)nearestTap->mapPosMS;
                 if(tapT < seg.enterTimeMS) {
                     report.tappedEarlyCount++;
+                    missKind = CoachMissKind::TAPPED_EARLY;
+                    shortReason = "Tapped Before Circle";
                 } else if(tapT > seg.leaveTimeMS) {
                     report.leftEarlyCount++;
+                    missKind = CoachMissKind::LEFT_EARLY;
+                    shortReason = "Left Circle Early";
                 } else if(tapT < (f32)clickMS) {
                     report.tappedEarlyCount++;
+                    missKind = CoachMissKind::TAPPED_EARLY;
+                    shortReason = "Tapped Before Circle";
                 } else {
                     report.leftEarlyCount++;
+                    missKind = CoachMissKind::LEFT_EARLY;
+                    shortReason = "Left Circle Early";
                 }
             } else {
                 report.missedAimCount++;
+                missKind = CoachMissKind::MISSED_AIM;
+                shortReason = "Missed Aim";
+            }
+
+            if(outMisses != nullptr) {
+                CoachMissDetail detail;
+                detail.objectIndex = (i32)i;
+                detail.clickTimeMS = clickMS;
+                detail.circlePos = objPos;
+                detail.circleRadius = radius;
+                detail.kind = missKind;
+                detail.hasCursorWindow = seg.touched;
+                if(seg.touched) {
+                    detail.cursorEnterMS = (i32)std::lround(seg.enterTimeMS);
+                    detail.cursorExitMS = (i32)std::lround(seg.leaveTimeMS);
+                }
+                if(nearestTap != nullptr) {
+                    detail.hasNearestTap = true;
+                    detail.nearestTapMS = nearestTap->mapPosMS;
+                    detail.tapOffsetMS = nearestTap->mapPosMS - clickMS;
+                    detail.nearestTapFinger = (i32)nearestTap->finger;
+                    detail.nearestTapPos = sampleCursorAt(score.replay, (f32)nearestTap->mapPosMS);
+                }
+                detail.shortReason = std::move(shortReason);
+                outMisses->push_back(std::move(detail));
             }
         }
 
+        report.meanDwellMs = dwellCount > 0 ? (f32)(dwellSumMs / (f64)dwellCount) : 0.f;
         report.totalMisses = simMissCount > 0 ? simMissCount : (u32)Mc::max(0, score.numMisses);
         report.cursorOnCircleMissPct =
             simMissCount > 0 ? (100.f * (f32)cursorOnCircleMisses / (f32)simMissCount) : 0.f;

@@ -1,4 +1,5 @@
 #pragma once
+#include "Vectors.h"
 #include "types.h"
 
 #include <array>
@@ -72,6 +73,8 @@ struct CoachReport {
     u32 jumpSampleCount{0};
     u32 streamSampleCount{0};
     f32 meanErrorMs{0.f};
+    f32 meanOffsetMs{0.f};
+    f32 meanDwellMs{0.f};
     f32 k1MeanErrMs{0.f};
     f32 k2MeanErrMs{0.f};
     u32 k1HitCount{0};
@@ -110,6 +113,33 @@ struct CoachReport {
     CoachStatus overallStatus{CoachStatus::GREEN};
 };
 
+enum class CoachMissKind : u8 {
+    LEFT_EARLY,
+    TAPPED_EARLY,
+    MISSED_AIM,
+    NO_TAP,
+};
+
+struct CoachMissDetail {
+    i32 objectIndex{0};
+    i32 clickTimeMS{0};
+    vec2 circlePos{0.f, 0.f};
+    f32 circleRadius{32.f};
+    CoachMissKind kind{CoachMissKind::MISSED_AIM};
+    bool hasNearestTap{false};
+    i32 nearestTapMS{0};
+    i32 tapOffsetMS{0};
+    i32 nearestTapFinger{0};
+    vec2 nearestTapPos{0.f, 0.f};
+    bool hasCursorWindow{false};
+    i32 cursorEnterMS{0};
+    i32 cursorExitMS{0};
+    std::string shortReason;
+};
+
 namespace CoachAnalyzer {
 [[nodiscard]] CoachReport analyzeReplay(const FinishedScore &score, const DatabaseBeatmap *map);
+[[nodiscard]] CoachReport analyzeReplayDetailed(const FinishedScore &score, const DatabaseBeatmap *map,
+                                                std::vector<CoachMissDetail> *outMisses = nullptr);
+void getBoundKeyLabels(std::string &outK1, std::string &outK2);
 }
