@@ -418,7 +418,7 @@ def _compute_drunkdeer_advice(
     findings: list[str] = []
     tweaks: list[str] = []
 
-    if switch_bounce_pct >= 2.0 or switch_bounce_count >= 5:
+    if switch_bounce_pct >= 0.8 or (switch_bounce_count >= 5 and switch_bounce_pct >= 0.5):
         findings.append(
             f"Switch bounce detected ({switch_bounce_count} rapid same-key re-presses, {switch_bounce_pct:.1f}%)."
         )
@@ -438,10 +438,14 @@ def _compute_drunkdeer_advice(
     if (stream_gallop_ms is not None and stream_gallop_ms >= 10.0) or (
         jump_gallop_ms is not None and jump_gallop_ms >= 12.0
     ):
+        gallop_parts: list[str] = []
+        if stream_gallop_ms is not None:
+            gallop_parts.append(f"stream {stream_gallop_ms:.1f}ms")
+        if jump_gallop_ms is not None:
+            gallop_parts.append(f"jump {jump_gallop_ms:.1f}ms")
         findings.append(
             "Alternating gallop detected"
-            + (f" (stream {stream_gallop_ms:.1f}ms" if stream_gallop_ms is not None else " (")
-            + (f", jump {jump_gallop_ms:.1f}ms)" if jump_gallop_ms is not None else ")")
+            + (f" ({', '.join(gallop_parts)})" if gallop_parts else "")
             + "."
         )
         tweaks.append("Practice 180-220 BPM even alternation at low RT so K1->K2 and K2->K1 intervals stay symmetrical.")
@@ -579,6 +583,7 @@ def _build_verdict_bullets(
     stream_gallop_ms: float | None,
     double_tap_mash_pct: float,
     switch_bounce_count: int,
+    switch_bounce_pct: float = 0.0,
 ) -> list[str]:
     # Bullet 1: Timing & UR split
     ur_parts: list[str] = []
@@ -631,7 +636,7 @@ def _build_verdict_bullets(
 
     # Bullet 3: Finger sync / tapping recommendation
     issues: list[str] = []
-    if switch_bounce_count >= 5:
+    if switch_bounce_pct >= 0.8 or (switch_bounce_count >= 5 and switch_bounce_pct >= 0.5):
         issues.append(f"{switch_bounce_count} switch bounces")
     if double_tap_mash_pct >= 3.0:
         issues.append(f"{double_tap_mash_pct:.1f}% double-tap mash")
@@ -647,6 +652,44 @@ def _build_verdict_bullets(
         b3 = "Tapping and finger symmetry look clean — ready to push higher speed or star rating."
 
     return [b1, b2, b3]
+
+
+def _compute_jump_gallop_from_runs(
+    runs: list[list[tuple[int, int, float, float]]],
+    total_jump_pairs: int,
+    half_beat_real: float,
+    eff_bpm_known: bool,
+) -> float | None:
+    """Compute jump gallop only from genuine alternating runs (>=3 taps, >=4 pairs each way)."""
+    valid_runs = [run for run in runs if len(run) >= 2]
+    all_edges = [edge for run in valid_runs for edge in run]
+    if not all_edges:
+        return None
+
+    max_run_taps = max(len(run) + 1 for run in valid_runs)
+    med_ref = statistics.median(e[3] for e in all_edges)
+    if eff_bpm_known and med_ref <= half_beat_real * 1.45:
+        lo = half_beat_real * 0.68
+        hi = half_beat_real * 1.38
+    else:
+        lo = max(half_beat_real * 0.68, med_ref * 0.68)
+        hi = min(600.0, med_ref * 1.38)
+
+    filtered = [e for e in all_edges if lo <= e[2] <= hi and e[3] <= 1.5 * med_ref]
+    jk12 = [e[2] for e in filtered if e[0] == 1 and e[1] == 2]
+    jk21 = [e[2] for e in filtered if e[0] == 2 and e[1] == 1]
+    if len(jk12) < 4 or len(jk21) < 4:
+        return None
+
+    jump_alt_ratio = len(filtered) / max(1, total_jump_pairs)
+    if jump_alt_ratio < 0.35 and max_run_taps < 6:
+        return None
+
+    m12 = _median_opt(jk12)
+    m21 = _median_opt(jk21)
+    if m12 is None or m21 is None:
+        return None
+    return abs(m12 - m21)
 
 
 def analyze_replay_deep(
@@ -688,25 +731,54 @@ def analyze_replay_deep(
         else None
     )
 
-    # Burst / stream metrics from taps
-    bursts = _segment_tap_bursts(taps, max_interval_ms=150.0, min_taps=4)
+    eff_bpm = (bmap_entry.primary_bpm * clock_rate) if (bmap_entry and bmap_entry.primary_bpm) else None
+    eff_bpm_calc = eff_bpm
+    if eff_bpm_calc is None and osu_map and osu_map.timing_points:
+        uninh = [tp for tp in osu_map.timing_points if tp.uninherited and tp.bpm_ms > 0.0]
+        if uninh:
+            eff_bpm_calc = (60000.0 / uninh[0].bpm_ms) * clock_rate
+    eff_bpm_known = bool(eff_bpm_calc and eff_bpm_calc > 0.0)
+    half_beat_real = (30000.0 / eff_bpm_calc) if eff_bpm_known else 120.0
+    quarter_real = (15000.0 / eff_bpm_calc) if eff_bpm_known else 62.5
+
+    # Burst / stream metrics from taps (exclude 1/2-beat jumps from burst cadence)
+    burst_max_interval = min(150.0, quarter_real * 1.75) if eff_bpm_known else 150.0
+    bursts = _segment_tap_bursts(taps, max_interval_ms=burst_max_interval, min_taps=4)
     burst_intervals: list[float] = []
     stream_k1_to_k2: list[float] = []
     stream_k2_to_k1: list[float] = []
     burst_tap_ids: set[int] = set()
+    q_lo = quarter_real * 0.55
+    q_hi = quarter_real * 1.35
+    q_cap = quarter_real * 1.75
     for b in bursts:
         for bt in b:
             burst_tap_ids.add(id(bt))
+        pair_dts: list[tuple[int, int, float]] = []
         for i in range(1, len(b)):
             dt = b[i].t_real - b[i - 1].t_real
-            if dt > 0.0:
-                burst_intervals.append(dt)
-                if b[i - 1].key == 1 and b[i].key == 2:
-                    stream_k1_to_k2.append(dt)
-                elif b[i - 1].key == 2 and b[i].key == 1:
-                    stream_k2_to_k1.append(dt)
+            if dt > 0.0 and b[i].key != b[i - 1].key:
+                pair_dts.append((b[i - 1].key, b[i].key, dt))
+        for j, (k_prev, k_cur, dt) in enumerate(pair_dts):
+            if eff_bpm_known:
+                in_direct = q_lo <= dt <= q_hi
+                in_gallop_pair = False
+                if not in_direct and dt <= q_cap:
+                    if j > 0 and q_lo <= (dt + pair_dts[j - 1][2]) * 0.5 <= q_hi:
+                        in_gallop_pair = True
+                    elif j + 1 < len(pair_dts) and q_lo <= (dt + pair_dts[j + 1][2]) * 0.5 <= q_hi:
+                        in_gallop_pair = True
+                if not (in_direct or in_gallop_pair):
+                    continue
+            elif dt > 140.0:
+                continue
+            burst_intervals.append(dt)
+            if k_prev == 1 and k_cur == 2:
+                stream_k1_to_k2.append(dt)
+            elif k_prev == 2 and k_cur == 1:
+                stream_k2_to_k1.append(dt)
 
-    med_bi = _median_opt(burst_intervals)
+    med_bi = _median_opt(burst_intervals) if len(burst_intervals) >= 3 else None
     actual_burst_bpm = (15000.0 / med_bi) if (med_bi and med_bi > 0.0) else None
     med_s12 = _median_opt(stream_k1_to_k2)
     med_s21 = _median_opt(stream_k2_to_k1)
@@ -763,6 +835,7 @@ def analyze_replay_deep(
         obj_matched = [False] * len(objects)
         obj_hit_err_real: list[float | None] = [None] * len(objects)
         obj_matched_tap: list[_Tap | None] = [None] * len(objects)
+        obj_matched_tap_idx: list[int | None] = [None] * len(objects)
         tap_matched = [False] * len(taps)
 
         obj_start = 0
@@ -779,6 +852,7 @@ def analyze_replay_deep(
                         err_real = (tap.t_bm - obj.time) / clock_rate
                         obj_hit_err_real[j] = err_real
                         obj_matched_tap[j] = tap
+                        obj_matched_tap_idx[j] = tap_idx
                         hit_errors_real.append(err_real)
                         if obj_labels[j] == "stream":
                             stream_errors_real.append(err_real)
@@ -791,8 +865,11 @@ def analyze_replay_deep(
                         break
                 j += 1
 
-        # Jump gallop from consecutive matched jump hits (excluding big breaks)
-        jump_pair_dts: list[tuple[int, int, float, float]] = []
+        # Jump gallop from consecutive alternating jump runs (suppresses singletap false positives)
+        jump_runs: list[list[tuple[int, int, float, float]]] = []
+        cur_jump_run: list[tuple[int, int, float, float]] = []
+        last_jump_obj_idx = -2
+        total_jump_pairs = 0
         for idx in range(1, len(objects)):
             if (
                 obj_matched[idx]
@@ -802,27 +879,39 @@ def analyze_replay_deep(
             ):
                 t_prev = obj_matched_tap[idx - 1]
                 t_cur = obj_matched_tap[idx]
-                if t_prev and t_cur and t_prev.key != t_cur.key:
+                ti_prev = obj_matched_tap_idx[idx - 1]
+                ti_cur = obj_matched_tap_idx[idx]
+                dt_obj = (objects[idx].time - objects[idx - 1].time) / clock_rate
+                if t_prev and t_cur and half_beat_real * 0.68 <= dt_obj <= 600.0:
+                    total_jump_pairs += 1
                     dt_tap = t_cur.t_real - t_prev.t_real
-                    dt_obj = (objects[idx].time - objects[idx - 1].time) / clock_rate
-                    if dt_tap > 0.0 and dt_obj > 0.0:
-                        jump_pair_dts.append((t_prev.key, t_cur.key, dt_tap, dt_obj))
-        if jump_pair_dts:
-            med_obj_dt = statistics.median(x[3] for x in jump_pair_dts)
-            jk12 = [
-                dt_tap
-                for k_prev, k_cur, dt_tap, dt_obj in jump_pair_dts
-                if k_prev == 1 and k_cur == 2 and dt_obj <= 1.5 * med_obj_dt
-            ]
-            jk21 = [
-                dt_tap
-                for k_prev, k_cur, dt_tap, dt_obj in jump_pair_dts
-                if k_prev == 2 and k_cur == 1 and dt_obj <= 1.5 * med_obj_dt
-            ]
-            m12 = _median_opt(jk12)
-            m21 = _median_opt(jk21)
-            if m12 is not None and m21 is not None:
-                jump_gallop_ms = abs(m12 - m21)
+                    if (
+                        t_prev.key != t_cur.key
+                        and ti_prev is not None
+                        and ti_cur == ti_prev + 1
+                        and half_beat_real * 0.68 <= dt_tap <= 600.0
+                    ):
+                        edge = (t_prev.key, t_cur.key, dt_tap, dt_obj)
+                        if (
+                            cur_jump_run
+                            and idx == last_jump_obj_idx + 1
+                            and abs(dt_tap - cur_jump_run[-1][2]) <= max(60.0, 0.45 * min(dt_tap, cur_jump_run[-1][2]))
+                        ):
+                            cur_jump_run.append(edge)
+                        else:
+                            if cur_jump_run:
+                                jump_runs.append(cur_jump_run)
+                            cur_jump_run = [edge]
+                        last_jump_obj_idx = idx
+                        continue
+            if cur_jump_run:
+                jump_runs.append(cur_jump_run)
+                cur_jump_run = []
+        if cur_jump_run:
+            jump_runs.append(cur_jump_run)
+        jump_gallop_ms = _compute_jump_gallop_from_runs(
+            jump_runs, total_jump_pairs, half_beat_real, eff_bpm_known
+        )
 
         # Unmatched hit object miss classification + X-Ray
         consumed_tap = list(tap_matched)
@@ -1019,22 +1108,42 @@ def analyze_replay_deep(
             map_end_ms=last_t,
         )
     else:
-        # Unaligned jump gallop fallback from non-burst alternating taps
-        jk12_u: list[float] = []
-        jk21_u: list[float] = []
+        # Unaligned jump gallop fallback from non-burst alternating tap runs
+        u_runs: list[list[tuple[int, int, float, float]]] = []
+        cur_u_run: list[tuple[int, int, float, float]] = []
+        last_u_idx = -2
+        total_u_jump_pairs = 0
         for i in range(1, len(taps)):
             if id(taps[i]) in burst_tap_ids and id(taps[i - 1]) in burst_tap_ids:
+                if cur_u_run:
+                    u_runs.append(cur_u_run)
+                    cur_u_run = []
                 continue
             dt_real = taps[i].t_real - taps[i - 1].t_real
-            if 150.0 < dt_real <= 600.0 and taps[i].key != taps[i - 1].key:
-                if taps[i - 1].key == 1:
-                    jk12_u.append(dt_real)
-                else:
-                    jk21_u.append(dt_real)
-        m12_u = _median_opt(jk12_u)
-        m21_u = _median_opt(jk21_u)
-        if m12_u is not None and m21_u is not None:
-            jump_gallop_ms = abs(m12_u - m21_u)
+            if half_beat_real * 0.68 <= dt_real <= 600.0:
+                total_u_jump_pairs += 1
+                if taps[i].key != taps[i - 1].key:
+                    edge = (taps[i - 1].key, taps[i].key, dt_real, dt_real)
+                    if (
+                        cur_u_run
+                        and i == last_u_idx + 1
+                        and abs(dt_real - cur_u_run[-1][2]) <= max(60.0, 0.45 * min(dt_real, cur_u_run[-1][2]))
+                    ):
+                        cur_u_run.append(edge)
+                    else:
+                        if cur_u_run:
+                            u_runs.append(cur_u_run)
+                        cur_u_run = [edge]
+                    last_u_idx = i
+                    continue
+            if cur_u_run:
+                u_runs.append(cur_u_run)
+                cur_u_run = []
+        if cur_u_run:
+            u_runs.append(cur_u_run)
+        jump_gallop_ms = _compute_jump_gallop_from_runs(
+            u_runs, total_u_jump_pairs, half_beat_real, eff_bpm_known
+        )
 
     cursor_dwell_median_ms = _median_opt(cursor_dwells_ms)
     tap_dwell_position_pct = _median_opt(tap_dwell_positions_pct)
@@ -1085,11 +1194,11 @@ def analyze_replay_deep(
         stream_gallop_ms=stream_gallop_ms,
         double_tap_mash_pct=double_tap_mash_pct,
         switch_bounce_count=switch_bounce_count,
+        switch_bounce_pct=switch_bounce_pct,
     )
 
     raw_sr = oa.lookup_sr(bmap_entry.std_sr, replay.mods) if bmap_entry else None
     sr = _valid_sr(raw_sr)
-    eff_bpm = (bmap_entry.primary_bpm * clock_rate) if (bmap_entry and bmap_entry.primary_bpm) else None
     replay_id = replay.replay_md5 or hashlib.sha1(replay.path.encode("utf-8", errors="ignore")).hexdigest()[:16]
 
     miss_breakdown: dict[str, int] = dict(miss_counts)
@@ -2672,3 +2781,220 @@ def aggregate_rolling_drunkdeer(replays: list[dict[str, Any]]) -> dict[str, Any]
         jump_gallop_ms=_median_opt(j_gallops),
         stream_gallop_ms=_median_opt(s_gallops),
     )
+
+
+def _fmt_mmss(ms: float | int) -> str:
+    sec = max(0, int(float(ms) // 1000))
+    return f"{sec // 60}:{sec % 60:02d}"
+
+
+def _pick_recommended_map(
+    training_plan: dict[str, Any] | None,
+    preferred_phases: list[int],
+) -> dict[str, Any] | None:
+    phases = (training_plan or {}).get("phases") or []
+    by_phase = {p.get("phase"): p for p in phases if isinstance(p, dict)}
+    for ph_num in preferred_phases + [2, 1, 3, 4]:
+        ph = by_phase.get(ph_num)
+        if ph:
+            maps = ph.get("recommended_maps") or []
+            if maps:
+                return maps[0]
+    return None
+
+
+def _copy_map_cta(
+    training_plan: dict[str, Any] | None,
+    preferred_phases: list[int],
+    fallback_label: str,
+) -> tuple[str, dict[str, Any]]:
+    m = _pick_recommended_map(training_plan, preferred_phases)
+    if not m:
+        return fallback_label, {"search_text": "", "title": "", "difficulty": "", "sr": None, "mod": "NM"}
+    title = str(m.get("title") or "").strip()
+    diff = str(m.get("difficulty") or "").strip()
+    search_text = f"{title} {diff}".strip()
+    return f"Copy '{title}' for osu!", {
+        "search_text": search_text,
+        "title": title,
+        "difficulty": diff,
+        "sr": m.get("sr"),
+        "mod": m.get("mod") or "NM",
+    }
+
+
+def compute_next_action(
+    latest_replay: dict[str, Any] | None,
+    fatigue: dict[str, Any] | None,
+    training_plan: dict[str, Any] | None,
+    session_replays: list[dict[str, Any]] | None,
+) -> dict[str, Any]:
+    """Compute a single prioritized 'DO THIS NEXT' coach action card."""
+    fat = fatigue or {}
+    if fat.get("level") == "REST_NOW":
+        total_taps = int(fat.get("total_session_taps") or 0)
+        hold_delta = (fat.get("deltas") or {}).get("hold_ms_delta")
+        score = int(fat.get("score") or 0)
+        if hold_delta is not None and hold_delta > 0:
+            reason = (
+                f"You've hit {total_taps:,} taps this session and your finger hold time crept up "
+                f"+{hold_delta:.0f}ms — rest now so you don't irritate your arm."
+            )
+        else:
+            reason = (
+                f"Session fatigue reached {score}/100 across {total_taps:,} taps — "
+                "rest now so you don't irritate your arm or lock in sloppy timing."
+            )
+        return {
+            "priority": "rest",
+            "badge": "BREAK TIME",
+            "tone": "red",
+            "headline": "Take a 10-minute hand break",
+            "reason": reason,
+            "cta_label": "Take 10-Minute Break",
+            "cta_type": "rest",
+            "cta_payload": {"minutes": 10, "score": score, "total_session_taps": total_taps},
+        }
+
+    ordered_recent = sorted(
+        list(session_replays or []),
+        key=lambda r: int(r.get("timestamp_ticks") or 0),
+        reverse=True,
+    )
+
+    if latest_replay:
+        mods = int(latest_replay.get("mods") or 0)
+        nmiss = int(latest_replay.get("nmiss") or 0)
+        has_nf = bool(mods & oa.MOD_NF)
+        nf_recent = [
+            r for r in ordered_recent[:4]
+            if bool(int(r.get("mods") or 0) & oa.MOD_NF) and int(r.get("nmiss") or 0) >= 25
+        ]
+        if (has_nf and nmiss >= 25) or len(nf_recent) >= 3:
+            nf_misses = nmiss if (has_nf and nmiss >= 25) else int(nf_recent[0].get("nmiss") or 0)
+            cta_label, cta_payload = _copy_map_cta(training_plan, [2], "Copy Next 7.2★–8.2★ Map")
+            return {
+                "priority": "drop_nf",
+                "badge": "TOP PRIORITY",
+                "tone": "yellow",
+                "headline": "Take NoFail off — run 3 clean maps in the 7.2★–8.2★ zone",
+                "reason": (
+                    f"You had {nf_misses} misses with NoFail on — NF lets you keep rushing through "
+                    "patterns and reinforces corner-cutting instead of clean hits."
+                ),
+                "cta_label": cta_label,
+                "cta_type": "copy_map",
+                "cta_payload": cta_payload,
+            }
+
+        osu_path = latest_replay.get("osu_path")
+        clusters = latest_replay.get("choke_clusters") or []
+        qualifying_clusters = [c for c in clusters if int(c.get("miss_count") or 0) >= 5]
+        if nmiss <= 40 and osu_path and qualifying_clusters:
+            worst = max(qualifying_clusters, key=lambda c: int(c.get("miss_count") or 0))
+            s_ms = int(worst["start_ms"])
+            e_ms = int(worst["end_ms"])
+            c_misses = int(worst["miss_count"])
+            s_str = _fmt_mmss(s_ms)
+            e_str = _fmt_mmss(e_ms)
+            acc = float(latest_replay.get("acc") or 0.0)
+            total_display = max(nmiss, int((latest_replay.get("miss_breakdown") or {}).get("total") or 0), c_misses)
+            other_misses = max(0, total_display - c_misses)
+            return {
+                "priority": "slice_choke",
+                "badge": "QUICK DRILL",
+                "tone": "yellow",
+                "headline": f"Drill the {s_str}–{e_str} rough spot ({c_misses} misses) at 88% → 100%",
+                "reason": (
+                    f"{c_misses} of your {total_display} misses packed into this one section "
+                    f"(only {other_misses} across the rest of the map at {acc:.1f}% acc)."
+                ),
+                "cta_label": f"Practice {s_str}–{e_str} (88%→100%)",
+                "cta_type": "slice",
+                "cta_payload": {
+                    "osu_path": str(osu_path),
+                    "start_ms": s_ms,
+                    "end_ms": e_ms,
+                    "rates": [0.88, 0.94, 1.0],
+                },
+            }
+
+        mb = latest_replay.get("miss_breakdown") or {}
+        misses_list = latest_replay.get("misses") or []
+        after_cnt = int(mb.get("AFTER_LEAVING") or 0)
+        total_m = int(mb.get("total") or len(misses_list) or nmiss)
+        if after_cnt >= 5 and total_m > 0 and (after_cnt / total_m) >= 0.45:
+            first_after_idx = next(
+                (int(m.get("index", i)) for i, m in enumerate(misses_list) if m.get("miss_class") == "AFTER_LEAVING"),
+                0,
+            )
+            return {
+                "priority": "finish_circles",
+                "badge": "TOP PRIORITY",
+                "tone": "yellow",
+                "headline": "Finish entering each circle before turning to the next note",
+                "reason": f"{after_cnt} of {total_m} misses were leaving the circle early before your finger tapped.",
+                "cta_label": "Watch Worst Miss",
+                "cta_type": "watch_miss",
+                "cta_payload": {
+                    "replay_id": latest_replay.get("id"),
+                    "miss_index": first_after_idx,
+                },
+            }
+
+        ur_stream = latest_replay.get("ur_stream")
+        mash_pct = float(latest_replay.get("double_tap_mash_pct") or 0.0)
+        if (ur_stream is not None and float(ur_stream) > 165.0) or mash_pct > 3.0:
+            if ur_stream is not None and float(ur_stream) > 165.0 and mash_pct > 3.0:
+                reason = (
+                    f"Stream timing hit {float(ur_stream):.0f} UR with {mash_pct:.1f}% double-tap mashing — "
+                    "a slower burst map rebuilds crisp single-finger taps."
+                )
+            elif ur_stream is not None and float(ur_stream) > 165.0:
+                reason = (
+                    f"Stream timing drifted to {float(ur_stream):.0f} UR (goal under 165) — "
+                    "slowing bursts down ~15 BPM locks your rhythm back in."
+                )
+            else:
+                reason = (
+                    f"Double-tap mashing reached {mash_pct:.1f}% (goal under 3.0%) — "
+                    "dropping burst speed ~15 BPM stops your fingers from locking up."
+                )
+            cta_label, cta_payload = _copy_map_cta(training_plan, [3], "Copy Clean Burst Map")
+            return {
+                "priority": "clean_bursts",
+                "badge": "QUICK DRILL",
+                "tone": "yellow",
+                "headline": "Drop burst speed ~15 BPM for clean, crisp lift-off",
+                "reason": reason,
+                "cta_label": cta_label,
+                "cta_type": "copy_map",
+                "cta_payload": cta_payload,
+            }
+
+    # Priority 6: push_fc (fallback / locked-in state)
+    phases = (training_plan or {}).get("phases") or []
+    p2_passed = any(p.get("phase") == 2 and p.get("passed") for p in phases if isinstance(p, dict))
+    pref_phases = [4, 2] if p2_passed else [2, 4]
+    cta_label, cta_payload = _copy_map_cta(training_plan, pref_phases, "Copy Next Challenge Map")
+    if latest_replay:
+        acc = float(latest_replay.get("acc") or 0.0)
+        nmiss = int(latest_replay.get("nmiss") or 0)
+        ur_val = latest_replay.get("ur_overall") or latest_replay.get("ur_jump")
+        ur_txt = f" and {float(ur_val):.0f} UR" if ur_val is not None else ""
+        reason = (
+            f"Clean {acc:.1f}% accuracy with {nmiss} miss{'es' if nmiss != 1 else ''}{ur_txt} — "
+            "your timing and cursor control are locked in."
+        )
+    else:
+        reason = "Hands are fresh with no errors flagged — pick a target map and push for a clean run."
+    return {
+        "priority": "push_fc",
+        "badge": "KEEP PUSHING",
+        "tone": "green",
+        "headline": "Hands are locked in — go for a clean FC or step up +0.3★",
+        "reason": reason,
+        "cta_label": cta_label,
+        "cta_type": "copy_map",
+        "cta_payload": cta_payload,
+    }

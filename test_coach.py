@@ -999,6 +999,8 @@ class TestOsuLiveCoach(unittest.TestCase):
                 self.assertEqual(len(state["replays"]), 1)
                 self.assertEqual(state["replays"][0]["id"], "rep_init_01")
                 self.assertTrue(state["watching"])
+                self.assertIn("next_action", state)
+                self.assertIn(state["next_action"]["priority"], {"rest", "drop_nf", "slice_choke", "finish_circles", "clean_bursts", "push_fc"})
 
                 # 3. GET /api/replay/<id> & /api/replay/<id>/miss/<idx>
                 rc, rep = _http_json(f"{base}/api/replay/rep_init_01")
@@ -1373,6 +1375,214 @@ class TestOsuLiveCoach(unittest.TestCase):
                 self.assertEqual(len(state3["replays"]), 2)
             finally:
                 server.stop()
+
+    def test_singletap_gallop_suppression_and_next_action(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            # 240 BPM NM map: beat_ms = 250ms, 1/2 jump = 125ms, 1/4 burst = 62.5ms
+            # Mix K1 singletapped 1/2 jumps (including 2-note 1/4 doubles & burst entry/exit K2 taps)
+            # plus a brief K1/K2 1/4 burst and 1 stray switch bounce (<0.5% rate).
+            hit_objects: list[str] = []
+            frames: list[tuple[int, float, float, int]] = [(0, 100.0, 100.0, 0)]
+            t_cur = 1000
+            n_hits = 0
+
+            # Block 1: 40 singletapped 1/2 jumps (90% K1, occasional K2 exit/double at 62ms+125ms)
+            for i in range(40):
+                x = 120 if i % 2 == 0 else 360
+                hit_objects.append(f"{x},150,{t_cur},1,0,0:0:0:0:")
+                n_hits += 1
+                key = 8 if i in (10, 22, 34) else 4
+                frames.append((t_cur - 15, float(x), 150.0, 0))
+                frames.append((t_cur, float(x), 150.0, key))
+                frames.append((t_cur + 35, float(x), 150.0, 0))
+                if i == 22:
+                    # 2-note 1/4 double right before next jump (would cause fake ~60ms gallop in old logic)
+                    t_cur += 62
+                    hit_objects.append(f"{x + 20},150,{t_cur},1,0,0:0:0:0:")
+                    n_hits += 1
+                    frames.append((t_cur, float(x + 20), 150.0, 4))
+                    frames.append((t_cur + 30, float(x + 20), 150.0, 0))
+                t_cur += 125
+
+            # Jump-only portion first check: clone map/frames before burst
+            jump_only_osu = tmp_path / "jumponly.osu"
+            jump_only_osu.write_text(
+                _build_osu_text(
+                    cs=4.0, od=8.0, ar=9.0,
+                    timing_points=[(0.0, 250.0, 1)],
+                    hit_objects=list(hit_objects),
+                ),
+                encoding="utf-8",
+            )
+            jump_only_map = oa.parse_osu_file(jump_only_osu)
+            bmap_entry = oa.BeatmapEntry(
+                artist="Artist", artist_unicode="Artist",
+                title="Singletap Test", title_unicode="Singletap Test",
+                creator="Mapper", difficulty="240BPM",
+                audio_filename="audio.mp3", md5_hash="md5_st_01",
+                osu_filename="singletap.osu", ranked_status=4,
+                n_circles=n_hits, n_sliders=0, n_spinners=0, last_mod_time=0,
+                ar=9.0, cs=4.0, hp=6.0, od=8.0, slider_velocity=1.6,
+                std_sr={0: 7.4}, drain_time=30, total_time=30000, preview_time=0,
+                timing_points=[], beatmap_id=1, beatmapset_id=1, thread_id=0,
+                gameplay_mode=0, song_source="", song_tags="",
+                folder_name="ST", primary_bpm=240.0,
+            )
+            jo_osr = tmp_path / "jumponly.osr"
+            jo_osr.write_bytes(
+                _build_osr({"beatmap_md5": "md5_st_01", "replay_md5": "rep_jo_01", "n300": n_hits}, frames)
+            )
+            res_jo = ce.analyze_replay_deep(oa.parse_osr(jo_osr), bmap_entry, jump_only_map, osu_path=jump_only_osu)
+            self.assertIsNone(res_jo["jump_gallop_ms"])
+            self.assertIsNone(res_jo["actual_burst_bpm"])
+
+            # Add 200 more clean K1 jumps so total represses > 240, plus 1 single switch bounce (<0.5% rate)
+            # and a 6-note 240 BPM (62.5ms) alternating burst
+            t_cur += 250
+            for i in range(6):
+                x = 200 + i * 20
+                hit_objects.append(f"{x},220,{t_cur},1,0,0:0:0:0:")
+                n_hits += 1
+                key = 4 if i % 2 == 0 else 8
+                frames.append((t_cur, float(x), 220.0, key))
+                frames.append((t_cur + 25, float(x), 220.0, 0))
+                t_cur += 62 if i % 2 == 0 else 63
+            t_cur += 125
+
+            for i in range(200):
+                x = 120 if i % 2 == 0 else 360
+                hit_objects.append(f"{x},150,{t_cur},1,0,0:0:0:0:")
+                n_hits += 1
+                frames.append((t_cur - 15, float(x), 150.0, 0))
+                frames.append((t_cur, float(x), 150.0, 4))
+                frames.append((t_cur + 35, float(x), 150.0, 0))
+                if i == 50:
+                    # 1 incidental switch bounce (<0.5% across ~250 represses)
+                    frames.append((t_cur + 50, float(x), 150.0, 4))
+                    frames.append((t_cur + 75, float(x), 150.0, 0))
+                t_cur += 125
+
+            st_osu = tmp_path / "singletap.osu"
+            st_osu.write_text(
+                _build_osu_text(
+                    cs=4.0, od=8.0, ar=9.0,
+                    timing_points=[(0.0, 250.0, 1)],
+                    hit_objects=hit_objects,
+                ),
+                encoding="utf-8",
+            )
+            st_osr = tmp_path / "singletap.osr"
+            st_osr.write_bytes(
+                _build_osr({"beatmap_md5": "md5_st_01", "replay_md5": "rep_st_01", "n300": n_hits}, frames)
+            )
+            res_st = ce.analyze_replay_deep(
+                oa.parse_osr(st_osr), bmap_entry, oa.parse_osu_file(st_osu), osu_path=st_osu
+            )
+            self.assertIsNone(res_st["jump_gallop_ms"])
+            self.assertIsNotNone(res_st["actual_burst_bpm"])
+            self.assertAlmostEqual(res_st["actual_burst_bpm"], 240.0, delta=10.0)
+            self.assertLess(res_st["switch_bounce_pct"], 0.5)
+            self.assertEqual(res_st["drunkdeer_advice"]["status"], "GOOD")
+
+            # Verify tiny (<0.5%) bounce rate never triggers TUNE even if count >= 5 across long session
+            dd_clean = ce._compute_drunkdeer_advice(
+                hold_ms_k1_median=35.0, hold_ms_k2_median=35.2,
+                key_overlap_pct=5.0, double_tap_mash_pct=0.0,
+                switch_bounce_count=5, switch_bounce_pct=0.2,
+                k1_k2_err_delta_ms=0.3, jump_gallop_ms=None, stream_gallop_ms=None,
+            )
+            self.assertEqual(dd_clean["status"], "GOOD")
+
+            # Verify all 6 compute_next_action priorities
+            plan = {
+                "phases": [
+                    {"phase": 2, "passed": False, "recommended_maps": [{"title": "Target P2", "difficulty": "Insane", "sr": 7.6, "mod": "DT"}]},
+                    {"phase": 3, "passed": False, "recommended_maps": [{"title": "Burst P3", "difficulty": "Extra", "sr": 7.1, "mod": "NM"}]},
+                    {"phase": 4, "passed": False, "recommended_maps": [{"title": "Boss P4", "difficulty": "Final", "sr": 8.8, "mod": "DT"}]},
+                ]
+            }
+            fresh_fat = {"level": "FRESH", "score": 10, "total_session_taps": 800, "deltas": {"hold_ms_delta": 0.0}}
+
+            # 1. rest
+            act_rest = ce.compute_next_action(
+                {"id": "r1", "mods": 0, "nmiss": 2},
+                {"level": "REST_NOW", "score": 82, "total_session_taps": 9500, "deltas": {"hold_ms_delta": 15.0}},
+                plan, [],
+            )
+            self.assertEqual(act_rest["priority"], "rest")
+            self.assertEqual(act_rest["tone"], "red")
+            self.assertEqual(act_rest["cta_type"], "rest")
+
+            # 2. drop_nf
+            act_nf = ce.compute_next_action(
+                {"id": "r2", "mods": oa.MOD_NF | oa.MOD_DT, "nmiss": 30, "acc": 91.0},
+                fresh_fat, plan, [],
+            )
+            self.assertEqual(act_nf["priority"], "drop_nf")
+            self.assertEqual(act_nf["tone"], "yellow")
+            self.assertEqual(act_nf["cta_type"], "copy_map")
+            self.assertEqual(act_nf["cta_payload"]["title"], "Target P2")
+
+            # 3. slice_choke
+            act_slice = ce.compute_next_action(
+                {
+                    "id": "r3", "mods": 0, "nmiss": 10, "acc": 97.2, "osu_path": str(st_osu),
+                    "choke_clusters": [{"start_ms": 158000, "end_ms": 180000, "miss_count": 6}],
+                    "miss_breakdown": {"AFTER_LEAVING": 2, "total": 10},
+                },
+                fresh_fat, plan, [],
+            )
+            self.assertEqual(act_slice["priority"], "slice_choke")
+            self.assertEqual(act_slice["tone"], "yellow")
+            self.assertEqual(act_slice["cta_type"], "slice")
+            self.assertEqual(act_slice["cta_payload"]["rates"], [0.88, 0.94, 1.0])
+
+            # 4. finish_circles
+            act_fc_circ = ce.compute_next_action(
+                {
+                    "id": "r4", "mods": 0, "nmiss": 10, "acc": 96.5, "osu_path": None,
+                    "choke_clusters": [],
+                    "miss_breakdown": {"AFTER_LEAVING": 6, "TRUE_AIM_CLOSE": 4, "total": 10},
+                    "misses": [
+                        {"index": 0, "miss_class": "TRUE_AIM_CLOSE"},
+                        {"index": 1, "miss_class": "AFTER_LEAVING"},
+                    ],
+                },
+                fresh_fat, plan, [],
+            )
+            self.assertEqual(act_fc_circ["priority"], "finish_circles")
+            self.assertEqual(act_fc_circ["tone"], "yellow")
+            self.assertEqual(act_fc_circ["cta_type"], "watch_miss")
+            self.assertEqual(act_fc_circ["cta_payload"]["miss_index"], 1)
+
+            # 5. clean_bursts
+            act_burst = ce.compute_next_action(
+                {
+                    "id": "r5", "mods": 0, "nmiss": 3, "acc": 97.5,
+                    "miss_breakdown": {"AFTER_LEAVING": 1, "total": 3},
+                    "ur_stream": 182.0, "double_tap_mash_pct": 4.2,
+                },
+                fresh_fat, plan, [],
+            )
+            self.assertEqual(act_burst["priority"], "clean_bursts")
+            self.assertEqual(act_burst["tone"], "yellow")
+            self.assertEqual(act_burst["cta_type"], "copy_map")
+            self.assertEqual(act_burst["cta_payload"]["title"], "Burst P3")
+
+            # 6. push_fc
+            act_push = ce.compute_next_action(
+                {
+                    "id": "r6", "mods": 0, "nmiss": 1, "acc": 99.1,
+                    "miss_breakdown": {"TRUE_AIM_CLOSE": 1, "total": 1},
+                    "ur_overall": 92.0, "ur_stream": 120.0, "double_tap_mash_pct": 0.4,
+                },
+                fresh_fat, plan, [],
+            )
+            self.assertEqual(act_push["priority"], "push_fc")
+            self.assertEqual(act_push["tone"], "green")
+            self.assertEqual(act_push["cta_type"], "copy_map")
+            self.assertEqual(act_push["cta_payload"]["title"], "Target P2")
 
 
 if __name__ == "__main__":

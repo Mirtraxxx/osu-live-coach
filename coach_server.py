@@ -128,6 +128,7 @@ class CoachService:
         self.rolling_drunkdeer: dict[str, Any] = ce.aggregate_rolling_drunkdeer([])
         self.fatigue: dict[str, Any] = ce.compute_session_fatigue([])
         self.training_plan: dict[str, Any] = ce.build_training_plan(self.index, [])
+        self.next_action: dict[str, Any] = ce.compute_next_action(None, self.fatigue, self.training_plan, [])
         self.last_scan_utc: str | None = None
 
         self._stop_event = threading.Event()
@@ -180,6 +181,13 @@ class CoachService:
         self.rolling_drunkdeer = ce.aggregate_rolling_drunkdeer(session_replays)
         self.fatigue = ce.compute_session_fatigue(session_replays)
         self.training_plan = ce.build_training_plan(self.index, user_replays)
+        latest_user_replay = user_replays[0] if user_replays else None
+        self.next_action = ce.compute_next_action(
+            latest_user_replay,
+            self.fatigue,
+            self.training_plan,
+            session_replays,
+        )
         self.last_scan_utc = _utc_now_iso()
 
     def _unique_replay_id(self, autopsy: dict[str, Any]) -> str:
@@ -502,6 +510,7 @@ class CoachService:
                 "same_map_pairs": same_map_pairs,
                 "rolling_drunkdeer": self.rolling_drunkdeer,
                 "fatigue": self.fatigue,
+                "next_action": self.next_action,
                 "training": {
                     "completed_phases": self.training_plan.get("completed_phases", 0),
                     "phases": [
