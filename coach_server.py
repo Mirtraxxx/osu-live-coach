@@ -7,6 +7,7 @@ import base64
 import binascii
 from collections import Counter
 from datetime import datetime, timezone
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import lzma
@@ -142,6 +143,84 @@ class CoachService:
             and p_name.lower() != self.primary_player.lower()
         )
 
+    def _resolve_beatmap_from_songs_md5(self, beatmap_md5: str) -> tuple[oa.BeatmapEntry | None, oa.OsuBeatmap | None, Path | None]:
+        """Fallback lookup for newly edited/created .osu diffs not yet flushed to osu!.db."""
+        songs_dir = self.osu_dir / "Songs"
+        if not beatmap_md5 or not songs_dir.is_dir():
+            return None, None, None
+        target = beatmap_md5.lower()
+        try:
+            folders = sorted(
+                (p for p in songs_dir.iterdir() if p.is_dir()),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )[:60]
+        except OSError:
+            return None, None, None
+
+        for folder in folders:
+            try:
+                osu_files = list(folder.glob("*.osu"))
+            except OSError:
+                continue
+            for f in osu_files:
+                try:
+                    raw = f.read_bytes()
+                    if hashlib.md5(raw).hexdigest().lower() != target:
+                        continue
+                    osu_map = oa.parse_osu_file(f)
+                    meta: dict[str, str] = {}
+                    in_meta = False
+                    for line in raw.decode("utf-8", errors="replace").splitlines():
+                        s = line.strip()
+                        if s.startswith("["):
+                            in_meta = (s == "[Metadata]")
+                            continue
+                        if in_meta and ":" in s:
+                            k, v = s.split(":", 1)
+                            meta[k.strip()] = v.strip()
+                    primary_bpm = oa.compute_primary_bpm(osu_map.timing_points, 0)
+                    entry = oa.BeatmapEntry(
+                        artist=meta.get("Artist", ""),
+                        artist_unicode=meta.get("ArtistUnicode", meta.get("Artist", "")),
+                        title=meta.get("Title", f.stem),
+                        title_unicode=meta.get("TitleUnicode", meta.get("Title", f.stem)),
+                        creator=meta.get("Creator", ""),
+                        difficulty=meta.get("Version", ""),
+                        audio_filename="",
+                        md5_hash=target,
+                        osu_filename=f.name,
+                        ranked_status=0,
+                        n_circles=sum(1 for o in osu_map.hit_objects if o.is_circle),
+                        n_sliders=sum(1 for o in osu_map.hit_objects if o.is_slider),
+                        n_spinners=0,
+                        last_mod_time=0,
+                        ar=osu_map.ar,
+                        cs=osu_map.cs,
+                        hp=osu_map.hp,
+                        od=osu_map.od,
+                        slider_velocity=1.4,
+                        std_sr={},
+                        drain_time=0,
+                        total_time=int(osu_map.hit_objects[-1].time) if osu_map.hit_objects else 0,
+                        preview_time=0,
+                        timing_points=osu_map.timing_points,
+                        beatmap_id=0,
+                        beatmapset_id=0,
+                        thread_id=0,
+                        gameplay_mode=0,
+                        song_source="",
+                        song_tags="",
+                        folder_name=folder.name,
+                        primary_bpm=primary_bpm,
+                    )
+                    self.index.setdefault("beatmaps_by_md5", {})[target] = entry
+                    self._osu_map_cache[f] = osu_map
+                    return entry, osu_map, f
+                except Exception:
+                    continue
+        return None, None, None
+
     def _resolve_beatmap(self, beatmap_md5: str) -> tuple[oa.BeatmapEntry | None, oa.OsuBeatmap | None, Path | None]:
         bmap_entry = self.index.get("beatmaps_by_md5", {}).get(beatmap_md5)
         osu_map: oa.OsuBeatmap | None = None
@@ -156,6 +235,8 @@ class CoachService:
                     except Exception:
                         self._osu_map_cache[candidate] = None
                 osu_map = self._osu_map_cache[candidate]
+        if osu_map is None and beatmap_md5:
+            return self._resolve_beatmap_from_songs_md5(beatmap_md5)
         return bmap_entry, osu_map, osu_path
 
     def _analyze_replay_obj(self, replay: oa.ReplayData) -> dict[str, Any]:
