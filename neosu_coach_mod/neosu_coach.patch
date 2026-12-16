@@ -1,16 +1,17 @@
 diff --git a/src/App/Neomod/BeatmapInterface.cpp b/src/App/Neomod/BeatmapInterface.cpp
-index e8ac795..73b2ad4 100644
+index e8ac795..5a64a8f 100644
 --- a/src/App/Neomod/BeatmapInterface.cpp
 +++ b/src/App/Neomod/BeatmapInterface.cpp
-@@ -10,6 +10,7 @@
+@@ -10,6 +10,8 @@
  
  #include "Environment.h"
  #include "AnimationHandler.h"
 +#include "AutoGamma.h"
++#include "DrunkDeerAnalog.h"
  #include "BackgroundImageHandler.h"
  #include "Bancho.h"
  #include "BanchoNetworking.h"
-@@ -377,6 +378,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
+@@ -377,6 +379,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
  
          // key overlay & counter
          ui->getHUD()->animateInputOverlay(key_flag, true);
@@ -18,7 +19,7 @@ index e8ac795..73b2ad4 100644
  
          if(this->judge && this->judge->hasFailed()) return;
  
-@@ -392,6 +394,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
+@@ -392,6 +395,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
  
          // always allow released key to animate
          ui->getHUD()->animateInputOverlay(key_flag, false);
@@ -26,7 +27,7 @@ index e8ac795..73b2ad4 100644
          this->current_keys &= ~key_flag;
          if(osu->isInPlayMode()) {
              this->key_events.push_back(
-@@ -474,6 +477,36 @@ bool BeatmapInterface::play() {
+@@ -474,6 +478,36 @@ bool BeatmapInterface::play() {
      return false;
  }
  
@@ -63,16 +64,25 @@ index e8ac795..73b2ad4 100644
  bool BeatmapInterface::watch(const FinishedScore &score, u32 start_ms) {
      if(score.replay.size() < 3) {
          // Replay is invalid
-@@ -769,6 +802,8 @@ bool BeatmapInterface::start() {
+@@ -769,6 +803,9 @@ bool BeatmapInterface::start() {
      osu->updateConfineCursor();
      osu->updateWindowsKeyDisable();
  
 +    AutoGamma::applyForGameplay(this->getApproachRateForSpeedMultiplier());
++    DrunkDeerAnalog::beginPlayRecording(this->beatmap->getMD5());
 +
      if(cv::mod_fposu.getBool() && cv::fposu_center_cursor_on_start.getBool() &&
         !(env->isCursorVisible() || !env->isCursorInWindow() || !env->winFocused())) {
          osu->getFPoSu()->resetCamera();
-@@ -829,6 +864,9 @@ void BeatmapInterface::actualRestart() {
+@@ -797,6 +834,7 @@ void BeatmapInterface::actualRestart() {
+ 
+     // reset everything
+     this->resetScore();
++    DrunkDeerAnalog::beginPlayRecording(this->beatmap->getMD5());
+     this->judge->reset(-1000);
+     ui->getHUD()->resetHitErrorBar();
+     this->smoke.clear();
+@@ -829,6 +867,9 @@ void BeatmapInterface::actualRestart() {
      // reset position
      this->seekToStart(std::exchange(this->bIsRestartScheduledQuick, false));
      this->bWasSeekFrame = true;
@@ -82,7 +92,7 @@ index e8ac795..73b2ad4 100644
  
      this->bIsPlaying = true;
  }
-@@ -972,12 +1010,15 @@ void BeatmapInterface::pause(bool quitIfWaiting) {
+@@ -972,12 +1013,15 @@ void BeatmapInterface::pause(bool quitIfWaiting) {
  }
  
  void BeatmapInterface::stop(bool quit) {
@@ -98,7 +108,7 @@ index e8ac795..73b2ad4 100644
          osu->setShouldPauseBGThreads(false);
          return;
      }
-@@ -986,8 +1027,15 @@ void BeatmapInterface::stop(bool quit) {
+@@ -986,8 +1030,15 @@ void BeatmapInterface::stop(bool quit) {
      this->bIsPaused = false;
      this->bContinueScheduled = false;
  
@@ -115,7 +125,18 @@ index e8ac795..73b2ad4 100644
          score = this->replay_data;
      } else if(BanchoState::is_playing_a_multi_map()) {
          score = ui->getRoomScreen()->get_approximate_score();
-@@ -1007,7 +1055,7 @@ void BeatmapInterface::stop(bool quit) {
+@@ -996,6 +1047,10 @@ void BeatmapInterface::stop(bool quit) {
+         score = this->saveAndSubmitScore(quit);
+     }
+ 
++    const bool persistAnalog =
++        !wasSlice && this->kind == PlayKind::PLAY && !osu->getModAuto() && !osu->getModRelax();
++    DrunkDeerAnalog::finishPlayRecording(this->beatmap->getMD5(), score.unix_timestamp, persistAnalog);
++
+     // Auto mod was "temporary" since it was set from Ctrl+Clicking a map, not from the mod selector
+     if(osu->bModAutoTemp) {
+         auto *btnAuto = ui->getModSelector()->getGridButton(ModSelector::AUTO_POS);
+@@ -1007,7 +1062,7 @@ void BeatmapInterface::stop(bool quit) {
  
      // (outside of a room there is nothing else that a session could be for, so whatever is left of one ends
      // here as well)
@@ -124,7 +145,7 @@ index e8ac795..73b2ad4 100644
          end_play_mod_session();
      }
  
-@@ -1021,7 +1069,11 @@ void BeatmapInterface::stop(bool quit) {
+@@ -1021,7 +1076,11 @@ void BeatmapInterface::stop(bool quit) {
      this->unloadObjects();
      cvars().clearLayer(CvarEditor::CONTEXT);
  
@@ -137,10 +158,14 @@ index e8ac795..73b2ad4 100644
          // back to the screen it was started from (see start()), closing what a screen switch closes
          ui->setScreen(ui->getActiveScreen());
          osu->updateConfineCursor();
-@@ -2020,6 +2072,12 @@ void BeatmapInterface::update() {
+@@ -2020,6 +2079,16 @@ void BeatmapInterface::update() {
          return;
      }
  
++    if(this->bIsPlaying && !this->bIsPaused && !this->bIsWaiting) {
++        DrunkDeerAnalog::sampleAt(static_cast<i32>(this->getTime()));
++    }
++
 +    if(this->pendingDrillSeekMS.has_value()) {
 +        const u32 seekTarget = *this->pendingDrillSeekMS;
 +        this->pendingDrillSeekMS.reset();
@@ -150,7 +175,7 @@ index e8ac795..73b2ad4 100644
      // @PPV3: also calculate live ppv3
      if(ui->getHUD()->getScoringMetric() == WinCondition::PP || cv::draw_statistics_pp.getBool() ||
         cv::draw_statistics_livestars.getBool()) {
-@@ -2137,6 +2195,21 @@ void BeatmapInterface::update2() {
+@@ -2137,6 +2206,21 @@ void BeatmapInterface::update2() {
          return;
      }
  
@@ -172,12 +197,13 @@ index e8ac795..73b2ad4 100644
      // detect and handle music end (the music track's virtual time goes on past it until the last hitobject is done, plus
      // end_delay_time, because some beatmaps have hitobjects going until >= the exact end of the music ffs)
      if(!this->bIsWaiting && this->music.isReady()) {
-@@ -2662,6 +2735,10 @@ void BeatmapInterface::onModUpdate(bool rebuildSliderVertexBuffers, bool recompu
+@@ -2662,6 +2746,11 @@ void BeatmapInterface::onModUpdate(bool rebuildSliderVertexBuffers, bool recompu
      // Updates not just speed but also nightcore state
      this->setMusicSpeed(this->getSpeedMultiplier());
  
 +    if(this->bIsPlaying) {
 +        AutoGamma::applyForGameplay(this->getApproachRateForSpeedMultiplier());
++    DrunkDeerAnalog::beginPlayRecording(this->beatmap->getMD5());
 +    }
 +
      // recalculate slider vertexbuffers
@@ -214,10 +240,18 @@ index 126038b..b10bd1c 100644
      // playfield
      f32 fScaleFactor;
 diff --git a/src/App/Neomod/HUD.cpp b/src/App/Neomod/HUD.cpp
-index e634875..5b1175c 100644
+index e634875..eba7d5d 100644
 --- a/src/App/Neomod/HUD.cpp
 +++ b/src/App/Neomod/HUD.cpp
-@@ -300,6 +300,10 @@ void HUD::draw() {
+@@ -16,6 +16,7 @@
+ #include "OsuConVars.h"
+ #include "Database.h"
+ #include "DatabaseBeatmap.h"
++#include "DrunkDeerAnalog.h"
+ #include "Engine.h"
+ #include "Environment.h"
+ #include "GameRules.h"
+@@ -300,6 +301,18 @@ void HUD::draw() {
          if(cv::draw_accuracy.getBool()) this->drawAccuracy(score->getAccuracy() * 100.0f);
  
          if(osu->getModTarget() && cv::draw_target_heatmap.getBool()) this->drawTargetHeatmap(pf->fHitcircleDiameter);
@@ -225,10 +259,18 @@ index e634875..5b1175c 100644
 +        if(cv::coach_hud_enable.getBool() && !pf->isWatching() && !osu->getModAuto() && !osu->getModRelax()) {
 +            this->drawCoachMiniHUD();
 +        }
++
++        if(!pf->isWatching() && !osu->getModAuto() && !osu->getModRelax()) {
++            const int depthHudMode = cv::drunkdeer_depth_hud_mode.getInt();
++            if(DrunkDeerAnalog::isConnected() &&
++               (depthHudMode == 2 || (depthHudMode == 1 && pf->isSliceActive()))) {
++                this->drawAnalogDepthHUD();
++            }
++        }
      } else if(!cv::hud_shift_tab_toggles_everything.getBool()) {
          if(cv::draw_inputoverlay.getBool()) {
              const bool isAutoClicking = (osu->getModAuto() || osu->getModRelax());
-@@ -2659,6 +2663,67 @@ void HUD::resetHitErrorBar() { this->hiterrors.clear(); }
+@@ -2659,6 +2672,178 @@ void HUD::resetHitErrorBar() { this->hiterrors.clear(); }
  
  void HUD::resetInputOverlayTrail() {
      for(auto &blocks : this->inputOverlayTrails) blocks.clear();
@@ -293,11 +335,122 @@ index e634875..5b1175c 100644
 +    g->translate((i32)std::round(textX), (i32)std::round(boxY + padY + lineH * 2.f + lineGap));
 +    g->drawString(font, line2, TextFX{.col_text = rgb(0x94a3b8), .offs_px = 1.f});
 +    g->popTransform();
++}
++
++void HUD::drawAnalogDepthHUD() {
++    McFont *font = this->tempFont;
++    if(!font) return;
++
++    std::string k1Label;
++    std::string k2Label;
++    CoachAnalyzer::getBoundKeyLabels(k1Label, k2Label);
++
++    const f32 s = Osu::getUIScale();
++    const f32 margin = 12.f * s;
++    const f32 lineH = font->getHeight();
++    const bool coachVisible = cv::coach_hud_enable.getBool();
++    const f32 coachOffsetY = coachVisible ? ((7.f * s) * 2.f + lineH * 2.f + 4.f * s + 10.f * s) : 0.f;
++
++    const f32 barW = 26.f * s;
++    const f32 barH = 108.f * s;
++    const f32 barGap = 12.f * s;
++    const f32 padX = 12.f * s;
++    const f32 padY = 10.f * s;
++    const f32 keyGap = 6.f * s;
++    const f32 valGap = 6.f * s;
++
++    const f32 cardW = padX * 2.f + barW * 2.f + barGap;
++    const f32 cardH = padY * 2.f + lineH + keyGap + barH + valGap + lineH;
++    const f32 cardX = margin;
++    const f32 cardY = osu->getVirtScreenHeight() - margin - coachOffsetY - cardH;
++
++    const int radius = (int)std::round(8.f * s);
++    g->setColor(rgba(11, 15, 24, 195));
++    g->fillRoundedRect(vec2{cardX, cardY}, vec2{cardW, cardH}, radius);
++    g->setColor(rgba(255, 255, 255, 30));
++    g->drawRoundedRect(vec2{cardX, cardY}, vec2{cardW, cardH}, radius);
++
++    auto depthColor = [](f32 mm) -> Color {
++        if(mm >= 3.5f) return rgb(0xfb7185);
++        if(mm >= 2.2f) return rgb(0xfbbf24);
++        return rgb(0x34d399);
++    };
++
++    const std::array<std::pair<std::string, std::pair<f32, f32>>, 2> bars{{
++        {k1Label, {DrunkDeerAnalog::getLiveDepthK1Mm(), DrunkDeerAnalog::getPeakHoldK1Mm()}},
++        {k2Label, {DrunkDeerAnalog::getLiveDepthK2Mm(), DrunkDeerAnalog::getPeakHoldK2Mm()}},
++    }};
++
++    const f32 keyBaselineY = cardY + padY + lineH;
++    const f32 barY = cardY + padY + lineH + keyGap;
++    const f32 valBaselineY = barY + barH + valGap + lineH;
++
++    for(size_t i = 0; i < bars.size(); ++i) {
++        const auto &[label, depths] = bars[i];
++        const f32 liveMm = depths.first;
++        const f32 peakMm = depths.second;
++        const f32 barX = cardX + padX + static_cast<f32>(i) * (barW + barGap);
++
++        // Key label above bar
++        const f32 lblW = font->getStringWidth(label);
++        const f32 lblScale = (lblW > barW + 6.f * s) ? ((barW + 6.f * s) / lblW) : 1.0f;
++        const f32 lblX = barX + (barW - lblW * lblScale) * 0.5f;
++        g->pushTransform();
++        g->scale(lblScale, lblScale);
++        g->translate((i32)std::round(lblX), (i32)std::round(keyBaselineY));
++        g->drawString(font, label, TextFX{.col_text = rgb(0xeef2ff), .offs_px = 1.f});
++        g->popTransform();
++
++        // Meter background track
++        g->setColor(rgba(255, 255, 255, 18));
++        g->fillRectf(Graphics::FillRectOptions{
++            .x = barX, .y = barY, .width = barW, .height = barH, .cornerRadius = 4.f * s});
++
++        // Subtle horizontal ticks at 2.2mm (target) and 3.5mm (bottom-out warning)
++        const f32 tickH = Mc::max(1.f, 1.f * s);
++        const f32 y22 = barY + barH * (1.0f - 2.2f / 4.0f);
++        const f32 y35 = barY + barH * (1.0f - 3.5f / 4.0f);
++        g->setColor(rgba(52, 211, 153, 85));
++        g->fillRectf(barX - 2.f * s, y22, barW + 4.f * s, tickH);
++        g->setColor(rgba(251, 113, 133, 95));
++        g->fillRectf(barX - 2.f * s, y35, barW + 4.f * s, tickH);
++
++        // Live fill proportional to depthMm / 4.0f
++        const f32 fillFrac = Mc::clamp(liveMm / 4.0f, 0.f, 1.f);
++        const f32 fillH = barH * fillFrac;
++        if(fillH > 0.5f) {
++            g->setColor(depthColor(liveMm));
++            g->fillRectf(Graphics::FillRectOptions{
++                .x = barX, .y = barY + barH - fillH, .width = barW, .height = fillH, .cornerRadius = 3.f * s});
++        }
++
++        // Bright 3px peak-hold cap line
++        if(peakMm >= 0.05f) {
++            const f32 capH = Mc::max(2.f, 3.f * s);
++            const f32 peakFrac = Mc::clamp(peakMm / 4.0f, 0.f, 1.f);
++            const f32 capY = Mc::clamp(barY + barH - barH * peakFrac, barY, barY + barH - capH);
++            g->setColor(depthColor(peakMm));
++            g->fillRectf(barX, capY, barW, capH);
++        }
++
++        // Depth readout underneath
++        const f32 displayMm = (peakMm >= 0.05f) ? peakMm : liveMm;
++        const std::string valStr = fmt::format("{:.1f}", displayMm);
++        const f32 valW = font->getStringWidth(valStr);
++        const f32 valScale = (valW > barW + 6.f * s) ? ((barW + 6.f * s) / valW) : 0.90f;
++        const f32 valX = barX + (barW - valW * valScale) * 0.5f;
++        const Color valCol = (displayMm >= 0.05f) ? depthColor(displayMm) : rgb(0x94a3b8);
++        g->pushTransform();
++        g->scale(valScale, valScale);
++        g->translate((i32)std::round(valX), (i32)std::round(valBaselineY));
++        g->drawString(font, valStr, TextFX{.col_text = valCol, .offs_px = 1.f});
++        g->popTransform();
++    }
  }
  
  McRect HUD::getSkipClickRect() {
 diff --git a/src/App/Neomod/HUD.h b/src/App/Neomod/HUD.h
-index 49f0e7c..346be73 100644
+index 49f0e7c..7fd6220 100644
 --- a/src/App/Neomod/HUD.h
 +++ b/src/App/Neomod/HUD.h
 @@ -1,6 +1,7 @@
@@ -316,15 +469,16 @@ index 49f0e7c..346be73 100644
  
      void addCursorRipple(vec2 pos);
      void animateCursorExpand();
-@@ -234,6 +236,7 @@ class HUD final : public UIScreen {
+@@ -234,6 +236,8 @@ class HUD final : public UIScreen {
                                 f32 beatmapPercentFinishedPlayable, const std::vector<BREAK> &breaks);
      void drawInputOverlay(i32 numK1, i32 numK2, i32 numM1, i32 numM2);
      void drawInputOverlayTrail(f32 xStart, f32 yStart, f32 oScale, f32 scale);
 +    void drawCoachMiniHUD();
++    void drawAnalogDepthHUD();
      void updateInputOverlayDemo();
  
      static bool shouldDrawRuntimeInfo();
-@@ -325,4 +328,6 @@ class HUD final : public UIScreen {
+@@ -325,4 +329,6 @@ class HUD final : public UIScreen {
      double fHealth;
      AnimFloat fScoreBarBreakAnim;
      AnimFloat fKiScaleAnim;
@@ -332,7 +486,7 @@ index 49f0e7c..346be73 100644
 +    CoachLiveTelemetry coachTelemetry;
  };
 diff --git a/src/App/Neomod/OptionsOverlay.cpp b/src/App/Neomod/OptionsOverlay.cpp
-index ff072b2..198a790 100644
+index ff072b2..16705f0 100644
 --- a/src/App/Neomod/OptionsOverlay.cpp
 +++ b/src/App/Neomod/OptionsOverlay.cpp
 @@ -161,6 +161,7 @@ struct OptionsOverlayImpl final {
@@ -390,7 +544,23 @@ index ff072b2..198a790 100644
      // TRANSLATORS: Global UI scale, to make text bigger on big screens
      this->addSubSection(_("UI scaling"));
      this->addCheckbox(
-@@ -3247,6 +3274,30 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
+@@ -1635,6 +1662,15 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+                 &cv::win_global_media_hotkeys);
+         }
+     }
++    this->addCheckbox(
++        _("DrunkDeer Analog Depth"),
++        _("Reads live Hall-effect key travel depth (0.0-4.0mm) from a DrunkDeer USB HID keyboard."),
++        &cv::drunkdeer_analog_enable);
++    this->elemContainers.back()->searchTags = "drunkdeer analog depth hall effect";
++    this->addSlider(_("Live Depth Meter (0=Off 1=Slice 2=Always):"), 0.0f, 2.0f, &cv::drunkdeer_depth_hud_mode)
++        ->setChangeCallback(SA::MakeDelegate<&OptionsOverlayImpl::onSliderChangeInt>(this))
++        ->setKeyDelta(1.0f);
++    this->elemContainers.back()->searchTags = "drunkdeer analog depth meter hud slice";
+     UIButton *resetAllKeyBindingsButton = this->addButton(_("Reset all key bindings"));
+     resetAllKeyBindingsButton->setColor(rgb(0xd90000));
+     resetAllKeyBindingsButton->setClickCallback(
+@@ -3247,6 +3283,30 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
      }
  }
  
@@ -421,7 +591,7 @@ index ff072b2..198a790 100644
  void OptionsOverlayImpl::onDPIScalingChange(CBaseUICheckbox *checkbox) {
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(checkbox);
-@@ -3861,6 +3912,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
+@@ -3861,6 +3921,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
      }
  }
  
@@ -453,18 +623,19 @@ index ff072b2..198a790 100644
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(slider); it != this->uiToOptElemMap.end() && (element = it->second)) {
 diff --git a/src/App/Neomod/Osu.cpp b/src/App/Neomod/Osu.cpp
-index daaef7a..4eccdfa 100644
+index daaef7a..251f25c 100644
 --- a/src/App/Neomod/Osu.cpp
 +++ b/src/App/Neomod/Osu.cpp
-@@ -2,6 +2,7 @@
+@@ -2,6 +2,8 @@
  #include "Osu.h"
  
  #include "Accounts.h"
 +#include "AutoGamma.h"
++#include "DrunkDeerAnalog.h"
  #include "ContainerRanges.h"
  #include "BeatmapInstaller.h"
  #include "Migrations.h"
-@@ -76,6 +77,7 @@
+@@ -76,6 +78,7 @@
  #include "SongBrowser/SongBrowser.h"
  #include "SoundEngine.h"
  #include "SpectatorScreen.h"
@@ -472,15 +643,25 @@ index daaef7a..4eccdfa 100644
  #include "TooltipOverlay.h"
  #include "TransferOverlay.h"
  #include "Touch.h"
-@@ -482,6 +484,7 @@ void Osu::doDeferredInitTasks() {
+@@ -440,6 +443,8 @@ void Osu::doDeferredInitTasks() {
+     // update mod settings
+     this->updateMods();
+ 
++    DrunkDeerAnalog::start();
++
+     this->loadCJKFont();
+ 
+     // Init online functionality (multiplayer/leaderboards/etc)
+@@ -482,6 +487,8 @@ void Osu::doDeferredInitTasks() {
  }
  
  Osu::~Osu() {
++    DrunkDeerAnalog::stop();
 +    AutoGamma::shutdown();
      // remove mouse listener status (TODO: don't register ourselves explicitly, let apprunner do that)
      {
          mouse->removeListener(this);
-@@ -639,6 +642,9 @@ void Osu::update() {
+@@ -639,6 +646,9 @@ void Osu::update() {
      // gated out of play mode so we don't auto-select a map mid-gameplay.
      if(!this->isInPlayMode()) {
          this->beatmapInstaller->update();
@@ -490,7 +671,7 @@ index daaef7a..4eccdfa 100644
  
          // a score opened from the command line (e.g. the website's score-preview link) can't show its
          // ranking screen until its beatmap is in the db: the map may still be installing from a .osz
-@@ -1823,6 +1829,8 @@ void Osu::doChangeFocus(bool focused) {
+@@ -1823,6 +1833,8 @@ void Osu::doChangeFocus(bool focused) {
      // grab/ungrab cursor+keyboard
      this->updateConfineCursor();
      this->updateWindowsKeyDisable();
@@ -499,19 +680,20 @@ index daaef7a..4eccdfa 100644
  }
  
  void Osu::onMinimized() {
-@@ -1849,6 +1857,7 @@ bool Osu::onShutdown() {
+@@ -1849,6 +1861,8 @@ bool Osu::onShutdown() {
          return false;
      }
  
++    DrunkDeerAnalog::stop();
 +    AutoGamma::shutdown();
      this->saveEverything();
      BanchoState::disconnect(true);
      Discord::clear_activity();
 diff --git a/src/App/Neomod/OsuConVars/OsuConVarDefs.h b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
-index ac12391..d54adfd 100644
+index ac12391..1860691 100644
 --- a/src/App/Neomod/OsuConVars/OsuConVarDefs.h
 +++ b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
-@@ -1004,6 +1004,23 @@ CONVAR(draw_video, true, CLIENT | SERVER);
+@@ -1004,6 +1004,29 @@ CONVAR(draw_video, true, CLIENT | SERVER);
  CONVAR(draw_storyboard, true, CLIENT | SERVER | GAMEPLAY);
  CONVAR(save_failed_scores, false, CLIENT | HIDDEN, "save scores locally, even if there was a fail");
  
@@ -531,6 +713,12 @@ index ac12391..d54adfd 100644
 +       Range{-100.0, 100.0});
 +CONVAR(auto_gamma_contrast, 100.0f, CLIENT, "display contrast percentage applied when Auto Gamma is active",
 +       Range{50.0, 150.0});
++
++// DrunkDeer Hall-Effect Analog Depth
++CONVAR(drunkdeer_analog_enable, true, CLIENT,
++       "read live Hall-effect key travel depth (0.0-4.0mm) from DrunkDeer USB HID keyboard");
++CONVAR(drunkdeer_depth_hud_mode, 1, CLIENT,
++       "live analog depth meter HUD mode: 0 = Off, 1 = Slice Drills, 2 = Always", Range{0, 2});
 +
  // NOLINTEND(misc-definitions-in-headers)
  

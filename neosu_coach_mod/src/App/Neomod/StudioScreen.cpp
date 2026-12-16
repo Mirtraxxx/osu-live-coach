@@ -869,6 +869,11 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
                 const i32 deltaRealMs = (i32)std::lround((f32)(it->timeMS - nearest->timeMS) / this->owner->clockRate);
                 pillText = fmt::format("{} {}", keyOrName, formatSignedIntMs(deltaRealMs));
             }
+            if(!isGhost) {
+                if(const auto depthMm = this->owner->findAnalogTapDepth(it->timeMS, it->finger)) {
+                    pillText += fmt::format(" · {:.1f}mm", *depthMm);
+                }
+            }
 
             const f32 pillW = Mc::max(44.f * s, font->getStringWidth(pillText) * pillScale + 12.f * s);
             const f32 pillH = 18.f * s;
@@ -950,6 +955,10 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
                     (nearMiss->nearestTapFinger == 1) ? this->owner->k1Label : this->owner->k2Label;
                 const i32 realDelta = (i32)std::lround((f32)nearMiss->tapOffsetMS / this->owner->clockRate);
                 youStr = fmt::format("You: {} {} ({})", kLbl, formatSignedIntMs(realDelta), nearMiss->shortReason);
+                if(const auto depthMm =
+                       this->owner->findAnalogTapDepth(nearMiss->nearestTapMS, nearMiss->nearestTapFinger)) {
+                    youStr += fmt::format(" · {:.1f}mm", *depthMm);
+                }
             } else {
                 youStr = fmt::format("You: ({})", nearMiss->shortReason);
             }
@@ -964,6 +973,9 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
             } else {
                 youStr = fmt::format("You: {}", kLbl);
                 youCol = COL_CYAN;
+            }
+            if(const auto depthMm = this->owner->findAnalogTapDepth(tap->timeMS, tap->finger)) {
+                youStr += fmt::format(" · {:.1f}mm", *depthMm);
             }
         }
 
@@ -1506,6 +1518,46 @@ void StudioScreen::openForScore(const FinishedScore &newScore) {
         len = Mc::max(len, (u32)Mc::max(0, this->userFrames.back().timeMS));
     }
     this->totalLengthMS = Mc::max<u32>(len, 10000u);
+
+    this->analogData = DrunkDeerAnalog::loadRunData(this->score.beatmap_hash, this->score.unix_timestamp);
+    this->analogSmallJumpMm = 0.f;
+    this->analogBigJumpMm = 0.f;
+    if(this->analogData.valid && this->hitObjects.size() >= 2 && !this->analogData.taps.empty()) {
+        f64 smallSum = 0.0;
+        i32 smallCount = 0;
+        f64 bigSum = 0.0;
+        i32 bigCount = 0;
+
+        for(size_t i = 1; i < this->hitObjects.size(); ++i) {
+            const StudioHitObj &prev = this->hitObjects[i - 1];
+            const StudioHitObj &curr = this->hitObjects[i];
+            if(curr.isSlider) continue;
+
+            const i32 prevT = prev.isSlider ? prev.endTimeMS : prev.timeMS;
+            const f32 realDtMS = static_cast<f32>(curr.timeMS - prevT) / this->clockRate;
+            if(realDtMS < 120.f || realDtMS > 350.f) continue;
+
+            const f32 dist = vec::length(curr.pos - prev.pos);
+            const bool isSmall = (dist < 140.f);
+            const bool isBig = (dist >= 220.f);
+            if(!isSmall && !isBig) continue;
+
+            if(const auto depth = this->findAnalogTapDepth(curr.timeMS, 0)) {
+                if(isSmall) {
+                    smallSum += *depth;
+                    smallCount++;
+                } else {
+                    bigSum += *depth;
+                    bigCount++;
+                }
+            }
+        }
+
+        if(smallCount >= 5 && bigCount >= 5) {
+            this->analogSmallJumpMm = static_cast<f32>(smallSum / static_cast<f64>(smallCount));
+            this->analogBigJumpMm = static_cast<f32>(bigSum / static_cast<f64>(bigCount));
+        }
+    }
 
     // Compute 48 miss-density heatbar buckets across [0, totalLengthMS]
     this->heatBuckets.fill(0);
@@ -2270,7 +2322,9 @@ void StudioScreen::updateLayout() {
     this->compareSelectBtn->setSize(cardInnerW, 28.f * s);
 
     const f32 tapCardY = cardsTopY + cmpCardH + innerGap;
-    const f32 tapCardH = 152.f * s;
+    const bool hasAnalog = this->analogData.valid;
+    const bool hasAnalogJumps = hasAnalog && (this->analogSmallJumpMm > 0.f && this->analogBigJumpMm > 0.f);
+    const f32 tapCardH = hasAnalog ? (hasAnalogJumps ? 236.f * s : 216.f * s) : 152.f * s;
     this->tappingCardRect = McRect{rightX, tapCardY, rightW, tapCardH};
 
     const f32 missCardY = tapCardY + tapCardH + innerGap;
@@ -2619,6 +2673,41 @@ void StudioScreen::draw() {
                                                     this->report.medianHoldK1Ms, this->k2Label,
                                                     this->report.medianHoldK2Ms);
             drawTextRightFit(smallFont, holdVal, xR, r3Y, innerW * 0.70f, COL_TEXT, bodyScale, false);
+
+            if(this->analogData.valid) {
+                const f32 divY = this->tappingCardRect.getY() + 150.f * s;
+                g->setColor(rgba(255, 255, 255, 20));
+                g->fillRectf(xL, divY, innerW, 1.f);
+
+                const f32 hdrY = divY + 15.f * s;
+                drawTextFit(smallFont, "TAP DEPTH", xL, hdrY, innerW, COL_MUTED, 0.74f, false);
+
+                const f32 d1Y = hdrY + 19.f * s;
+                drawTextFit(smallFont, "Avg Depth", xL, d1Y, innerW * 0.36f, COL_MUTED, bodyScale, false);
+                const std::string avgDepthVal =
+                    fmt::format("{} {:.1f}mm · {} {:.1f}mm", this->k1Label, this->analogData.avgPeakK1Mm,
+                                this->k2Label, this->analogData.avgPeakK2Mm);
+                drawTextRightFit(smallFont, avgDepthVal, xR, d1Y, innerW * 0.64f, COL_TEXT, bodyScale, false);
+
+                const f32 d2Y = d1Y + 20.f * s;
+                drawTextFit(smallFont, "Bottom-Out (>=3.5mm)", xL, d2Y, innerW * 0.68f, COL_MUTED, bodyScale, false);
+                const f32 bo = this->analogData.bottomOutPct;
+                const Color boCol = (bo < 20.f) ? COL_GREEN : (bo <= 50.f ? COL_YELLOW : COL_RED);
+                drawTextRightFit(smallFont, fmt::format("{:.0f}%", bo), xR, d2Y, innerW * 0.30f, boCol, bodyScale,
+                                 false);
+
+                if(this->analogSmallJumpMm > 0.f && this->analogBigJumpMm > 0.f) {
+                    const f32 d3Y = d2Y + 20.f * s;
+                    drawTextFit(smallFont, "Small -> Big Jumps", xL, d3Y, innerW * 0.56f, COL_MUTED, bodyScale, false);
+                    const f32 delta = this->analogBigJumpMm - this->analogSmallJumpMm;
+                    const Color jmpCol =
+                        (this->analogBigJumpMm >= 3.5f) ? COL_RED : (delta >= 0.35f ? COL_YELLOW : COL_GREEN);
+                    drawTextRightFit(smallFont,
+                                     fmt::format("{:.1f}mm -> {:.1f}mm", this->analogSmallJumpMm,
+                                                 this->analogBigJumpMm),
+                                     xR, d3Y, innerW * 0.44f, jmpCol, bodyScale, false);
+                }
+            }
         }
 
         // Card 3: MISSES BREAKDOWN
@@ -2728,4 +2817,25 @@ void StudioScreen::draw() {
     }
 
     UIScreen::draw();
+}
+
+std::optional<f32> StudioScreen::findAnalogTapDepth(i32 tapTimeMS, i32 finger) const {
+    if(!this->analogData.valid || this->analogData.taps.empty()) return std::nullopt;
+
+    constexpr i32 WINDOW_MS = 65;
+    auto it = std::lower_bound(this->analogData.taps.begin(), this->analogData.taps.end(), tapTimeMS - WINDOW_MS,
+                               [](const AnalogTapRecord &t, i32 val) { return t.timeMS < val; });
+    const AnalogTapRecord *best = nullptr;
+    i32 bestDiff = WINDOW_MS + 1;
+    for(; it != this->analogData.taps.end(); ++it) {
+        if(it->timeMS > tapTimeMS + WINDOW_MS) break;
+        if(finger != 0 && it->finger != finger) continue;
+        const i32 diff = std::abs(it->timeMS - tapTimeMS);
+        if(diff < bestDiff) {
+            bestDiff = diff;
+            best = &(*it);
+        }
+    }
+    if(best == nullptr) return std::nullopt;
+    return best->peakMm;
 }

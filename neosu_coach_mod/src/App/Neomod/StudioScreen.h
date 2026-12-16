@@ -1,11 +1,13 @@
 #pragma once
 
 #include "CoachAnalyzer.h"
+#include "DrunkDeerAnalog.h"
 #include "ScreenBackable.h"
 #include "score.h"
 #include "types.h"
 
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -108,6 +110,7 @@ class StudioScreen final : public ScreenBackable {
     void onAiSliderChanged(CBaseUISlider *slider);
     void onAiUseTimingChanged(CBaseUICheckbox *cb);
     void onCompareMenuClicked(std::string_view text, int id);
+    [[nodiscard]] std::optional<f32> findAnalogTapDepth(i32 tapTimeMS, i32 finger) const;
 
     FinishedScore score{};
     DatabaseBeatmap *beatmap{nullptr};
@@ -117,6 +120,10 @@ class StudioScreen final : public ScreenBackable {
     std::vector<StudioCursorFrame> userFrames;
     std::vector<StudioTapEvent> userTaps;
     std::array<u32, 48> heatBuckets{};
+
+    AnalogRunData analogData{};
+    f32 analogSmallJumpMm{0.f};
+    f32 analogBigJumpMm{0.f};
 
     f32 approachTimeMS{600.f};
     f32 clockRate{1.0f};
