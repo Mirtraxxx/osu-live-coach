@@ -627,27 +627,27 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
                 }
 
                 if((f64)it->endTimeMS < t) {
-                    // Previous object: faint gray ring
+                    // Previous object: subtle faded ring
                     const f32 fade = 1.f - Mc::clamp((f32)(t - (f64)it->endTimeMS) / 450.f, 0.f, 1.f);
-                    const Color fillCol = rgba(148, 163, 184, (u8)std::lround(12.f * fade));
-                    const Color ringCol = isMissObj ? rgba(251, 113, 133, (u8)std::lround(115.f * fade))
-                                                    : rgba(148, 163, 184, (u8)std::lround(75.f * fade));
-                    drawCircleFilledAndBorder(scPos, r, fillCol, ringCol, Mc::max(1.2f, 1.6f * s));
+                    const Color fillCol = isMissObj ? rgba(251, 113, 133, (u8)std::lround(24.f * fade))
+                                                    : rgba(255, 255, 255, (u8)std::lround(10.f * fade));
+                    const Color ringCol = isMissObj ? rgba(251, 113, 133, (u8)std::lround(145.f * fade))
+                                                    : rgba(148, 163, 184, (u8)std::lround(95.f * fade));
+                    drawCircleFilledAndBorder(scPos, r, fillCol, ringCol, Mc::max(1.5f, 1.8f * s));
                 } else {
                     f32 fade = 1.f;
                     if((f64)it->timeMS > t) {
-                        fade = Mc::clamp(1.f - (f32)((f64)it->timeMS - t) / appTime, 0.18f, 1.f);
+                        fade = Mc::clamp(1.f - (f32)((f64)it->timeMS - t) / appTime, 0.22f, 1.f);
                     }
-                    const Color fillCol = isMissObj ? rgba(251, 113, 133, (u8)std::lround(36.f * fade))
-                                                    : (it->isSlider ? rgba(167, 139, 250, (u8)std::lround(26.f * fade))
-                                                                    : rgba(56, 189, 248, (u8)std::lround(20.f * fade)));
-                    const Color ringCol = isMissObj ? rgba(251, 113, 133, (u8)std::lround(230.f * fade))
-                                                    : rgba(248, 250, 252, (u8)std::lround(235.f * fade));
-                    drawCircleFilledAndBorder(scPos, r, fillCol, ringCol, Mc::max(1.5f, 2.2f * s));
+                    const Color fillCol = isMissObj ? rgba(251, 113, 133, (u8)std::lround(30.f * fade))
+                                                    : rgba(255, 255, 255, (u8)std::lround(14.f * fade));
+                    const Color ringCol = isMissObj ? rgba(251, 113, 133, (u8)std::lround(235.f * fade))
+                                                    : rgba(236, 245, 255, (u8)std::lround(220.f * fade));
+                    drawCircleFilledAndBorder(scPos, r, fillCol, ringCol, Mc::max(2.2f, 2.5f * s));
 
                     // Center dot
-                    const f32 dotR = Mc::max(1.8f, 2.5f * s);
-                    drawCircleFilledAndBorder(scPos, dotR, rgba(203, 213, 225, (u8)std::lround(220.f * fade)),
+                    const f32 dotR = Mc::max(2.0f, 2.6f * s);
+                    drawCircleFilledAndBorder(scPos, dotR, rgba(226, 232, 240, (u8)std::lround(225.f * fade)),
                                               COL_TRANSPARENT, 0.f);
 
                     // Approach circle when approaching
@@ -655,8 +655,8 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
                         const f32 frac = (f32)((f64)it->timeMS - t) / appTime;
                         const f32 appR = r * (1.f + 2.2f * frac);
                         drawCircleFilledAndBorder(scPos, appR, COL_TRANSPARENT,
-                                                  rgba(56, 189, 248, (u8)std::lround(150.f * fade)),
-                                                  Mc::max(1.2f, 1.8f * s));
+                                                  rgba(56, 189, 248, (u8)std::lround(175.f * fade)),
+                                                  Mc::max(1.8f, 2.0f * s));
                     }
                 }
             }
@@ -775,20 +775,36 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
                     }
                 }
             }
-            const u8 alpha = (u8)std::lround((isGhost ? 190.f : 230.f) * ageFrac);
-            g->setColor(withAlpha(segCol, alpha));
+            const u8 alpha = (u8)std::lround((isGhost ? 200.f : 235.f) * ageFrac);
             const vec2 sp0 = osuToScreen(p0);
             const vec2 sp1 = osuToScreen(p1);
-            g->drawLinef(sp0.x, sp0.y, sp1.x, sp1.y);
+            const vec2 dir = sp1 - sp0;
+            const f32 len = vec::length(dir);
+            if(len < 0.2f) return;
+
+            const vec2 perpNorm{-dir.y / len, dir.x / len};
+            const f32 halfW = (isGhost ? 1.05f : 1.30f) * s;
+            const vec2 glowPerp = perpNorm * (halfW * 1.85f);
+            const vec2 corePerp = perpNorm * halfW;
+            const Color glowCol = withAlpha(segCol, (u8)std::lround((f32)alpha * 0.26f));
+            const Color coreCol = withAlpha(segCol, alpha);
+
+            g->drawQuad(sp0 - glowPerp, sp1 - glowPerp, sp1 + glowPerp, sp0 + glowPerp, glowCol, glowCol, glowCol,
+                        glowCol);
+            g->drawQuad(sp0 - corePerp, sp1 - corePerp, sp1 + corePerp, sp0 + corePerp, coreCol, coreCol, coreCol,
+                        coreCol);
+            drawCircleFilledAndBorder(sp1, halfW, coreCol, COL_TRANSPARENT, 0.f);
         };
 
         for(; it != frames.end(); ++it) {
             if((f64)it->timeMS > t) break;
             if((f64)it->timeMS > curT) {
                 const vec2 nextP{it->x, it->y};
-                drawSeg(curT, curP, (f64)it->timeMS, nextP);
-                curT = (f64)it->timeMS;
-                curP = nextP;
+                if(vec::length(osuToScreen(nextP) - osuToScreen(curP)) >= 0.75f) {
+                    drawSeg(curT, curP, (f64)it->timeMS, nextP);
+                    curT = (f64)it->timeMS;
+                    curP = nextP;
+                }
             }
         }
 
@@ -1019,8 +1035,8 @@ class StudioScreen::TimelineElement final : public CBaseUIElement {
         const f32 padX = 6.f * s;
         const f32 innerW = Mc::max(10.f, size.x - padX * 2.f);
         const f32 innerX = pos.x + padX;
-        const f32 heatBottom = pos.y + size.y - 4.f * s;
-        const f32 heatMaxH = Mc::max(8.f, size.y * 0.50f);
+        const f32 heatBottom = pos.y + size.y - 5.f * s;
+        const f32 heatMaxH = Mc::max(12.f, size.y * 0.56f);
 
         // 48 miss-density heatbars
         const f32 slotW = innerW / 48.f;
@@ -1046,8 +1062,8 @@ class StudioScreen::TimelineElement final : public CBaseUIElement {
         const f32 totalLen = (f32)Mc::max<u32>(this->owner->totalLengthMS, 1u);
 
         // Red miss tick marks along the top
-        const f32 tickH = 7.f * s;
-        const f32 tickW = Mc::max(2.f, 2.f * s);
+        const f32 tickH = 10.f * s;
+        const f32 tickW = Mc::max(2.5f, 3.f * s);
         g->setColor(COL_RED);
         for(const auto &m : this->owner->misses) {
             const f32 frac = Mc::clamp((f32)m.clickTimeMS / totalLen, 0.f, 1.f);
@@ -1060,31 +1076,55 @@ class StudioScreen::TimelineElement final : public CBaseUIElement {
         const f32 outFrac = Mc::clamp((f32)this->owner->sliceEndMS / totalLen, inFrac, 1.f);
         const f32 xIn = innerX + inFrac * innerW;
         const f32 xOut = innerX + outFrac * innerW;
+        const f32 sliceW = Mc::max(2.f, xOut - xIn);
+        const f32 edgeGrab = 12.f * s;
+        const f32 mx = mouse->getPos().x;
+        const bool isSliceHovered = this->isMouseInside() && (mx >= xIn - edgeGrab && mx <= xOut + edgeGrab);
+        const bool isSliceActive = (this->dragMode == DragMode::SLICE_IN || this->dragMode == DragMode::SLICE_OUT ||
+                                    this->dragMode == DragMode::MOVE_SLICE);
 
-        g->setColor(rgba(16, 185, 129, 44));
-        g->fillRectf(xIn, pos.y + 2.f, Mc::max(2.f, xOut - xIn), size.y - 4.f);
+        g->setColor((isSliceHovered || isSliceActive) ? rgba(52, 211, 153, 85) : rgba(16, 185, 129, 55));
+        g->fillRectf(xIn, pos.y + 2.f, sliceW, size.y - 4.f);
         g->setColor(COL_GREEN);
-        g->fillRectf(xIn, pos.y + 2.f, Mc::max(2.f, xOut - xIn), 2.f);
-        g->fillRectf(xIn, pos.y + size.y - 4.f, Mc::max(2.f, xOut - xIn), 2.f);
+        g->fillRectf(xIn, pos.y + 2.f, sliceW, 2.f);
+        g->fillRectf(xIn, pos.y + size.y - 4.f, sliceW, 2.f);
 
-        // Two draggable green handles
-        const f32 handleW = 9.f * s;
+        // Subtle center move-grip when slice is wide enough
+        if((xOut - xIn) >= 34.f * s) {
+            const f32 centerX = (xIn + xOut) * 0.5f;
+            const f32 gripH = 18.f * s;
+            const f32 gripY = pos.y + (size.y - gripH) * 0.5f;
+            const f32 gripW = Mc::max(1.5f, 2.f * s);
+            const f32 gripSpacing = 4.5f * s;
+            g->setColor((isSliceHovered || isSliceActive) ? rgba(236, 253, 245, 200) : rgba(167, 243, 208, 130));
+            for(int k = -1; k <= 1; k++) {
+                g->fillRectf(centerX + (f32)k * gripSpacing - gripW * 0.5f, gripY, gripW, gripH);
+            }
+        }
+
+        // Two chunky draggable green handle bars with vertical dark grip notches
+        const f32 handleW = 10.f * s;
         auto drawHandle = [&](f32 cx) {
             const f32 hx = Mc::clamp(cx - handleW * 0.5f, pos.x + 1.f, pos.x + size.x - handleW - 1.f);
-            g->setColor(COL_GREEN_BTN);
+            g->setColor((isSliceHovered || isSliceActive) ? COL_GREEN : COL_GREEN_BTN);
             g->fillRectf(Graphics::FillRectOptions{
                 .x = hx, .y = pos.y + 1.f, .width = handleW, .height = size.y - 2.f, .cornerRadius = 3.f * s});
             g->setColor(COL_GREEN_DARK);
-            g->fillRectf(hx + handleW * 0.5f - 1.f, pos.y + size.y * 0.30f, 2.f, size.y * 0.40f);
+            const f32 notchW = Mc::max(1.5f, 1.6f * s);
+            const f32 notchH = size.y * 0.42f;
+            const f32 notchY = pos.y + (size.y - notchH) * 0.5f;
+            g->fillRectf(hx + handleW * 0.34f - notchW * 0.5f, notchY, notchW, notchH);
+            g->fillRectf(hx + handleW * 0.66f - notchW * 0.5f, notchY, notchW, notchH);
         };
         drawHandle(xIn);
         drawHandle(xOut);
 
-        // Cyan vertical playhead line
+        // Thick cyan vertical playhead line
         const f32 curFrac = Mc::clamp((f32)(this->owner->currentTimeMS / (f64)totalLen), 0.f, 1.f);
         const f32 xCur = innerX + curFrac * innerW;
+        const f32 playheadW = Mc::max(2.5f, 3.f * s);
         g->setColor(COL_CYAN);
-        g->fillRectf(xCur - 1.f, pos.y + 1.f, 2.f, size.y - 2.f);
+        g->fillRectf(xCur - playheadW * 0.5f, pos.y + 1.f, playheadW, size.y - 2.f);
     }
 
    protected:
@@ -1101,20 +1141,38 @@ class StudioScreen::TimelineElement final : public CBaseUIElement {
         const f32 xIn = innerX + Mc::clamp((f32)this->owner->sliceStartMS / totalLen, 0.f, 1.f) * innerW;
         const f32 xOut = innerX + Mc::clamp((f32)this->owner->sliceEndMS / totalLen, 0.f, 1.f) * innerW;
         const f32 mx = mouse->getPos().x;
-        const f32 grabDist = 10.f * s;
+        const f32 edgeGrab = 12.f * s;
 
-        const f32 dIn = std::abs(mx - xIn);
-        const f32 dOut = std::abs(mx - xOut);
-        if(dIn <= grabDist && dIn <= dOut) {
-            this->dragMode = DragMode::IN_HANDLE;
-        } else if(dOut <= grabDist) {
-            this->dragMode = DragMode::OUT_HANDLE;
+        if((xOut - xIn) >= 32.f * s) {
+            if(mx >= xIn - edgeGrab && mx <= xIn + edgeGrab * 0.65f) {
+                this->dragMode = DragMode::SLICE_IN;
+            } else if(mx >= xOut - edgeGrab * 0.65f && mx <= xOut + edgeGrab) {
+                this->dragMode = DragMode::SLICE_OUT;
+            } else if(mx > xIn + edgeGrab * 0.65f && mx < xOut - edgeGrab * 0.65f) {
+                this->dragMode = DragMode::MOVE_SLICE;
+            } else {
+                this->dragMode = DragMode::PLAYHEAD;
+            }
         } else {
-            this->dragMode = DragMode::PLAYHEAD;
+            if(mx >= xIn && mx <= xOut) {
+                this->dragMode = DragMode::MOVE_SLICE;
+            } else if(mx >= xIn - edgeGrab && mx < xIn) {
+                this->dragMode = DragMode::SLICE_IN;
+            } else if(mx > xOut && mx <= xOut + edgeGrab) {
+                this->dragMode = DragMode::SLICE_OUT;
+            } else {
+                this->dragMode = DragMode::PLAYHEAD;
+            }
         }
 
+        this->dragStartMouseX = mx;
+        this->dragStartInMS = this->owner->sliceStartMS;
+        this->dragStartOutMS = this->owner->sliceEndMS;
+
         this->lockCapture();
-        this->applyMouseX(mx);
+        if(this->dragMode != DragMode::MOVE_SLICE) {
+            this->applyMouseX(mx);
+        }
     }
 
     void onCapturedMouseMove() override {
@@ -1128,7 +1186,7 @@ class StudioScreen::TimelineElement final : public CBaseUIElement {
     void onMouseCancel() override { this->dragMode = DragMode::NONE; }
 
    private:
-    enum class DragMode : u8 { NONE, IN_HANDLE, OUT_HANDLE, PLAYHEAD };
+    enum class DragMode : u8 { NONE, SLICE_IN, SLICE_OUT, MOVE_SLICE, PLAYHEAD };
 
     void applyMouseX(f32 mx) {
         if(this->owner == nullptr) return;
@@ -1137,17 +1195,31 @@ class StudioScreen::TimelineElement final : public CBaseUIElement {
         const f32 s = Osu::getUIScale();
         const f32 padX = 6.f * s;
         const f32 innerW = Mc::max(10.f, size.x - padX * 2.f);
-        const f32 frac = Mc::clamp((mx - (pos.x + padX)) / innerW, 0.f, 1.f);
-        const u32 ms = (u32)std::lround(frac * (f32)this->owner->totalLengthMS);
-        const u32 minGap = Mc::min<u32>(1000u, this->owner->totalLengthMS);
+        const u32 totalMS = Mc::max<u32>(this->owner->totalLengthMS, 1u);
 
-        if(this->dragMode == DragMode::IN_HANDLE) {
+        if(this->dragMode == DragMode::MOVE_SLICE) {
+            const u32 span = (this->dragStartOutMS >= this->dragStartInMS)
+                                 ? (this->dragStartOutMS - this->dragStartInMS)
+                                 : 0u;
+            const f64 deltaMS = ((f64)(mx - this->dragStartMouseX) / (f64)innerW) * (f64)totalMS;
+            const f64 maxIn = (f64)((totalMS > span) ? (totalMS - span) : 0u);
+            const u32 newIn = (u32)std::lround(Mc::clamp((f64)this->dragStartInMS + deltaMS, 0.0, maxIn));
+            const u32 newOut = Mc::min(totalMS, newIn + span);
+            this->owner->sliceStartMS = newIn;
+            this->owner->sliceEndMS = newOut;
+            return;
+        }
+
+        const f32 frac = Mc::clamp((mx - (pos.x + padX)) / innerW, 0.f, 1.f);
+        const u32 ms = (u32)std::lround(frac * (f32)totalMS);
+        const u32 minGap = Mc::min<u32>(1000u, totalMS);
+
+        if(this->dragMode == DragMode::SLICE_IN) {
             this->owner->sliceStartMS = (this->owner->sliceEndMS > minGap)
                                             ? Mc::min(ms, this->owner->sliceEndMS - minGap)
                                             : 0u;
-        } else if(this->dragMode == DragMode::OUT_HANDLE) {
-            this->owner->sliceEndMS = Mc::clamp(ms, Mc::min(this->owner->totalLengthMS, this->owner->sliceStartMS + minGap),
-                                                this->owner->totalLengthMS);
+        } else if(this->dragMode == DragMode::SLICE_OUT) {
+            this->owner->sliceEndMS = Mc::clamp(ms, Mc::min(totalMS, this->owner->sliceStartMS + minGap), totalMS);
         } else if(this->dragMode == DragMode::PLAYHEAD) {
             this->owner->currentTimeMS = (f64)ms;
         }
@@ -1155,6 +1227,9 @@ class StudioScreen::TimelineElement final : public CBaseUIElement {
 
     StudioScreen *owner{nullptr};
     DragMode dragMode{DragMode::NONE};
+    f32 dragStartMouseX{0.f};
+    u32 dragStartInMS{0};
+    u32 dragStartOutMS{0};
 };
 
 // ============================================================================
@@ -1193,7 +1268,7 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     const std::array<i32, 6> stepDeltas{-5000, -1000, -10, 10, 1000, 5000};
     for(size_t i = 0; i < 6; i++) {
         auto *btn = new FlatButton(stepLabels[i]);
-        btn->setStyle(COL_BTN_BG, COL_BTN_BORDER, rgb(0xdbe5f4), 5.f, 0.82f);
+        btn->setStyle(COL_BTN_BG, COL_BTN_BORDER, rgb(0xdbe5f4), 6.f, 0.94f);
         const i32 delta = stepDeltas[i];
         btn->setClickCallback([this, delta] {
             soundEngine->play(osu->getSkin()->s_click_button);
@@ -1204,7 +1279,7 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     }
 
     this->playPauseBtn = new FlatButton("Pause");
-    this->playPauseBtn->setStyle(COL_CYAN, COL_CYAN, COL_CYAN_DARK, 5.f, 0.84f);
+    this->playPauseBtn->setStyle(COL_CYAN, COL_CYAN, COL_CYAN_DARK, 6.f, 0.98f);
     this->playPauseBtn->setClickCallback([this] {
         soundEngine->play(osu->getSkin()->s_click_button);
         this->togglePlayPause();
@@ -1212,7 +1287,7 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     this->addBaseUIElement(this->playPauseBtn);
 
     this->prevMissBtn = new FlatButton("< Miss");
-    this->prevMissBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, rgb(0xdbe5f4), 5.f, 0.82f);
+    this->prevMissBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, rgb(0xdbe5f4), 6.f, 0.94f);
     this->prevMissBtn->setClickCallback([this] {
         soundEngine->play(osu->getSkin()->s_click_button);
         this->jumpToMiss(false);
@@ -1220,7 +1295,7 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     this->addBaseUIElement(this->prevMissBtn);
 
     this->nextMissBtn = new FlatButton("Miss >");
-    this->nextMissBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, rgb(0xdbe5f4), 5.f, 0.82f);
+    this->nextMissBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, rgb(0xdbe5f4), 6.f, 0.94f);
     this->nextMissBtn->setClickCallback([this] {
         soundEngine->play(osu->getSkin()->s_click_button);
         this->jumpToMiss(true);
@@ -1241,17 +1316,19 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     }
 
     // Slice controls
-    this->sliceSpeedSlider = new UISlider(0, 0, 100, 20, "studio_slice_speed");
+    this->sliceSpeedSlider = new UISlider(0, 0, 100, 34, "studio_slice_speed");
     this->sliceSpeedSlider->setBounds(0.50f, 2.00f);
     this->sliceSpeedSlider->setAllowMouseWheel(false);
     this->sliceSpeedSlider->setLiveUpdate(true);
     this->sliceSpeedSlider->setAnimated(false);
     this->sliceSpeedSlider->setFrameColor(COL_GREEN);
+    this->sliceSpeedSlider->setOutlineColor(rgba(16, 185, 129, 130));
+    this->sliceSpeedSlider->setLineOutlineSize(Mc::max(1, (int)std::lround(1.5f * Osu::getUIScale())));
     this->sliceSpeedSlider->setInitialValue(this->sliceSpeed);
     this->sliceSpeedSlider->setChangeCallback(SA::MakeDelegate<&StudioScreen::onSliceSpeedChanged>(this));
     this->addBaseUIElement(this->sliceSpeedSlider);
 
-    this->sliceLoopCheck = new UICheckbox(0, 0, 70, 22, "studio_slice_loop", "Loop");
+    this->sliceLoopCheck = new UICheckbox(0, 0, 76, 30, "studio_slice_loop", "Loop");
     this->sliceLoopCheck->setDrawBackground(false);
     this->sliceLoopCheck->setDrawFrame(false);
     this->sliceLoopCheck->setFrameColor(COL_CYAN);
@@ -1261,7 +1338,7 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     this->addBaseUIElement(this->sliceLoopCheck);
 
     this->playSliceBtn = new FlatButton("Play Slice");
-    this->playSliceBtn->setStyle(COL_GREEN_BTN, COL_GREEN, COL_GREEN_DARK, 5.f, 0.88f);
+    this->playSliceBtn->setStyle(COL_GREEN_BTN, COL_GREEN, COL_GREEN_DARK, 6.f, 1.00f);
     this->playSliceBtn->setClickCallback([this] {
         soundEngine->play(osu->getSkin()->s_click_button);
         this->launchPlaySlice();
@@ -1683,7 +1760,7 @@ void StudioScreen::updateSpeedButtons() {
         const bool active = std::abs(this->playbackSpeed - spdVals[i]) < 0.01f;
         this->speedBtns[i]->setStyle(active ? rgba(56, 189, 248, 48) : COL_BTN_BG,
                                      active ? COL_CYAN : COL_BTN_BORDER,
-                                     active ? rgb(0x7dd3fc) : rgb(0xdbe5f4), 5.f, 0.80f);
+                                     active ? rgb(0x7dd3fc) : rgb(0xdbe5f4), 6.f, 0.92f);
     }
 }
 
@@ -1812,13 +1889,39 @@ void StudioScreen::startAiGeneration() {
     std::filesystem::remove(statusPath, ec);
     this->aiStatusJsonPath = UniString::to_utf8(statusPath.wstring());
 
-    const char *styleStr = "jumps";
-    switch(this->aiStyle) {
-        case AiStyle::JUMPS: styleStr = "jumps"; break;
-        case AiStyle::ALT: styleStr = "alt"; break;
-        case AiStyle::STREAMS: styleStr = "streams"; break;
-        case AiStyle::TECH: styleStr = "tech"; break;
+    std::string baseLeaf = UniString::to_utf8(Mc::getFsPath(outputDir).filename().wstring());
+    if(baseLeaf.empty()) baseLeaf = "AI_Map";
+    if(baseLeaf.ends_with(" [AI]")) {
+        this->aiNeomodRelFolder = baseLeaf;
+    } else {
+        this->aiNeomodRelFolder = baseLeaf + " [AI]";
     }
+    const std::filesystem::path neomodMapsDir =
+        Mc::getFsPath(Mc::Paths::maps()) / Mc::getFsPath(this->aiNeomodRelFolder);
+
+    const char *styleStr = "jumps";
+    const char *styleLabel = "Jumps";
+    switch(this->aiStyle) {
+        case AiStyle::JUMPS:
+            styleStr = "jumps";
+            styleLabel = "Jumps";
+            break;
+        case AiStyle::ALT:
+            styleStr = "alt";
+            styleLabel = "Alt";
+            break;
+        case AiStyle::STREAMS:
+            styleStr = "streams";
+            styleLabel = "Streams";
+            break;
+        case AiStyle::TECH:
+            styleStr = "tech";
+            styleLabel = "Tech";
+            break;
+    }
+    const std::string_view titleView = this->beatmap->getTitle();
+    this->aiExpectedTitle =
+        fmt::format("{} [AI {} {:.1f}*]", titleView.empty() ? "Beatmap" : titleView, styleLabel, this->aiStars);
 
     std::vector<std::wstring> args;
     args.push_back(UniString::to_wide(pythonExe));
@@ -1829,6 +1932,8 @@ void StudioScreen::startAiGeneration() {
     args.push_back(UniString::to_wide(beatmapPath));
     args.push_back(L"--output-dir");
     args.push_back(UniString::to_wide(outputDir));
+    args.push_back(L"--neomod-maps-dir");
+    args.push_back(neomodMapsDir.wstring());
     args.push_back(L"--stars");
     args.push_back(UniString::to_wide(fmt::format("{:.1f}", this->aiStars)));
     args.push_back(L"--style");
@@ -1919,24 +2024,23 @@ void StudioScreen::pollAiStatus() {
         this->closeAiProcess();
         if(this->aiGenerateBtn != nullptr) this->aiGenerateBtn->setEnabled(true);
         this->aiStatusProgress = 1.0f;
-        this->aiStatusMessage = "Done - diff added to mapset.";
+        this->aiStatusMessage = "Done - diff added to Song Select.";
 
-        if(this->beatmap != nullptr && db != nullptr) {
-            const MapLocation loc = db->locate(*this->beatmap);
-            if(!loc.folder.empty()) {
-                const bool isPeppy = (loc.root == MapRoot::Peppy);
-                auto r = db->reconcileFolder(loc.root, loc.folder, Database::ReconcileMode::PerFile, -1,
-                                             Database::parseFolderDiffs(this->beatmap->getFolder(), isPeppy));
-                if(ui != nullptr && ui->getSongBrowser() != nullptr) {
-                    ui->getSongBrowser()->applyReconcile(r);
-                }
-                if(auto *refreshed = db->getBeatmapDifficulty(this->score.beatmap_hash)) {
-                    this->beatmap = refreshed;
-                }
+        if(!this->aiNeomodRelFolder.empty() && db != nullptr) {
+            const std::string absFolder = Mc::Paths::maps() + "/" + this->aiNeomodRelFolder + "/";
+            auto r = db->reconcileFolder(MapRoot::Neomod, this->aiNeomodRelFolder, Database::ReconcileMode::PerFile, -1,
+                                         Database::parseFolderDiffs(absFolder, false));
+            if(ui != nullptr && ui->getSongBrowser() != nullptr) {
+                ui->getSongBrowser()->applyReconcile(r);
+            }
+            if(auto *refreshed = db->getBeatmapDifficulty(this->score.beatmap_hash)) {
+                this->beatmap = refreshed;
             }
         }
         if(ui != nullptr && ui->getNotificationOverlay() != nullptr) {
-            ui->getNotificationOverlay()->addToast("AI diff added to mapset.", ToastClr::SUCCESS);
+            const std::string toastMsg = this->aiExpectedTitle.empty() ? "AI diff ready in Song Select."
+                                                                       : ("AI diff ready: " + this->aiExpectedTitle);
+            ui->getNotificationOverlay()->addToast(toastMsg, ToastClr::SUCCESS);
         }
     } else if(this->aiStatusState == "error" || (exited && this->aiStatusState != "done")) {
         DWORD exitCode = 0;
@@ -1946,6 +2050,21 @@ void StudioScreen::pollAiStatus() {
         this->aiStatusState = "error";
         if(!parsedStatus || this->aiStatusMessage.empty()) {
             this->aiStatusMessage = fmt::format("AI generation failed (exit code {}).", exitCode);
+        }
+        if(!this->bVisible && ui != nullptr && ui->getNotificationOverlay() != nullptr) {
+            std::string toastErr = "AI map generation failed.";
+            if(!this->aiStatusMessage.empty()) {
+                std::string_view sv = this->aiStatusMessage;
+                while(!sv.empty() && (sv.back() == '\n' || sv.back() == '\r')) sv.remove_suffix(1);
+                if(const size_t nl = sv.find_last_of('\n'); nl != std::string_view::npos) {
+                    sv.remove_prefix(nl + 1);
+                }
+                if(!sv.empty()) {
+                    if(sv.size() > 120) sv = sv.substr(0, 120);
+                    toastErr = fmt::format("AI map generation failed: {}", sv);
+                }
+            }
+            ui->getNotificationOverlay()->addToast(toastErr, ToastClr::ERROR);
         }
     }
 #endif
@@ -2018,17 +2137,17 @@ void StudioScreen::updateLayout() {
     this->zoomBtn->setRelPos(screenSize.x - outerPad - backW - 8.f * s - zoomW, topBtnY);
     this->zoomBtn->setSize(zoomW, topBtnH);
 
-    // Two-column grid (~63% left / ~37% right)
+    // Two-column grid (~74% left / ~26% right)
     const f32 contentY = topBarH + 10.f * s;
     const f32 contentW = Mc::max(320.f, screenSize.x - outerPad * 2.f);
     const f32 contentH = Mc::max(240.f, screenSize.y - contentY - outerPad);
-    const f32 leftW = (contentW - colGap) * 0.63f;
-    const f32 rightW = contentW - colGap - leftW;
+    const f32 rightW = Mc::clamp(contentW * 0.26f, Mc::min(320.f * s, contentW * 0.40f), 460.f * s);
+    const f32 leftW = contentW - colGap - rightW;
     const f32 leftX = outerPad;
     const f32 rightX = leftX + leftW + colGap;
 
-    // Left column: Playfield (top) + Transport panel (bottom)
-    const f32 transportH = 116.f * s;
+    // Left column: Playfield (top) + chunky osu!-cursor-friendly Transport panel (bottom)
+    const f32 transportH = 190.f * s;
     const f32 pfH = Mc::max(140.f, contentH - transportH - innerGap);
     this->playfieldRect = McRect{leftX, contentY, leftW, pfH};
     this->playfield->setRelPos(leftX, contentY);
@@ -2038,16 +2157,18 @@ void StudioScreen::updateLayout() {
     this->transportRect = McRect{leftX, trY, leftW, transportH};
 
     // Transport Row 1: left step buttons + Play/Pause, right miss/speed buttons
-    const f32 trPad = 10.f * s;
-    const f32 row1Y = trY + 8.f * s;
-    const f32 row1H = 24.f * s;
-    const f32 btnGap = 3.f * s;
+    const f32 trPad = 12.f * s;
+    const f32 trPadY = 14.f * s;
+    const f32 trRowGap = 12.f * s;
+    const f32 row1Y = trY + trPadY;
+    const f32 row1H = 36.f * s;
+    const f32 btnGap = 6.f * s;
 
     // Compute proportional widths so Row 1 never overlaps even at narrow widths
-    const std::array<f32, 7> leftWeights{34.f, 34.f, 44.f, 52.f, 44.f, 34.f, 34.f};
-    const std::array<f32, 6> rightWeights{52.f, 52.f, 38.f, 38.f, 38.f, 38.f};
-    const f32 totalWeightW = 532.f;
-    const f32 availRow1W = leftW - trPad * 2.f - 10.f * s;
+    const std::array<f32, 7> leftWeights{48.f, 48.f, 62.f, 76.f, 62.f, 48.f, 48.f};
+    const std::array<f32, 6> rightWeights{72.f, 72.f, 48.f, 48.f, 48.f, 48.f};
+    const f32 totalWeightW = 728.f;
+    const f32 availRow1W = Mc::max(120.f, leftW - trPad * 2.f - 12.f * btnGap - 12.f * s);
     const f32 wScale = Mc::min(1.0f * s, availRow1W / totalWeightW);
 
     f32 cx = leftX + trPad;
@@ -2070,7 +2191,7 @@ void StudioScreen::updateLayout() {
         cx += bw + btnGap;
     }
 
-    f32 rightGroupW = 5.f * btnGap;
+    f32 rightGroupW = 6.f * btnGap;
     for(f32 rw : rightWeights) rightGroupW += rw * wScale;
     f32 rx = leftX + leftW - trPad - rightGroupW;
     rx = Mc::max(rx, cx + 6.f * s);
@@ -2090,37 +2211,41 @@ void StudioScreen::updateLayout() {
         rx += bw + btnGap;
     }
 
-    // Transport Row 2: Timeline
-    const f32 tlY = row1Y + row1H + 7.f * s;
-    const f32 tlH = 40.f * s;
+    // Transport Row 2: Chunky Timeline
+    const f32 tlY = row1Y + row1H + trRowGap;
+    const f32 tlH = 64.f * s;
     this->timeline->setRelPos(leftX + trPad, tlY);
     this->timeline->setSize(leftW - trPad * 2.f, tlH);
 
     // Transport Row 3: Slice range pill + Speed slider + Loop + Play Slice button
-    const f32 row3Y = tlY + tlH + 7.f * s;
-    const f32 row3H = 24.f * s;
-    const f32 slicePillW = Mc::min(156.f * s, (leftW - trPad * 2.f) * 0.34f);
-    this->slicePillRect = McRect{leftX + trPad, row3Y, slicePillW, row3H};
+    const f32 row3Y = tlY + tlH + trRowGap;
+    const f32 row3H = 38.f * s;
+    const f32 pillH = 34.f * s;
+    const f32 slicePillW = Mc::min(210.f * s, (leftW - trPad * 2.f) * 0.30f);
+    this->slicePillRect = McRect{leftX + trPad, row3Y + (row3H - pillH) * 0.5f, slicePillW, pillH};
 
-    const f32 playSliceW = 92.f * s;
+    const f32 playSliceW = 128.f * s;
     this->playSliceBtn->setRelPos(leftX + leftW - trPad - playSliceW, row3Y);
     this->playSliceBtn->setSize(playSliceW, row3H);
 
-    const f32 loopW = 62.f * s;
-    const f32 loopX = this->playSliceBtn->getRelPos().x - 8.f * s - loopW;
-    this->sliceLoopCheck->setRelPos(loopX, row3Y + 1.f * s);
-    this->sliceLoopCheck->setSize(loopW, row3H - 2.f * s);
+    const f32 loopW = 76.f * s;
+    const f32 loopH = 30.f * s;
+    const f32 loopX = this->playSliceBtn->getRelPos().x - 10.f * s - loopW;
+    this->sliceLoopCheck->setRelPos(loopX, row3Y + (row3H - loopH) * 0.5f);
+    this->sliceLoopCheck->setSize(loopW, loopH);
 
-    const f32 speedLblW = 46.f * s;
-    const f32 speedValW = 42.f * s;
-    const f32 speedAreaX = leftX + trPad + slicePillW + 8.f * s;
+    const f32 speedLblW = 54.f * s;
+    const f32 speedValW = 52.f * s;
+    const f32 speedAreaX = leftX + trPad + slicePillW + 10.f * s;
     const f32 sliderX = speedAreaX + speedLblW;
-    const f32 sliderW = Mc::max(54.f * s, loopX - 6.f * s - speedValW - sliderX);
+    const f32 sliderW = Mc::max(64.f * s, loopX - 8.f * s - speedValW - sliderX);
+    const f32 sliderH = 34.f * s;
 
-    this->sliceSpeedSlider->setRelPos(sliderX, row3Y + 2.f * s);
-    this->sliceSpeedSlider->setSize(sliderW, row3H - 4.f * s);
-    this->sliceSpeedSlider->setBlockSize(13.f * s, 13.f * s);
-    this->sliceSpeedTextRect = McRect{sliderX + sliderW + 4.f * s, row3Y, speedValW, row3H};
+    this->sliceSpeedSlider->setLineOutlineSize(Mc::max(1, (int)std::lround(1.5f * s)));
+    this->sliceSpeedSlider->setBlockSize(22.f * s, 22.f * s);
+    this->sliceSpeedSlider->setRelPos(sliderX, row3Y + (row3H - sliderH) * 0.5f);
+    this->sliceSpeedSlider->setSize(sliderW, sliderH);
+    this->sliceSpeedTextRect = McRect{sliderX + sliderW + 6.f * s, row3Y, speedValW, row3H};
 
     // Right column
     this->rightColRect = McRect{rightX, contentY, rightW, contentH};
@@ -2149,10 +2274,10 @@ void StudioScreen::updateLayout() {
     this->tappingCardRect = McRect{rightX, tapCardY, rightW, tapCardH};
 
     const f32 missCardY = tapCardY + tapCardH + innerGap;
-    const f32 missCardH = Mc::min(170.f * s, Mc::max(146.f * s, contentY + contentH - missCardY));
+    const f32 missCardH = Mc::min(172.f * s, Mc::max(154.f * s, contentY + contentH - missCardY));
     this->missesCardRect = McRect{rightX, missCardY, rightW, missCardH};
 
-    const f32 rowStartY = missCardY + 46.f * s;
+    const f32 rowStartY = missCardY + 44.f * s;
     const f32 rowH = 24.f * s;
     const f32 rowGap = 2.f * s;
     for(size_t i = 0; i < 4; i++) {
@@ -2356,16 +2481,21 @@ void StudioScreen::draw() {
                                : 0u;
         const std::string sliceText =
             fmt::format("{} -> {} ({}s)", formatMMSS(this->sliceStartMS), formatMMSS(this->sliceEndMS), durSec);
-        drawCardFrame(this->slicePillRect, rgba(52, 211, 153, 30), rgba(52, 211, 153, 85), 5.f * s);
-        drawTextCenterFit(smallFont, sliceText, this->slicePillRect, COL_GREEN, 0.80f, false);
+        drawCardFrame(this->slicePillRect, rgba(52, 211, 153, 30), rgba(52, 211, 153, 85), 6.f * s);
+        drawTextCenterFit(smallFont, sliceText, this->slicePillRect, COL_GREEN, 0.90f, false);
 
-        // Speed label & live readout
+        // Speed label & bold live readout
         const f32 r3Baseline =
-            this->slicePillRect.getY() + (this->slicePillRect.getHeight() + smallFont->getHeight() * 0.84f) * 0.5f - 1.f;
-        drawTextFit(smallFont, "Speed:", this->slicePillRect.getMaxX() + 8.f * s, r3Baseline, 44.f * s, COL_MUTED,
-                    0.82f, false);
-        drawTextFit(smallFont, fmt::format("{:.2f}x", this->sliceSpeed), this->sliceSpeedTextRect.getX(), r3Baseline,
-                    this->sliceSpeedTextRect.getWidth(), COL_GREEN, 0.86f, false);
+            this->slicePillRect.getY() + (this->slicePillRect.getHeight() + smallFont->getHeight() * 0.92f) * 0.5f - 1.f;
+        drawTextFit(smallFont, "Speed:", this->slicePillRect.getMaxX() + 10.f * s, r3Baseline, 50.f * s, COL_MUTED,
+                    0.92f, false);
+        McFont *valFont = boldFont ? boldFont : smallFont;
+        const f32 valScale = boldFont ? 0.54f : 0.96f;
+        const f32 valBaseline =
+            this->sliceSpeedTextRect.getY() +
+            (this->sliceSpeedTextRect.getHeight() + valFont->getHeight() * valScale) * 0.5f - 1.f;
+        drawTextFit(valFont, fmt::format("{:.2f}x", this->sliceSpeed), this->sliceSpeedTextRect.getX(), valBaseline,
+                    this->sliceSpeedTextRect.getWidth(), COL_GREEN, valScale, false);
     }
 
     // Right column cards
@@ -2389,11 +2519,13 @@ void StudioScreen::draw() {
 
             auto drawCmpRow = [&](f32 yBaseline, std::string_view key, const std::string &youVal,
                                   const std::string &ghostVal, Color youCol) {
-                drawTextFit(smallFont, key, xL, yBaseline, colW * 0.35f, COL_MUTED, bodyScale, false);
+                const f32 keyMaxW = colW * 0.28f;
+                drawTextFit(smallFont, key, xL, yBaseline, keyMaxW, COL_MUTED, bodyScale, false);
                 const std::string vsPart = fmt::format(" vs {}", ghostVal);
-                const f32 vsW = Mc::min(colW * 0.35f, smallFont->getStringWidth(vsPart) * bodyScale);
-                drawTextRightFit(smallFont, vsPart, xR, yBaseline, colW * 0.35f, COL_GOLD, bodyScale, false);
-                drawTextRightFit(smallFont, youVal, xR - vsW, yBaseline, colW * 0.32f, youCol, bodyScale, false);
+                const f32 vsW = Mc::min(colW * 0.36f, smallFont->getStringWidth(vsPart) * bodyScale);
+                drawTextRightFit(smallFont, vsPart, xR, yBaseline, colW * 0.36f, COL_GOLD, bodyScale, false);
+                const f32 youMaxW = Mc::max(16.f, colW - keyMaxW - vsW - 6.f * s);
+                drawTextRightFit(smallFont, youVal, xR - vsW, yBaseline, youMaxW, youCol, bodyScale, false);
             };
 
             const f32 rowBase = this->compareSelectBtn->getPos().y + this->compareSelectBtn->getSize().y + 20.f * s;
@@ -2426,18 +2558,22 @@ void StudioScreen::draw() {
             const f32 r1Y = this->tappingCardRect.getY() + 44.f * s;
             const std::string k1Text = fmt::format("{} {}", this->k1Label, formatSignedMs(this->report.k1MeanErrMs));
             const std::string k2Text = fmt::format("{} {}", this->k2Label, formatSignedMs(this->report.k2MeanErrMs));
-            drawTextFit(smallFont, k1Text, xL, r1Y, innerW * 0.34f, COL_TEXT, bodyScale, false);
-            drawTextFit(smallFont, k2Text, xL + innerW * 0.34f, r1Y, innerW * 0.34f, COL_TEXT, bodyScale, false);
 
             const f32 gap = this->report.fingerBalanceGapMs;
             const Color gapCol = (gap <= 2.5f) ? COL_GREEN : (gap <= 5.0f ? COL_YELLOW : COL_RED);
             const Color gapBg = (gap <= 2.5f) ? rgba(52, 211, 153, 30)
                                               : (gap <= 5.0f ? rgba(251, 191, 36, 30) : rgba(251, 113, 133, 30));
             const std::string gapText = fmt::format("Gap {:.1f}ms", gap);
-            const f32 gapPillW = Mc::min(innerW * 0.32f, smallFont->getStringWidth(gapText) * 0.80f + 12.f * s);
+            const f32 gapPillW = Mc::min(innerW * 0.31f, smallFont->getStringWidth(gapText) * 0.80f + 12.f * s);
             const McRect gapPill{xR - gapPillW, r1Y - 14.f * s, gapPillW, 18.f * s};
             drawCardFrame(gapPill, gapBg, withAlpha(gapCol, 90), 5.f * s);
             drawTextCenterFit(smallFont, gapText, gapPill, gapCol, 0.78f, false);
+
+            const f32 k1MaxW = innerW * 0.32f;
+            const f32 k2X = xL + innerW * 0.34f;
+            const f32 k2MaxW = Mc::max(16.f, gapPill.getX() - 6.f * s - k2X);
+            drawTextFit(smallFont, k1Text, xL, r1Y, k1MaxW, COL_TEXT, bodyScale, false);
+            drawTextFit(smallFont, k2Text, k2X, r1Y, k2MaxW, COL_TEXT, bodyScale, false);
 
             // Row 2: Avg Hit Offset + osu!-style visual error bar
             const f32 r2Y = this->tappingCardRect.getY() + 72.f * s;

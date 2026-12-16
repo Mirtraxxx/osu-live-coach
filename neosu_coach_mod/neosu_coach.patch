@@ -357,6 +357,28 @@ index ff072b2..b968d8f 100644
  void OptionsOverlayImpl::onDPIScalingChange(CBaseUICheckbox *checkbox) {
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(checkbox);
+diff --git a/src/App/Neomod/Osu.cpp b/src/App/Neomod/Osu.cpp
+index daaef7a..e770f8f 100644
+--- a/src/App/Neomod/Osu.cpp
++++ b/src/App/Neomod/Osu.cpp
+@@ -76,6 +76,7 @@
+ #include "SongBrowser/SongBrowser.h"
+ #include "SoundEngine.h"
+ #include "SpectatorScreen.h"
++#include "StudioScreen.h"
+ #include "TooltipOverlay.h"
+ #include "TransferOverlay.h"
+ #include "Touch.h"
+@@ -639,6 +640,9 @@ void Osu::update() {
+     // gated out of play mode so we don't auto-select a map mid-gameplay.
+     if(!this->isInPlayMode()) {
+         this->beatmapInstaller->update();
++        if(ui != nullptr && ui->getStudioScreen() != nullptr) {
++            ui->getStudioScreen()->pollAiStatus();
++        }
+ 
+         // a score opened from the command line (e.g. the website's score-preview link) can't show its
+         // ranking screen until its beatmap is in the db: the map may still be installing from a .osz
 diff --git a/src/App/Neomod/OsuConVars/OsuConVarDefs.h b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
 index ac12391..c5972d6 100644
 --- a/src/App/Neomod/OsuConVars/OsuConVarDefs.h
@@ -376,7 +398,7 @@ index ac12391..c5972d6 100644
  
  }  // namespace cv
 diff --git a/src/App/Neomod/RankingScreen.cpp b/src/App/Neomod/RankingScreen.cpp
-index ab7ef24..b04550e 100644
+index ab7ef24..cd6f0a7 100644
 --- a/src/App/Neomod/RankingScreen.cpp
 +++ b/src/App/Neomod/RankingScreen.cpp
 @@ -18,6 +18,7 @@
@@ -395,7 +417,7 @@ index ab7ef24..b04550e 100644
  #include "TooltipOverlay.h"
  #include "UI.h"
  #include "UIButton.h"
-@@ -59,6 +61,100 @@
+@@ -59,6 +61,165 @@
  namespace {
  constexpr vec2 RANKING_PANEL_STATS_SIZE{622, 505};
  
@@ -444,10 +466,16 @@ index ab7ef24..b04550e 100644
 +        const f32 pad = 11.f * s;
 +        const f32 radius = 9.f * s;
 +
-+        g->setColor(rgba(16, 22, 36, 220));
-+        g->fillRoundedRect(pos, size, (int)std::round(radius));
-+        g->setColor(rgba(255, 255, 255, 26));
-+        g->drawRoundedRect(pos, size, (int)std::round(radius));
++        g->setColor(rgba(14, 20, 34, 232));
++        g->fillRectf(Graphics::FillRectOptions{
++            .x = pos.x, .y = pos.y, .width = size.x, .height = size.y, .cornerRadius = radius});
++        g->setColor(rgb(0x26344d));
++        g->drawRectf(Graphics::RectOptions{.x = pos.x + 0.5f,
++                                           .y = pos.y + 0.5f,
++                                           .width = size.x - 1.f,
++                                           .height = size.y - 1.f,
++                                           .lineThickness = 1.f,
++                                           .cornerRadius = radius});
 +
 +        McFont *smallFont = engine->getDefaultFont();
 +        if(!smallFont) return;
@@ -493,35 +521,92 @@ index ab7ef24..b04550e 100644
 +    std::string k2Label{"K2"};
 +};
 +
++class StudioLaunchButton final : public CBaseUIButton {
++   public:
++    StudioLaunchButton() : CBaseUIButton(0, 0, 0, 0, "openStudioBtn", "Open Studio") {
++        this->setDrawFrame(false);
++        this->setDrawBackground(false);
++    }
++
++    void draw() override {
++        if(!this->bVisible) return;
++
++        const vec2 pos = this->getPos();
++        const vec2 size = this->getSize();
++        if(size.x <= 1.f || size.y <= 1.f) return;
++
++        const f32 s = Osu::getUIScale();
++        const f32 radius = 6.f * s;
++
++        Color bg = rgb(0x0284c7);
++        if(!this->bEnabled) {
++            bg = rgb(0x1e3a5f);
++        } else if(this->bActive) {
++            bg = rgb(0x0369a1);
++        } else if(this->isMouseInside()) {
++            bg = rgb(0x0ea5e9);
++        }
++
++        g->setColor(bg);
++        g->fillRectf(Graphics::FillRectOptions{
++            .x = pos.x, .y = pos.y, .width = size.x, .height = size.y, .cornerRadius = radius});
++
++        g->setColor(this->bEnabled ? rgb(0x38bdf8) : rgb(0x475569));
++        g->drawRectf(Graphics::RectOptions{.x = pos.x + 0.5f,
++                                           .y = pos.y + 0.5f,
++                                           .width = size.x - 1.f,
++                                           .height = size.y - 1.f,
++                                           .lineThickness = 1.f,
++                                           .cornerRadius = radius});
++
++        McFont *font = osu->getSongBrowserFontBold();
++        if(!font) font = engine->getDefaultFont();
++        if(!font || this->sText.empty()) return;
++
++        const f32 baseScale = (font == osu->getSongBrowserFontBold()) ? 0.54f : 1.0f;
++        const f32 maxW = Mc::max(4.f, size.x - 12.f * s);
++        const f32 rawW = font->getStringWidth(this->sText) * baseScale;
++        const f32 fitScale = (rawW > maxW) ? baseScale * (maxW / rawW) : baseScale;
++        const f32 drawnW = rawW * (fitScale / baseScale);
++        const f32 drawnH = font->getHeight() * fitScale;
++        const f32 tx = pos.x + (size.x - drawnW) * 0.5f;
++        const f32 ty = pos.y + (size.y + drawnH) * 0.5f - 1.f;
++
++        g->pushTransform();
++        g->scale(fitScale, fitScale);
++        g->translate((i32)std::round(tx), (i32)std::round(ty));
++        g->drawString(font, this->sText, TextFX{.col_text = Colors::WHITE, .offs_px = 1.f});
++        g->popTransform();
++    }
++};
++
  class RankingScreenIndexLabel final : public CBaseUILabel {
     public:
      RankingScreenIndexLabel() : CBaseUILabel(-1, 0, 0, 0, "", _("You achieved the #1 score on local rankings!")) {
-@@ -238,6 +334,15 @@ struct RankingScreen::RankingScreenImpl {
+@@ -238,6 +399,13 @@ struct RankingScreen::RankingScreenImpl {
          this->watch_btn->setClickCallback(SA::MakeDelegate<&RankingScreen::onWatchClicked>(parent));
          this->rankings->container.addBaseUIElement(this->watch_btn);
  
 +        this->studioMiniCard = new RankingStudioMiniCard();
 +        this->rankings->container.addBaseUIElement(this->studioMiniCard);
 +
-+        this->openStudioBtn = new UIButton(0, 0, 0, 0, "", "Open Studio");
-+        this->openStudioBtn->setColor(rgb(0x0284c7));
-+        this->openStudioBtn->setTextColor(rgb(0xffffff));
++        this->openStudioBtn = new StudioLaunchButton();
 +        this->openStudioBtn->setClickCallback(SA::MakeDelegate<&RankingScreen::onOpenStudioClicked>(parent));
 +        this->rankings->container.addBaseUIElement(this->openStudioBtn);
 +
          this->onlinePanel = new RankingScreenOnlinePanel();
          this->rankings->container.addBaseUIElement(this->onlinePanel);
  
-@@ -268,6 +373,8 @@ struct RankingScreen::RankingScreenImpl {
+@@ -268,6 +436,8 @@ struct RankingScreen::RankingScreenImpl {
  
      UIButton *retry_btn;
      UIButton *watch_btn;
 +    RankingStudioMiniCard *studioMiniCard{nullptr};
-+    UIButton *openStudioBtn{nullptr};
++    StudioLaunchButton *openStudioBtn{nullptr};
  
      RankingScreenOnlinePanel *onlinePanel;
      UIButton *like_btn;
-@@ -503,6 +610,11 @@ void RankingScreen::onRetryClicked() {
+@@ -503,6 +673,11 @@ void RankingScreen::onRetryClicked() {
  
  void RankingScreen::onWatchClicked() { Replay::load_and_watch(m_impl->storedScore); }
  
@@ -533,7 +618,7 @@ index ab7ef24..b04550e 100644
  void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      m_impl->storedScore = newscore;
      auto &sc = m_impl->storedScore;
-@@ -547,6 +659,19 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -547,6 +722,18 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setGrade(sc.calculate_grade());
      this->setIndex(-1);
  
@@ -547,32 +632,28 @@ index ab7ef24..b04550e 100644
 +    const bool showStudioCard = !BanchoState::is_in_a_multi_room();
 +    m_impl->studioMiniCard->setData(coachReport, std::move(k1Label), std::move(k2Label));
 +    m_impl->studioMiniCard->setVisible(showStudioCard);
-+    m_impl->openStudioBtn->bVisible2 = showStudioCard;
 +    m_impl->openStudioBtn->setVisible(showStudioCard);
 +
      m_impl->fUnstableRate = sc.unstableRate;
      m_impl->fHitErrorAvgMin = sc.hitErrorAvgMin;
      m_impl->fHitErrorAvgMax = sc.hitErrorAvgMax;
-@@ -757,6 +882,30 @@ void RankingScreen::updateLayout() {
+@@ -757,6 +944,27 @@ void RankingScreen::updateLayout() {
  
      this->setGrade(m_impl->grade);
  
 +    {
 +        const f32 cardW = 248.f * dpiScale;
-+        const f32 cardH = 98.f * dpiScale;
++        const f32 cardH = 102.f * dpiScale;
 +        const f32 pad = 11.f * dpiScale;
-+        const f32 btnH = 30.f * dpiScale;
++        const f32 btnH = 32.f * dpiScale;
 +        const f32 gradeBottom = m_impl->rankingGrade->getRelPos().y + m_impl->rankingGrade->getSize().y;
 +        const f32 retryTop = m_impl->retry_btn->getRelPos().y;
 +        const f32 rightEdge = m_impl->rankings->getSize().x * 0.98f;
 +
-+        f32 cardX = rightEdge - cardW;
-+        f32 cardY = Mc::max(gradeBottom + 12.f * dpiScale, (gradeBottom + retryTop - cardH) * 0.5f);
-+        if(cardY + cardH > retryTop - 10.f * dpiScale) {
-+            // Short viewport fallback: tuck to the left of Retry/Watch buttons
-+            cardX = m_impl->retry_btn->getRelPos().x - cardW - 14.f * dpiScale;
-+            cardY = m_impl->watch_btn->getRelPos().y + m_impl->watch_btn->getSize().y - cardH;
-+        }
++        const f32 cardX = rightEdge - cardW;
++        const f32 minY = gradeBottom + 14.f * dpiScale;
++        const f32 maxY = retryTop - cardH - 18.f * dpiScale;
++        const f32 cardY = (maxY >= minY) ? maxY : Mc::max(4.f * dpiScale, retryTop - cardH - 10.f * dpiScale);
 +
 +        m_impl->studioMiniCard->setRelPos(cardX, cardY);
 +        m_impl->studioMiniCard->setSize(cardW, cardH);
@@ -644,7 +725,7 @@ index d013f9d..5e2366f 100644
  }
  
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-index d6d1ea9..a4686b5 100644
+index d6d1ea9..7032829 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
 +++ b/src/App/Neomod/SongBrowser/SongBrowser.cpp
 @@ -106,7 +106,19 @@ enum type : i8 { ARTIST, BPM, CREATOR, DATEADDED, DIFFICULTY, LENGTH, TITLE, RAN
@@ -920,7 +1001,16 @@ index d6d1ea9..a4686b5 100644
      // length
      if(auto &lenbtns = this->lengthCollectionButtons; lenbtns.size() != 7) {
          lenbtns.resize(7);
-@@ -3298,34 +3349,49 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
+@@ -3152,6 +3203,8 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
+         if(this->bInSearch) {
+             if(group.numVisibleChildren == 0) continue;
+             this->currentVisibleSearchMatches += group.numVisibleChildren;
++        } else if(this->curGroup == GroupType::RECENTLY_PLAYED && group.numVisibleChildren == 0) {
++            continue;
+         }
+         this->visibleGroups.push_back(groupButton);
+         if(this->openGroup == CarouselNode::group(groupButton)) show(group.diffs);
+@@ -3298,33 +3351,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
      this->contextMenu->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onGroupChange>(this));
  }
  
@@ -966,7 +1056,8 @@ index d6d1ea9..a4686b5 100644
  
      // update group combobox button text
      this->groupButton->setText(std::string{GROUP_NAMES[group_id]});
--
++    this->updateQuickGroupButtonStyles(group_id);
+ 
 -    // set highlighted colour
 -    this->groupByCollectionBtn->setTextBrightColor(defaultColor);
 -    this->groupByArtistBtn->setTextBrightColor(defaultColor);
@@ -987,11 +1078,39 @@ index d6d1ea9..a4686b5 100644
 -        default:
 -            this->groupByNothingBtn->setTextBrightColor(highlightColor);
 -            break;
--    }
-+    this->updateQuickGroupButtonStyles(group_id);
++    if(group_id == GroupType::RECENTLY_PLAYED && this->curGroup == GroupType::RECENTLY_PLAYED && this->openGroup &&
++       !this->bInSearch) {
++        this->openGroup = {};
++        this->rebuildVisibleSongButtons();
++        this->rebuildSongButtons();
++        this->carousel->scrollToY(0, false);
++        return;
+     }
  
      rebuildAfterGroupOrSortChange(group_id);
- }
+@@ -3425,6 +3502,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+         }
+     }
+ 
++    const bool collapseRecentlyPlayed = groupingChanged && group == GroupType::RECENTLY_PLAYED && !this->bInSearch;
++    if(collapseRecentlyPlayed) {
++        this->openGroup = {};
++    }
++
+     // the shown difficulties follow the new order at once, a running search only holds back the rows
+     this->rebuildVisibleSongButtons();
+ 
+@@ -3437,7 +3519,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+ 
+     if(!rowsMoved) return;
+ 
+-    if(parent->bVisible && !this->bInSearch) {
++    if(collapseRecentlyPlayed) {
++        this->carousel->scrollToY(0, false);
++    } else if(parent->bVisible && !this->bInSearch) {
+         this->scrollToBestButton(false);
+     } else {
+         // (can't call it right here because we maybe have async)
 diff --git a/src/App/Neomod/UI.cpp b/src/App/Neomod/UI.cpp
 index 0e14933..59ee109 100644
 --- a/src/App/Neomod/UI.cpp

@@ -71,6 +71,7 @@ class StudioScreen final : public ScreenBackable {
     CBaseUIContainer *setVisible(bool visible) override;
 
     void openForScore(const FinishedScore &score);
+    void pollAiStatus();
 
    private:
     class PlayfieldElement;
@@ -100,7 +101,6 @@ class StudioScreen final : public ScreenBackable {
     void selectCompareCandidate(size_t index);
 
     void startAiGeneration();
-    void pollAiStatus();
     void closeAiProcess();
 
     void onSliceSpeedChanged(CBaseUISlider *slider);
@@ -149,6 +149,8 @@ class StudioScreen final : public ScreenBackable {
     // AI mapper async process state
     void *aiProcessHandle{nullptr};
     std::string aiStatusJsonPath;
+    std::string aiNeomodRelFolder;
+    std::string aiExpectedTitle;
     std::string aiStatusState;
     std::string aiStatusMessage;
     f32 aiStatusProgress{0.f};
