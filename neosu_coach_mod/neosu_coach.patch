@@ -2084,3 +2084,46 @@ index 361eabc..fddd12d 100644
  // clang-format on
  
  struct UI final {
+diff --git a/src/App/Neomod/UIRankingScreenRankingPanel.cpp b/src/App/Neomod/UIRankingScreenRankingPanel.cpp
+index ee8253e..937d221 100644
+--- a/src/App/Neomod/UIRankingScreenRankingPanel.cpp
++++ b/src/App/Neomod/UIRankingScreenRankingPanel.cpp
+@@ -66,8 +66,11 @@ void UIRankingScreenRankingPanel::draw() {
+     this->drawHitImage(skin->i_hit0, scale, hitImageStartPos + hitGridOffsetX + hitGridOffsetY * 2.f);
+
+     // draw numHits
+-    const vec2 numHitStartPos = hitImageStartPos + vec2(40, skin->version > 1.0f ? -16 : -25);
+-    scale = Osu::getImageScale(score0img, 17.0f) * globalScoreScale;
++    const vec2 numHitStartPos = hitImageStartPos + vec2(40, 0);
++    // drawComboSimple uses combo sprites, which can have a different DPI and prefix than score.
++    const float comboHeight = Osu::getUIScale(17.0f) * globalScoreScale;
++    const float comboScale = comboHeight / Mc::max(1.f, static_cast<float>(skin->i_combos[0]->getHeight()));
++    scale = comboScale;
+
+     this->drawNumHits(this->iNum300s, scale, numHitStartPos);
+     this->drawNumHits(this->iNum100s, scale, numHitStartPos + hitGridOffsetY);
+@@ -81,12 +84,12 @@ void UIRankingScreenRankingPanel::draw() {
+     const int row4ImageOffset = (skin->version > 1.0f ? 20 : 8) - 20;
+
+     // draw combo
+-    scale = Osu::getImageScale(score0img, 17.0f) * globalScoreScale;
++    scale = comboScale;
+     g->pushTransform();
+     {
+         g->scale(scale, scale);
+         g->translate(this->getPos().x + Osu::getUIScale(15.0f) * uiScale,
+-                     this->getPos().y + (score0img->getHeight() / 2.f) * scale +
++                     this->getPos().y + comboHeight * 0.5f +
+                          (Osu::getUIScale(row4 + 10) + globalYOffset) * uiScale);
+         HUD::drawComboSimple(this->iCombo, scale);
+     }
+@@ -160,8 +163,7 @@ void UIRankingScreenRankingPanel::drawNumHits(int numHits, float scale, vec2 pos
+     {
+         g->scale(scale, scale);
+         g->translate(this->getPos().x + Osu::getUIScale(pos.x) * uiScale,
+-                     this->getPos().y + (osu->getSkin()->i_scores[0]->getHeight() / 2) * scale +
+-                         Osu::getUIScale(pos.y) * uiScale);
++                     this->getPos().y + Osu::getUIScale(pos.y) * uiScale);
+         HUD::drawComboSimple(numHits, scale);
+     }
+     g->popTransform();
