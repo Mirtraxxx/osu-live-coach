@@ -1351,7 +1351,7 @@
       if (!STATE.initializedFeed) {
         allItems.forEach((r) => STATE.knownReplayIds.add(r.id));
         STATE.initializedFeed = true;
-      } else if (isPoll) {
+      } else {
         const topUser = state.replays?.[0];
         const topPro = state.pro_replays?.[0];
         if (topUser && topUser.id !== prevUserTop && !STATE.knownReplayIds.has(topUser.id)) {
@@ -3317,7 +3317,7 @@
 
     setupChartHover();
     fetchState(false);
-    setInterval(() => fetchState(true), 2500);
+    setInterval(() => fetchState(true), 1000);
   }
 
   document.addEventListener("DOMContentLoaded", init);

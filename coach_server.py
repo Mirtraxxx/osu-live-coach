@@ -86,7 +86,7 @@ class CoachService:
         self,
         osu_dir: str | Path = DEFAULT_OSU_DIR,
         preload: int = 25,
-        poll_interval: float = 1.5,
+        poll_interval: float = 0.5,
         watch: bool = True,
         manifest_path: str | Path = "coach_created_files.json",
         cache_path: str | Path = "coach_cache.json",
@@ -910,7 +910,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--preload", type=int, default=25)
-    parser.add_argument("--poll-interval", type=float, default=1.5)
+    parser.add_argument("--poll-interval", type=float, default=0.5)
     parser.add_argument("--no-watch", action="store_true")
     parser.add_argument("--manifest-path", type=Path, default=Path("coach_created_files.json"))
     parser.add_argument("--cache-path", type=Path, default=Path("coach_cache.json"))
