@@ -1,0 +1,2264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gallop Killer — osu! Alt &amp; Rapid-Trigger Analyzer</title>
+<style>
+  :root {
+    --bg: #0e1015;
+    --card: #171a22;
+    --card-2: #12151c;
+    --border: #262b38;
+    --border-bright: #353c4f;
+    --text: #e6eaf2;
+    --muted: #8b94a8;
+    --dim: #5c6478;
+    --k1: #38bdf8;
+    --k1-glow: rgba(56, 189, 248, 0.28);
+    --k2: #fb923c;
+    --k2-glow: rgba(251, 146, 60, 0.28);
+    --good: #34d399;
+    --good-bg: rgba(52, 211, 153, 0.12);
+    --warn: #fbbf24;
+    --warn-bg: rgba(251, 191, 36, 0.12);
+    --bad: #f43f5e;
+    --bad-bg: rgba(244, 63, 94, 0.15);
+    --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+    --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 16px 20px 36px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* Header */
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-mark {
+    width: 12px;
+    height: 28px;
+    border-radius: 4px;
+    background: linear-gradient(180deg, var(--k1) 0%, var(--k1) 48%, var(--k2) 52%, var(--k2) 100%);
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .brand .sub {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .header-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .segmented {
+    display: inline-flex;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 3px;
+  }
+  .seg-btn {
+    background: transparent;
+    color: var(--muted);
+    border: none;
+    border-radius: 6px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 120ms, color 120ms;
+    font-family: inherit;
+  }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active {
+    background: #232836;
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--border-bright);
+  }
+
+  .btn {
+    background: #202532;
+    color: var(--text);
+    border: 1px solid var(--border-bright);
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 120ms, border-color 120ms, transform 80ms;
+  }
+  .btn:hover { background: #272d3d; border-color: #465069; }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary {
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.45);
+    color: #bae6fd;
+  }
+  .btn-primary:hover {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: var(--k1);
+  }
+  .btn-danger {
+    background: rgba(244, 63, 94, 0.12);
+    border-color: rgba(244, 63, 94, 0.35);
+    color: #fda4af;
+  }
+  .btn-danger:hover {
+    background: rgba(244, 63, 94, 0.2);
+    border-color: var(--bad);
+  }
+  .btn-good {
+    background: rgba(52, 211, 153, 0.16);
+    border-color: rgba(52, 211, 153, 0.45);
+    color: #a7f3d0;
+  }
+  .kbd-hint {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.07);
+    color: var(--muted);
+  }
+
+  /* Mode Controls Bar */
+  .mode-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .mode-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+  }
+  .ctrl {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .ctrl label { font-weight: 600; color: var(--muted); }
+  .ctrl input[type="range"] {
+    accent-color: var(--k1);
+    cursor: pointer;
+    width: 105px;
+  }
+  .ctrl input[type="number"] {
+    width: 62px;
+    background: var(--card-2);
+    color: var(--text);
+    border: 1px solid var(--border-bright);
+    border-radius: 6px;
+    padding: 4px 6px;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .val-pill {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text);
+    min-width: 46px;
+    text-align: right;
+  }
+
+  /* Burst Pips */
+  .burst-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    width: 100%;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .pips-group {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .pip-cluster {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pip-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-right: 2px;
+  }
+  .pip {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #222736;
+    border: 1px solid var(--border-bright);
+    transition: transform 60ms, background 60ms, box-shadow 60ms;
+  }
+  .pip.cue-active {
+    background: var(--warn);
+    border-color: #fde68a;
+    box-shadow: 0 0 10px rgba(251, 191, 36, 0.5);
+    transform: scale(1.15);
+  }
+  .pip.burst-target {
+    background: rgba(56, 189, 248, 0.25);
+    border-color: var(--k1);
+  }
+  .pip.burst-hit {
+    background: var(--good);
+    border-color: #a7f3d0;
+    box-shadow: 0 0 10px rgba(52, 211, 153, 0.55);
+    transform: scale(1.15);
+  }
+  .pip.burst-miss {
+    background: var(--bad);
+    border-color: #fda4af;
+  }
+  .burst-grade-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 12px;
+    font-size: 12px;
+  }
+  .burst-grade-letter {
+    font-family: var(--mono);
+    font-size: 16px;
+    font-weight: 800;
+  }
+
+  /* Hero Stage: Keycaps + Telemetry */
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 280px 1.25fr 1fr 1fr 1fr;
+    gap: 12px;
+  }
+  @media (max-width: 1100px) {
+    .hero-grid { grid-template-columns: 1fr 1fr; }
+    .keycaps-card { grid-column: span 2; }
+  }
+  @media (max-width: 640px) {
+    .hero-grid { grid-template-columns: 1fr; }
+    .keycaps-card { grid-column: span 1; }
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    position: relative;
+  }
+
+  .card-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  /* Keycaps Card */
+  .keycaps-wrap {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    align-items: stretch;
+  }
+  .keycap-slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+  }
+  .keycap {
+    width: 100%;
+    height: 82px;
+    border-radius: 12px;
+    background: #121620;
+    border: 2px solid var(--border-bright);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    position: relative;
+    box-shadow: 0 5px 0 #0a0c10;
+    transition: border-color 80ms;
+  }
+  .keycap-tag {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    opacity: 0.85;
+  }
+  .keycap-letter {
+    font-family: var(--mono);
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.1;
+  }
+  .keycap.k1 { border-color: rgba(56, 189, 248, 0.45); color: var(--k1); }
+  .keycap.k2 { border-color: rgba(251, 146, 60, 0.45); color: var(--k2); }
+
+  .keycap.k1.pressed {
+    background: rgba(56, 189, 248, 0.24);
+    border-color: var(--k1);
+    box-shadow: 0 1px 0 #0a0c10, 0 0 22px var(--k1-glow);
+    transform: translateY(4px);
+    color: #fff;
+  }
+  .keycap.k2.pressed {
+    background: rgba(251, 146, 60, 0.24);
+    border-color: var(--k2);
+    box-shadow: 0 1px 0 #0a0c10, 0 0 22px var(--k2-glow);
+    transform: translateY(4px);
+    color: #fff;
+  }
+  .keycap.rebinding {
+    border-style: dashed;
+    border-color: var(--warn);
+    color: var(--warn);
+    animation: pulse-rebind 0.9s infinite alternate;
+  }
+  @keyframes pulse-rebind {
+    from { box-shadow: 0 5px 0 #0a0c10, 0 0 4px rgba(251, 191, 36, 0.2); }
+    to   { box-shadow: 0 5px 0 #0a0c10, 0 0 16px rgba(251, 191, 36, 0.55); }
+  }
+  .keycap-hold {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .keycap-hold.live { color: var(--text); }
+
+  /* Gallop Hero */
+  .hero-num {
+    font-family: var(--mono);
+    font-size: 38px;
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+  }
+  .hero-unit {
+    font-size: 16px;
+    font-weight: 600;
+    opacity: 0.75;
+    margin-left: 3px;
+  }
+  .status-good { color: var(--good); }
+  .status-warn { color: var(--warn); }
+  .status-bad  { color: var(--bad); }
+  .status-muted { color: var(--muted); }
+
+  .callout-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 4px 9px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    background: rgba(255,255,255,0.05);
+  }
+  .callout-pill.good { background: var(--good-bg); color: var(--good); }
+  .callout-pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .callout-pill.bad  { background: var(--bad-bg); color: var(--bad); }
+
+  .split-pair {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 9px;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .c-k1 { color: var(--k1); }
+  .c-k2 { color: var(--k2); }
+
+  /* Speed & UR */
+  .stat-main {
+    font-family: var(--mono);
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.15;
+  }
+  .stat-sub {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .ur-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-top: 12px;
+    padding-top: 9px;
+    border-top: 1px solid var(--border);
+  }
+
+  /* Hold Balance */
+  .hold-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .hold-bar-row {
+    display: grid;
+    grid-template-columns: 28px 1fr 56px;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .bar-track {
+    height: 10px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 99px;
+    transition: width 90ms linear;
+  }
+  .bar-fill.k1 { background: var(--k1); }
+  .bar-fill.k2 { background: var(--k2); }
+
+  /* Overlap & Chatter */
+  .metric-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .mini-stat-label {
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 3px;
+  }
+  .mini-stat-val {
+    font-family: var(--mono);
+    font-size: 22px;
+    font-weight: 800;
+  }
+  .chatter-flash {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    background: var(--bad);
+    color: #fff;
+    opacity: 0;
+    transform: scale(0.92);
+    transition: opacity 120ms, transform 120ms;
+  }
+  .chatter-flash.active {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 14px rgba(244, 63, 94, 0.7);
+  }
+
+  /* Canvases */
+  .canvas-card {
+    padding: 12px 16px 14px;
+  }
+  .canvas-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .canvas-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 12px;
+    font-family: var(--mono);
+  }
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 5px;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    border-radius: 8px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+  }
+  #errorBarCanvas { height: 116px; }
+  #waveformCanvas { height: 158px; }
+
+  /* Comparison Table */
+  .table-wrap {
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  th {
+    text-align: left;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    padding: 9px 10px;
+    border-bottom: 1px solid rgba(38, 43, 56, 0.65);
+    font-family: var(--mono);
+    vertical-align: middle;
+  }
+  td.plain { font-family: var(--sans); }
+  tr.cleanest-row {
+    background: rgba(52, 211, 153, 0.07);
+  }
+  .clean-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 800;
+    background: var(--good-bg);
+    color: var(--good);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    font-family: var(--sans);
+  }
+  .empty-row {
+    text-align: center;
+    color: var(--dim);
+    padding: 18px 10px;
+    font-family: var(--sans);
+  }
+  .del-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 5px;
+    padding: 3px 7px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .del-btn:hover { color: var(--bad); border-color: var(--bad); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div>
+        <h1>GALLOP KILLER</h1>
+        <div class="sub">Real-Time K1/K2 Alternation, Hold Balance, Overlap &amp; RT Chatter</div>
+      </div>
+    </div>
+
+    <div class="header-group">
+      <div class="segmented" title="Quick finger layout presets">
+        <button type="button" class="seg-btn active" id="presetSF">S + F <span style="opacity:.65;font-weight:500;">(Skip Mid)</span></button>
+        <button type="button" class="seg-btn" id="presetDF">D + F <span style="opacity:.65;font-weight:500;">(Mid + Idx)</span></button>
+      </div>
+
+      <div class="segmented" id="modeTabs">
+        <button type="button" class="seg-btn active" data-mode="free">Free Alt</button>
+        <button type="button" class="seg-btn" data-mode="metronome">Metronome Sync</button>
+        <button type="button" class="seg-btn" data-mode="burst">Burst Drill</button>
+      </div>
+    </div>
+
+    <div class="header-group">
+      <button type="button" class="btn btn-primary" id="saveSnapshotBtn">Save Snapshot <span class="kbd-hint">Enter</span></button>
+      <button type="button" class="btn btn-danger" id="resetRunBtn">Reset <span class="kbd-hint">R</span></button>
+    </div>
+  </header>
+
+  <!-- Mode Controls -->
+  <section class="mode-bar" id="modeBar">
+    <!-- Free Alt bar -->
+    <div class="mode-controls" id="freeControls">
+      <div class="ctrl" style="color: var(--text);">
+        <span><strong>Free Alt Mode</strong> — Just start tapping at any speed (or along to music). Idle gaps &gt; 600ms are ignored automatically.</span>
+      </div>
+      <div class="ctrl" style="margin-left:auto;">
+        <span>Window: <strong style="color:var(--text);" id="tapCountBadge">0 taps</strong></span>
+      </div>
+    </div>
+
+    <!-- Metronome / Burst shared audio controls -->
+    <div class="mode-controls hidden" id="audioControls">
+      <button type="button" class="btn btn-primary" id="audioToggleBtn">Start Metronome</button>
+
+      <div class="ctrl">
+        <label for="bpmSlider">BPM</label>
+        <input type="range" id="bpmSlider" min="120" max="280" step="1" value="260">
+        <input type="number" id="bpmInput" min="120" max="280" step="1" value="260">
+      </div>
+
+      <div class="segmented" id="divisionGroup">
+        <button type="button" class="seg-btn active" data-div="2">1/2 Jumps</button>
+        <button type="button" class="seg-btn" data-div="4">1/4 Streams</button>
+      </div>
+
+      <div class="segmented hidden" id="burstPatternGroup">
+        <button type="button" class="seg-btn active" data-burst="3">Triples (3)</button>
+        <button type="button" class="seg-btn" data-burst="5">5-Note</button>
+        <button type="button" class="seg-btn" data-burst="9">9-Note</button>
+        <button type="button" class="seg-btn" data-burst="0">Continuous</button>
+      </div>
+
+      <div class="segmented" id="clickRateGroup" title="Audio click cadence">
+        <button type="button" class="seg-btn active" data-clicks="beat">Beat Click</button>
+        <button type="button" class="seg-btn" data-clicks="sub">Every Hit</button>
+      </div>
+
+      <div class="ctrl">
+        <label for="volSlider">Vol</label>
+        <input type="range" id="volSlider" min="0" max="100" value="65" style="width:72px;">
+        <button type="button" class="btn" id="muteBtn" style="padding:4px 8px;">Mute</button>
+      </div>
+
+      <div class="ctrl">
+        <label for="offsetSlider">Offset</label>
+        <input type="range" id="offsetSlider" min="-40" max="40" step="1" value="0" style="width:82px;">
+        <span class="val-pill" id="offsetVal">0 ms</span>
+      </div>
+    </div>
+
+    <!-- Burst Drill visual pips & grade -->
+    <div class="burst-row hidden" id="burstRow">
+      <div class="pips-group">
+        <div class="pip-cluster">
+          <span class="pip-label" id="burstPhaseLabel">Idle</span>
+          <div class="pip" id="cuePip0"></div>
+          <div class="pip" id="cuePip1"></div>
+          <div class="pip" id="cuePip2"></div>
+          <div class="pip" id="cuePip3"></div>
+        </div>
+        <div class="pip-cluster" id="burstTargetPips"></div>
+      </div>
+      <div class="burst-grade-box" id="burstGradeBox">
+        <span style="color:var(--muted);">Last Burst:</span>
+        <span class="burst-grade-letter status-muted" id="burstGradeVal">—</span>
+        <span id="burstGradeStats" style="font-family:var(--mono);color:var(--muted);">Waiting for burst</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Hero Telemetry + Keycaps -->
+  <section class="hero-grid">
+    <!-- Live Keycaps -->
+    <div class="card keycaps-card">
+      <div class="card-title">
+        <span>Live Keys (Click to Rebind)</span>
+        <span id="bindHint" style="font-weight:500;text-transform:none;letter-spacing:0;"></span>
+      </div>
+      <div class="keycaps-wrap">
+        <div class="keycap-slot">
+          <div class="keycap k1" id="keycapK1" title="Click to rebind K1">
+            <span class="keycap-tag">K1</span>
+            <span class="keycap-letter" id="k1Label">S</span>
+          </div>
+          <div class="keycap-hold" id="k1LiveHold">0.0 ms</div>
+        </div>
+        <div class="keycap-slot">
+          <div class="keycap k2" id="keycapK2" title="Click to rebind K2">
+            <span class="keycap-tag">K2</span>
+            <span class="keycap-letter" id="k2Label">F</span>
+          </div>
+          <div class="keycap-hold" id="k2LiveHold">0.0 ms</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Gallop Gap Hero -->
+    <div class="card">
+      <div class="card-title">
+        <span>Gallop Gap</span>
+        <span id="gallopTargetTag" style="font-family:var(--mono);">&lt;4ms even</span>
+      </div>
+      <div class="hero-num status-muted" id="gallopVal">—<span class="hero-unit">ms</span></div>
+      <div class="callout-pill" id="gallopCallout">Tap alternating K1 + K2</div>
+      <div class="split-pair">
+        <span class="c-k1">K1→K2: <strong id="med12Val">—</strong></span>
+        <span class="c-k2">K2→K1: <strong id="med21Val">—</strong></span>
+      </div>
+    </div>
+
+    <!-- Live Speed & UR -->
+    <div class="card">
+      <div class="card-title">
+        <span>Live Speed &amp; UR</span>
+        <span id="effectiveStepVal" style="font-family:var(--mono);">— ms/tap</span>
+      </div>
+      <div class="stat-main" id="jumpBpmVal">— <span style="font-size:13px;color:var(--muted);font-weight:600;">BPM 1/2</span></div>
+      <div class="stat-sub" id="streamBpmVal">— BPM 1/4 streams</div>
+      <div class="ur-row">
+        <span style="font-size:12px;color:var(--muted);font-weight:600;">Unstable Rate</span>
+        <span style="font-family:var(--mono);font-size:18px;font-weight:800;" id="urVal">—</span>
+      </div>
+    </div>
+
+    <!-- Hold Time Balance -->
+    <div class="card">
+      <div class="card-title">
+        <span>Hold Time Balance</span>
+        <span id="holdDiffVal" style="font-family:var(--mono);">Δ —</span>
+      </div>
+      <div class="hold-bars">
+        <div class="hold-bar-row">
+          <span class="c-k1">K1</span>
+          <div class="bar-track"><div class="bar-fill k1" id="k1HoldBar" style="width:0%;"></div></div>
+          <span id="k1HoldMed" style="text-align:right;">—</span>
+        </div>
+        <div class="hold-bar-row">
+          <span class="c-k2">K2</span>
+          <div class="bar-track"><div class="bar-fill k2" id="k2HoldBar" style="width:0%;"></div></div>
+          <span id="k2HoldMed" style="text-align:right;">—</span>
+        </div>
+      </div>
+      <div class="stat-sub" id="holdCue" style="margin-top:12px;">Median release duration</div>
+    </div>
+
+    <!-- Overlap % & RT Chatter -->
+    <div class="card">
+      <div class="card-title">
+        <span>Overlap &amp; RT Chatter</span>
+        <span class="chatter-flash" id="chatterBadge">CHATTER!</span>
+      </div>
+      <div class="metric-pair">
+        <div>
+          <div class="mini-stat-label">Key Overlap</div>
+          <div class="mini-stat-val" id="overlapVal">0.0%</div>
+          <div class="stat-sub" id="overlapCountVal">0 / 0 taps</div>
+        </div>
+        <div>
+          <div class="mini-stat-label">RT Chatter (&lt;45ms)</div>
+          <div class="mini-stat-val" id="chatterVal">0.0%</div>
+          <div class="stat-sub" id="chatterCountVal">0 events</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Dual-Color Hit Error Bar -->
+  <section class="card canvas-card">
+    <div class="canvas-header">
+      <div class="canvas-title" id="errorBarTitle">Dual-Color Sync Bar (±50ms vs Rolling Avg Interval)</div>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--k1);"></span>K1 Early/Late</span>
+        <span><span class="dot" style="background:var(--k2);"></span>K2 Early/Late</span>
+        <span id="meanSplitVal" style="color:var(--text);font-weight:700;">K2 − K1: —</span>
+      </div>
+    </div>
+    <canvas id="errorBarCanvas"></canvas>
+  </section>
+
+  <!-- Live Alternating Interval Waveform -->
+  <section class="card canvas-card">
+    <div class="canvas-header">
+      <div class="canvas-title">Alternating Interval Waveform (Last 40 Intervals — Flat = Clean, Sawtooth = Gallop)</div>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--k2);"></span>K1→K2 ms</span>
+        <span><span class="dot" style="background:var(--k1);"></span>K2→K1 ms</span>
+        <span id="waveRefVal" style="color:var(--muted);">Target: —</span>
+      </div>
+    </div>
+    <canvas id="waveformCanvas"></canvas>
+  </section>
+
+  <!-- A/B Session Comparison Log -->
+  <section class="card">
+    <div class="card-title" style="margin-bottom:8px;">
+      <span>A/B Session Comparison Log</span>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span style="text-transform:none;letter-spacing:0;font-weight:500;">Compare S+F vs D+F snapshots — cleanest run highlighted</span>
+        <button type="button" class="del-btn" id="clearLogBtn">Clear Log</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Keys / Setup</th>
+            <th>Mode &amp; BPM</th>
+            <th>Taps</th>
+            <th>Gallop ms</th>
+            <th>K1 / K2 Hold</th>
+            <th>Overlap %</th>
+            <th>Chatter %</th>
+            <th>UR</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="snapshotBody">
+          <tr><td colspan="10" class="empty-row">Tap a run and press <strong>Enter</strong> (or click Save Snapshot) to log &amp; compare S+F vs D+F.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // --- Pure Timing & Gallop Engine (also exported on window.GallopEngine for Node verification) ---
+  const IDLE_GAP_MS = 600;
+  const CHATTER_THRESHOLD_MS = 45;
+  const MAX_HOLD_SAMPLE_MS = 1000;
+  const ROLLING_WINDOW_TAPS = 80;
+  const WAVEFORM_LIMIT = 40;
+  const ERROR_BAR_LIMIT = 72;
+
+  function median(arr) {
+    if (!arr || arr.length === 0) return null;
+    const sorted = arr.slice().sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 1
+      ? sorted[mid]
+      : (sorted[mid - 1] + sorted[mid]) / 2;
+  }
+
+  function mean(arr) {
+    if (!arr || arr.length === 0) return null;
+    let sum = 0;
+    for (let i = 0; i < arr.length; i++) sum += arr[i];
+    return sum / arr.length;
+  }
+
+  function stdev(arr) {
+    if (!arr || arr.length < 2) return null;
+    const m = mean(arr);
+    let sq = 0;
+    for (let i = 0; i < arr.length; i++) {
+      const d = arr[i] - m;
+      sq += d * d;
+    }
+    return Math.sqrt(sq / arr.length);
+  }
+
+  function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function formatKeyLabel(code) {
+    if (!code) return '?';
+    if (code.startsWith('Key')) return code.slice(3);
+    if (code.startsWith('Digit')) return code.slice(5);
+    if (code === 'Space') return 'SPC';
+    if (code === 'Semicolon') return ';';
+    if (code === 'Comma') return ',';
+    if (code === 'Period') return '.';
+    if (code === 'Slash') return '/';
+    if (code === 'BracketLeft') return '[';
+    if (code === 'BracketRight') return ']';
+    return code.slice(0, 4).toUpperCase();
+  }
+
+  function createEngineState() {
+    return {
+      held: { k1: false, k2: false },
+      pressStart: { k1: null, k2: null },
+      lastRelease: { k1: null, k2: null },
+      lastAltTap: null, // { key, time }
+      taps: [],         // rolling taps up to ROLLING_WINDOW_TAPS
+      intervals: [],    // rolling alternating intervals { type: 'k1_to_k2'|'k2_to_k1', dt, time, tapKey }
+      holds: { k1: [], k2: [] },
+      totalTaps: 0,
+      overlapCount: 0,
+      chatterCount: 0,
+      lastChatterAt: null,
+      lastHold: { k1: null, k2: null }
+    };
+  }
+
+  function pushCapped(arr, item, maxLen) {
+    arr.push(item);
+    if (arr.length > maxLen) arr.shift();
+  }
+
+  function processKeyDown(engine, key, timestamp, hitErrorMs = null) {
+    if (engine.held[key]) return null; // guard against duplicate keydown without keyup
+    const other = key === 'k1' ? 'k2' : 'k1';
+    const isOverlap = engine.held[other];
+
+    const prevRel = engine.lastRelease[key];
+    const releaseToRepressMs = prevRel !== null ? (timestamp - prevRel) : null;
+    const isChatter = releaseToRepressMs !== null && releaseToRepressMs >= 0 && releaseToRepressMs < CHATTER_THRESHOLD_MS;
+
+    engine.held[key] = true;
+    engine.pressStart[key] = timestamp;
+    engine.totalTaps += 1;
+    if (isOverlap) engine.overlapCount += 1;
+    if (isChatter) {
+      engine.chatterCount += 1;
+      engine.lastChatterAt = timestamp;
+    }
+
+    let intervalRecord = null;
+    if (!isChatter) {
+      if (engine.lastAltTap !== null) {
+        const dt = timestamp - engine.lastAltTap.time;
+        if (dt > 0 && dt <= IDLE_GAP_MS && engine.lastAltTap.key !== key) {
+          const type = key === 'k2' ? 'k1_to_k2' : 'k2_to_k1';
+          intervalRecord = { type, dt, time: timestamp, tapKey: key };
+          pushCapped(engine.intervals, intervalRecord, ROLLING_WINDOW_TAPS);
+        }
+      }
+      engine.lastAltTap = { key, time: timestamp };
+    }
+
+    const tap = {
+      key,
+      time: timestamp,
+      isOverlap,
+      isChatter,
+      releaseToRepressMs,
+      hitErrorMs,
+      intervalRecord
+    };
+    pushCapped(engine.taps, tap, ROLLING_WINDOW_TAPS);
+    return tap;
+  }
+
+  function processKeyUp(engine, key, timestamp) {
+    if (!engine.held[key]) return null;
+    const start = engine.pressStart[key];
+    const holdMs = start !== null ? Math.max(0, timestamp - start) : null;
+    engine.held[key] = false;
+    engine.pressStart[key] = null;
+    engine.lastRelease[key] = timestamp;
+    if (holdMs !== null) {
+      engine.lastHold[key] = holdMs;
+      if (holdMs <= MAX_HOLD_SAMPLE_MS) {
+        pushCapped(engine.holds[key], holdMs, ROLLING_WINDOW_TAPS);
+      }
+    }
+    return holdMs;
+  }
+
+  function computeTelemetry(engine, mode, k1Label, k2Label, targetStepMs = null) {
+    const int12 = [];
+    const int21 = [];
+    const allInts = [];
+    for (let i = 0; i < engine.intervals.length; i++) {
+      const it = engine.intervals[i];
+      allInts.push(it.dt);
+      if (it.type === 'k1_to_k2') int12.push(it.dt);
+      else int21.push(it.dt);
+    }
+
+    const med12 = median(int12);
+    const med21 = median(int21);
+    const gallopGap = (med12 !== null && med21 !== null) ? Math.abs(med12 - med21) : null;
+    const signedSplit = (med12 !== null && med21 !== null) ? (med12 - med21) : null;
+
+    let avgStepMs = null;
+    if (med12 !== null && med21 !== null) {
+      avgStepMs = (med12 + med21) / 2;
+    } else if (allInts.length > 0) {
+      avgStepMs = median(allInts);
+    }
+
+    const jumpBpm = avgStepMs ? (30000 / avgStepMs) : null;
+    const streamBpm = avgStepMs ? (15000 / avgStepMs) : null;
+
+    // Build hit errors for bar + UR
+    const errorPoints = [];
+    if (mode === 'free') {
+      const refMs = mean(allInts);
+      if (refMs !== null) {
+        for (let i = 0; i < engine.intervals.length; i++) {
+          const it = engine.intervals[i];
+          errorPoints.push({
+            key: it.tapKey,
+            err: it.dt - refMs,
+            time: it.time
+          });
+        }
+      }
+    } else {
+      for (let i = 0; i < engine.taps.length; i++) {
+        const t = engine.taps[i];
+        if (t.hitErrorMs !== null && !t.isChatter) {
+          errorPoints.push({
+            key: t.key,
+            err: t.hitErrorMs,
+            time: t.time
+          });
+        }
+      }
+    }
+
+    const errValues = errorPoints.map(p => p.err);
+    const sd = stdev(errValues);
+    const ur = sd !== null ? sd * 10 : null;
+
+    const k1Errs = errorPoints.filter(p => p.key === 'k1').map(p => p.err);
+    const k2Errs = errorPoints.filter(p => p.key === 'k2').map(p => p.err);
+    const k1MeanErr = mean(k1Errs);
+    const k2MeanErr = mean(k2Errs);
+    const meanSplit = (k1MeanErr !== null && k2MeanErr !== null) ? (k2MeanErr - k1MeanErr) : null;
+
+    const k1HoldMed = median(engine.holds.k1);
+    const k2HoldMed = median(engine.holds.k2);
+    const holdDiff = (k1HoldMed !== null && k2HoldMed !== null) ? (k1HoldMed - k2HoldMed) : null;
+
+    const overlapPct = engine.totalTaps > 0 ? (engine.overlapCount / engine.totalTaps) * 100 : 0;
+    const chatterPct = engine.totalTaps > 0 ? (engine.chatterCount / engine.totalTaps) * 100 : 0;
+
+    let callout = 'Tap alternating K1 + K2';
+    let severity = 'muted';
+    if (gallopGap !== null) {
+      if (gallopGap < 4) {
+        callout = 'Dead even (<4ms)';
+        severity = 'good';
+      } else {
+        severity = gallopGap <= 10 ? 'warn' : 'bad';
+        callout = signedSplit > 0
+          ? `K2 (${k2Label}) firing late`
+          : `K1 (${k1Label}) firing late`;
+      }
+    }
+
+    return {
+      med12,
+      med21,
+      gallopGap,
+      signedSplit,
+      avgStepMs,
+      refMs: mode === 'free' ? mean(allInts) : targetStepMs,
+      jumpBpm,
+      streamBpm,
+      ur,
+      errorPoints,
+      k1MeanErr,
+      k2MeanErr,
+      meanSplit,
+      k1HoldMed,
+      k2HoldMed,
+      holdDiff,
+      overlapPct,
+      chatterPct,
+      callout,
+      severity
+    };
+  }
+
+  function gradeBurst(taps, expectedCount) {
+    const valid = taps.filter(t => !t.isChatter);
+    const ints12 = [];
+    const ints21 = [];
+    const errs = [];
+    for (let i = 0; i < valid.length; i++) {
+      const t = valid[i];
+      if (t.hitErrorMs !== null) errs.push(t.hitErrorMs);
+      if (i > 0) {
+        const prev = valid[i - 1];
+        const dt = t.time - prev.time;
+        if (dt > 0 && dt <= IDLE_GAP_MS && prev.key !== t.key) {
+          if (t.key === 'k2') ints12.push(dt);
+          else ints21.push(dt);
+        }
+      }
+    }
+    const m12 = median(ints12);
+    const m21 = median(ints21);
+    const gallop = (m12 !== null && m21 !== null) ? Math.abs(m12 - m21) : null;
+    const sd = stdev(errs);
+    const ur = sd !== null ? sd * 10 : null;
+    const countOk = expectedCount === 0 || valid.length >= expectedCount;
+    let grade = 'B';
+    if (!countOk || valid.length < 3) {
+      grade = valid.length === 0 ? '—' : 'C';
+    } else if (gallop !== null && gallop < 3.5 && (ur === null || ur < 85)) {
+      grade = 'SS';
+    } else if (gallop !== null && gallop < 6 && (ur === null || ur < 120)) {
+      grade = 'S';
+    } else if (gallop !== null && gallop < 10) {
+      grade = 'A';
+    } else if (gallop !== null && gallop < 16) {
+      grade = 'B';
+    } else {
+      grade = 'C';
+    }
+    return { count: valid.length, expectedCount, gallop, ur, grade };
+  }
+
+  window.GallopEngine = {
+    IDLE_GAP_MS,
+    CHATTER_THRESHOLD_MS,
+    median,
+    mean,
+    stdev,
+    formatKeyLabel,
+    createEngineState,
+    processKeyDown,
+    processKeyUp,
+    computeTelemetry,
+    gradeBurst
+  };
+
+  // --- Browser App State & DOM ---
+  const state = {
+    mode: 'free', // 'free' | 'metronome' | 'burst'
+    keys: {
+      k1: { code: 'KeyS', label: 'S' },
+      k2: { code: 'KeyF', label: 'F' }
+    },
+    presetName: 'S+F',
+    rebinding: null, // null | 'k1' | 'k2'
+    bpm: 260,
+    division: 2,   // 2 = 1/2 Jumps, 4 = 1/4 Streams
+    burstCount: 3, // 3, 5, 9, 0 (continuous)
+    clickMode: 'beat', // 'beat' | 'sub'
+    volume: 0.65,
+    muted: false,
+    offsetMs: 0,
+    audioRunning: false,
+    engine: createEngineState(),
+    snapshots: [],
+    nextSnapshotId: 1
+  };
+
+  // Audio / Scheduler State
+  let audioCtx = null;
+  let schedulerTimer = null;
+  let nextSubTime = 0;   // AudioContext time of next subdivision
+  let subIndex = 0;      // global subdivision counter
+  let scheduledBeats = []; // { timeMs, isDownbeat, isBurstNote, burstId, pipIndex }
+  let activeBurst = null;  // { id, expectedCount, startMs, endMs, taps: [], graded: false }
+  let burstCounter = 0;
+  let lastBurstGrade = null;
+
+  // DOM refs
+  const $ = id => document.getElementById(id);
+  const el = {
+    presetSF: $('presetSF'),
+    presetDF: $('presetDF'),
+    modeTabs: $('modeTabs'),
+    saveSnapshotBtn: $('saveSnapshotBtn'),
+    resetRunBtn: $('resetRunBtn'),
+    freeControls: $('freeControls'),
+    audioControls: $('audioControls'),
+    burstRow: $('burstRow'),
+    tapCountBadge: $('tapCountBadge'),
+    audioToggleBtn: $('audioToggleBtn'),
+    bpmSlider: $('bpmSlider'),
+    bpmInput: $('bpmInput'),
+    divisionGroup: $('divisionGroup'),
+    burstPatternGroup: $('burstPatternGroup'),
+    clickRateGroup: $('clickRateGroup'),
+    volSlider: $('volSlider'),
+    muteBtn: $('muteBtn'),
+    offsetSlider: $('offsetSlider'),
+    offsetVal: $('offsetVal'),
+    burstPhaseLabel: $('burstPhaseLabel'),
+    burstTargetPips: $('burstTargetPips'),
+    burstGradeVal: $('burstGradeVal'),
+    burstGradeStats: $('burstGradeStats'),
+    keycapK1: $('keycapK1'),
+    keycapK2: $('keycapK2'),
+    k1Label: $('k1Label'),
+    k2Label: $('k2Label'),
+    k1LiveHold: $('k1LiveHold'),
+    k2LiveHold: $('k2LiveHold'),
+    bindHint: $('bindHint'),
+    gallopVal: $('gallopVal'),
+    gallopCallout: $('gallopCallout'),
+    med12Val: $('med12Val'),
+    med21Val: $('med21Val'),
+    jumpBpmVal: $('jumpBpmVal'),
+    streamBpmVal: $('streamBpmVal'),
+    effectiveStepVal: $('effectiveStepVal'),
+    urVal: $('urVal'),
+    holdDiffVal: $('holdDiffVal'),
+    k1HoldBar: $('k1HoldBar'),
+    k2HoldBar: $('k2HoldBar'),
+    k1HoldMed: $('k1HoldMed'),
+    k2HoldMed: $('k2HoldMed'),
+    holdCue: $('holdCue'),
+    overlapVal: $('overlapVal'),
+    overlapCountVal: $('overlapCountVal'),
+    chatterVal: $('chatterVal'),
+    chatterCountVal: $('chatterCountVal'),
+    chatterBadge: $('chatterBadge'),
+    errorBarTitle: $('errorBarTitle'),
+    meanSplitVal: $('meanSplitVal'),
+    waveRefVal: $('waveRefVal'),
+    errorBarCanvas: $('errorBarCanvas'),
+    waveformCanvas: $('waveformCanvas'),
+    snapshotBody: $('snapshotBody'),
+    clearLogBtn: $('clearLogBtn')
+  };
+
+  function getSubdivisionStepSec() {
+    const div = state.mode === 'burst' ? 4 : state.division;
+    return 60 / (state.bpm * div);
+  }
+
+  function getTargetStepMs() {
+    return getSubdivisionStepSec() * 1000;
+  }
+
+  function ensureAudioCtx() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+
+  function playClick(audioTime, kind) {
+    if (!audioCtx || state.muted || state.volume <= 0) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    let freq = 880;
+    let dur = 0.032;
+    let peak = state.volume * 0.45;
+    if (kind === 'downbeat') {
+      freq = 1320;
+      dur = 0.045;
+      peak = state.volume * 0.65;
+    } else if (kind === 'sub') {
+      freq = 560;
+      dur = 0.022;
+      peak = state.volume * 0.25;
+    } else if (kind === 'burstCue') {
+      freq = 1560;
+      dur = 0.04;
+      peak = state.volume * 0.55;
+    }
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, audioTime);
+    gain.gain.setValueAtTime(0.0001, audioTime);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), audioTime + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(audioTime);
+    osc.stop(audioTime + dur + 0.005);
+  }
+
+  function audioToPerfMs(audioTime) {
+    const outLatSec = (audioCtx && (audioCtx.outputLatency || audioCtx.baseLatency)) || 0;
+    return performance.now() + (audioTime - audioCtx.currentTime + outLatSec) * 1000 + state.offsetMs;
+  }
+
+  // Burst cycle math (1/4 division):
+  // Count-in: 4 quarter-note beats = 16 subdivisions (0..15).
+  // Burst notes: N subdivisions starting at sub 16 (or continuous if burstCount === 0).
+  // Rest after burst: rounded up to next 4-subdivision beat + 1 beat buffer (min 4 subs) so player sees grade cleanly.
+  function getBurstCycleSubs() {
+    if (state.burstCount === 0) return null; // continuous after 16-sub count-in
+    const cueSubs = 16;
+    const burstSubs = state.burstCount;
+    const rawTotal = cueSubs + burstSubs;
+    const rem = rawTotal % 4;
+    const padToBeat = rem === 0 ? 0 : (4 - rem);
+    const restSubs = padToBeat + 4; // at least 1 full beat rest before next count-in
+    return { cueSubs, burstSubs, totalSubs: rawTotal + restSubs };
+  }
+
+  function scheduleSubdivision(audioTime, idx) {
+    const perfMs = audioToPerfMs(audioTime);
+    const div = state.mode === 'burst' ? 4 : state.division;
+
+    if (state.mode === 'metronome') {
+      const isBeat = (idx % div) === 0;
+      const beatInBar = Math.floor(idx / div) % 4;
+      const isDownbeat = isBeat && beatInBar === 0;
+      if (isDownbeat) playClick(audioTime, 'downbeat');
+      else if (isBeat) playClick(audioTime, 'beat');
+      else if (state.clickMode === 'sub') playClick(audioTime, 'sub');
+
+      scheduledBeats.push({ timeMs: perfMs, kind: 'metronome' });
+    } else if (state.mode === 'burst') {
+      const cycle = getBurstCycleSubs();
+      if (!cycle) {
+        // Continuous mode: first 16 subs are 4-beat count-in, then continuous
+        const isCue = idx < 16;
+        const isBeat = (idx % 4) === 0;
+        const beatInBar = Math.floor(idx / 4) % 4;
+        if (isBeat) playClick(audioTime, beatInBar === 0 ? 'downbeat' : 'beat');
+        else if (!isCue && state.clickMode === 'sub') playClick(audioTime, 'sub');
+
+        scheduledBeats.push({
+          timeMs: perfMs,
+          kind: isCue ? 'cue' : 'burst',
+          cueBeat: isCue && isBeat ? beatInBar : -1,
+          burstIndex: isCue ? -1 : (idx - 16),
+          burstId: 1
+        });
+      } else {
+        const pos = idx % cycle.totalSubs;
+        const bId = Math.floor(idx / cycle.totalSubs) + 1;
+        const isCue = pos < cycle.cueSubs;
+        const isBurst = pos >= cycle.cueSubs && pos < (cycle.cueSubs + cycle.burstSubs);
+        const isBeat = (pos % 4) === 0;
+        const beatInBar = Math.floor(pos / 4) % 4;
+
+        if (isBurst && pos === cycle.cueSubs) {
+          playClick(audioTime, 'burstCue');
+        } else if (isBeat) {
+          playClick(audioTime, (isCue && beatInBar === 0) ? 'downbeat' : 'beat');
+        } else if (isBurst && state.clickMode === 'sub') {
+          playClick(audioTime, 'sub');
+        }
+
+        scheduledBeats.push({
+          timeMs: perfMs,
+          kind: isCue ? 'cue' : (isBurst ? 'burst' : 'rest'),
+          cueBeat: isCue && isBeat ? beatInBar : -1,
+          burstIndex: isBurst ? (pos - cycle.cueSubs) : -1,
+          burstId: bId,
+          burstLen: cycle.burstSubs
+        });
+      }
+    }
+
+    // Trim old scheduled beats (> 5 seconds old)
+    const cutoff = performance.now() - 5000;
+    while (scheduledBeats.length > 0 && scheduledBeats[0].timeMs < cutoff) {
+      scheduledBeats.shift();
+    }
+  }
+
+  function runScheduler() {
+    if (!state.audioRunning || !audioCtx) return;
+    const lookaheadSec = 0.100; // 100ms Web Audio lookahead
+    const stepSec = getSubdivisionStepSec();
+    while (nextSubTime < audioCtx.currentTime + lookaheadSec) {
+      scheduleSubdivision(nextSubTime, subIndex);
+      nextSubTime += stepSec;
+      subIndex += 1;
+    }
+  }
+
+  function startAudio() {
+    ensureAudioCtx();
+    state.audioRunning = true;
+    scheduledBeats = [];
+    activeBurst = null;
+    subIndex = 0;
+    nextSubTime = audioCtx.currentTime + 0.05;
+    if (schedulerTimer) clearInterval(schedulerTimer);
+    schedulerTimer = setInterval(runScheduler, 20);
+    runScheduler();
+    updateAudioButtonUI();
+  }
+
+  function stopAudio() {
+    state.audioRunning = false;
+    if (schedulerTimer) {
+      clearInterval(schedulerTimer);
+      schedulerTimer = null;
+    }
+    scheduledBeats = [];
+    activeBurst = null;
+    updateAudioButtonUI();
+    updateBurstPips(performance.now());
+  }
+
+  function updateAudioButtonUI() {
+    const label = state.mode === 'burst'
+      ? (state.audioRunning ? 'Stop Burst Drill' : 'Start Burst Drill')
+      : (state.audioRunning ? 'Stop Metronome' : 'Start Metronome');
+    el.audioToggleBtn.textContent = label;
+    el.audioToggleBtn.classList.toggle('btn-good', state.audioRunning);
+    el.audioToggleBtn.classList.toggle('btn-primary', !state.audioRunning);
+  }
+
+  function findNearestBeat(tapTime) {
+    if (scheduledBeats.length === 0) return null;
+    const maxWindow = Math.max(120, getTargetStepMs() * 0.75);
+    let best = null;
+    let bestAbs = Infinity;
+    for (let i = 0; i < scheduledBeats.length; i++) {
+      const b = scheduledBeats[i];
+      if (state.mode === 'burst' && b.kind !== 'burst') continue;
+      const diff = tapTime - b.timeMs;
+      const absDiff = Math.abs(diff);
+      if (absDiff < bestAbs) {
+        bestAbs = absDiff;
+        best = { beat: b, err: diff };
+      }
+    }
+    if (!best || bestAbs > maxWindow) return null;
+    return best;
+  }
+
+  function renderBurstTargetPips() {
+    el.burstTargetPips.innerHTML = '';
+    if (state.mode !== 'burst') return;
+    if (state.burstCount === 0) {
+      const span = document.createElement('span');
+      span.className = 'pip-label';
+      span.textContent = 'Continuous 1/4 Stream';
+      el.burstTargetPips.appendChild(span);
+      return;
+    }
+    const lbl = document.createElement('span');
+    lbl.className = 'pip-label';
+    lbl.textContent = 'Burst';
+    el.burstTargetPips.appendChild(lbl);
+    for (let i = 0; i < state.burstCount; i++) {
+      const pip = document.createElement('div');
+      pip.className = 'pip';
+      pip.id = `burstPip${i}`;
+      el.burstTargetPips.appendChild(pip);
+    }
+  }
+
+  function updateBurstPips(nowMs) {
+    if (state.mode !== 'burst') return;
+    for (let i = 0; i < 4; i++) {
+      const p = $('cuePip' + i);
+      if (p) p.className = 'pip';
+    }
+    for (let i = 0; i < state.burstCount; i++) {
+      const p = $('burstPip' + i);
+      if (p) p.className = 'pip';
+    }
+
+    if (!state.audioRunning || scheduledBeats.length === 0) {
+      el.burstPhaseLabel.textContent = 'Idle';
+      return;
+    }
+
+    // Find current active/most recent scheduled beat <= nowMs + 15ms
+    let latest = null;
+    for (let i = scheduledBeats.length - 1; i >= 0; i--) {
+      if (scheduledBeats[i].timeMs <= nowMs + 15) {
+        latest = scheduledBeats[i];
+        break;
+      }
+    }
+    if (!latest) {
+      el.burstPhaseLabel.textContent = 'Ready';
+      return;
+    }
+
+    if (latest.kind === 'cue') {
+      el.burstPhaseLabel.textContent = 'Count-in';
+      const beatIdx = Math.max(0, latest.cueBeat);
+      for (let i = 0; i <= beatIdx && i < 4; i++) {
+        const p = $('cuePip' + i);
+        if (p) p.classList.add('cue-active');
+      }
+    } else if (latest.kind === 'burst') {
+      el.burstPhaseLabel.textContent = state.burstCount === 0 ? 'Streaming' : 'TAP!';
+      if (state.burstCount > 0) {
+        for (let i = 0; i < state.burstCount; i++) {
+          const p = $('burstPip' + i);
+          if (!p) continue;
+          const hit = activeBurst && activeBurst.id === latest.burstId && activeBurst.hitIndices.has(i);
+          if (hit) p.classList.add('burst-hit');
+          else if (i <= latest.burstIndex) p.classList.add('burst-target');
+        }
+      }
+    } else {
+      el.burstPhaseLabel.textContent = 'Rest';
+    }
+
+    // Check if an active burst just finished and needs grading
+    if (activeBurst && !activeBurst.graded && nowMs > activeBurst.endMs + 75) {
+      finalizeBurst();
+    }
+  }
+
+  function finalizeBurst() {
+    if (!activeBurst || activeBurst.graded) return;
+    activeBurst.graded = true;
+    const res = gradeBurst(activeBurst.taps, activeBurst.expectedCount);
+    lastBurstGrade = res;
+    el.burstGradeVal.textContent = res.grade;
+    el.burstGradeVal.className = 'burst-grade-letter ' + (
+      res.grade === 'SS' || res.grade === 'S' ? 'status-good' :
+      res.grade === 'A' ? 'status-warn' : 'status-bad'
+    );
+    const gTxt = res.gallop !== null ? `${res.gallop.toFixed(1)}ms gallop` : 'no alt';
+    const urTxt = res.ur !== null ? `${res.ur.toFixed(0)} UR` : '— UR';
+    el.burstGradeStats.textContent = `${res.count}/${res.expectedCount} notes · ${gTxt} · ${urTxt}`;
+  }
+
+  function recordBurstTap(tap, matchedBeat) {
+    if (state.mode !== 'burst' || state.burstCount === 0) return;
+    if (!matchedBeat || matchedBeat.beat.kind !== 'burst') return;
+    const bId = matchedBeat.beat.burstId;
+    if (!activeBurst || activeBurst.id !== bId) {
+      if (activeBurst && !activeBurst.graded) finalizeBurst();
+      const stepMs = getTargetStepMs();
+      const startMs = matchedBeat.beat.timeMs - matchedBeat.beat.burstIndex * stepMs;
+      activeBurst = {
+        id: bId,
+        expectedCount: state.burstCount,
+        startMs,
+        endMs: startMs + (state.burstCount - 1) * stepMs,
+        taps: [],
+        hitIndices: new Set(),
+        graded: false
+      };
+    }
+    activeBurst.taps.push(tap);
+    if (matchedBeat.beat.burstIndex >= 0) {
+      activeBurst.hitIndices.add(matchedBeat.beat.burstIndex);
+    }
+    if (activeBurst.taps.filter(t => !t.isChatter).length >= activeBurst.expectedCount) {
+      finalizeBurst();
+    }
+  }
+
+  // --- UI Actions & Key Handling ---
+  function applyPreset(preset) {
+    state.presetName = preset;
+    if (preset === 'S+F') {
+      state.keys.k1 = { code: 'KeyS', label: 'S' };
+      state.keys.k2 = { code: 'KeyF', label: 'F' };
+    } else if (preset === 'D+F') {
+      state.keys.k1 = { code: 'KeyD', label: 'D' };
+      state.keys.k2 = { code: 'KeyF', label: 'F' };
+    }
+    el.presetSF.classList.toggle('active', preset === 'S+F');
+    el.presetDF.classList.toggle('active', preset === 'D+F');
+    el.k1Label.textContent = state.keys.k1.label;
+    el.k2Label.textContent = state.keys.k2.label;
+    cancelRebind();
+  }
+
+  function startRebind(slot) {
+    state.rebinding = slot;
+    el.keycapK1.classList.toggle('rebinding', slot === 'k1');
+    el.keycapK2.classList.toggle('rebinding', slot === 'k2');
+    el.bindHint.textContent = `Press key for ${slot.toUpperCase()} (Esc cancels)`;
+    el.bindHint.style.color = 'var(--warn)';
+  }
+
+  function cancelRebind() {
+    state.rebinding = null;
+    el.keycapK1.classList.remove('rebinding');
+    el.keycapK2.classList.remove('rebinding');
+    el.bindHint.textContent = '';
+  }
+
+  function switchMode(newMode) {
+    if (state.mode === newMode) return;
+    const wasRunning = state.audioRunning;
+    if (wasRunning) stopAudio();
+    state.mode = newMode;
+
+    el.modeTabs.querySelectorAll('.seg-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.mode === newMode);
+    });
+
+    el.freeControls.classList.toggle('hidden', newMode !== 'free');
+    el.audioControls.classList.toggle('hidden', newMode === 'free');
+    el.divisionGroup.classList.toggle('hidden', newMode !== 'metronome');
+    el.burstPatternGroup.classList.toggle('hidden', newMode !== 'burst');
+    el.burstRow.classList.toggle('hidden', newMode !== 'burst');
+
+    el.errorBarTitle.textContent = newMode === 'free'
+      ? 'Dual-Color Sync Bar (±50ms vs Rolling Avg Interval)'
+      : 'Dual-Color Hit Error Bar (±50ms vs Beat Target)';
+
+    renderBurstTargetPips();
+    updateAudioButtonUI();
+    resetRun(false);
+  }
+
+  function resetRun(keepAudio = true) {
+    state.engine = createEngineState();
+    activeBurst = null;
+    if (!keepAudio && state.audioRunning) stopAudio();
+    el.keycapK1.classList.remove('pressed');
+    el.keycapK2.classList.remove('pressed');
+    el.k1LiveHold.textContent = '0.0 ms';
+    el.k2LiveHold.textContent = '0.0 ms';
+    el.k1LiveHold.classList.remove('live');
+    el.k2LiveHold.classList.remove('live');
+    el.chatterBadge.classList.remove('active');
+    updateTelemetryUI(performance.now());
+  }
+
+  function saveSnapshot() {
+    if (state.engine.totalTaps < 2) return;
+    const tel = computeTelemetry(
+      state.engine,
+      state.mode,
+      state.keys.k1.label,
+      state.keys.k2.label,
+      state.mode === 'free' ? null : getTargetStepMs()
+    );
+    const modeStr = state.mode === 'free'
+      ? `Free Alt · ${tel.jumpBpm ? tel.jumpBpm.toFixed(0) + ' BPM' : '—'}`
+      : state.mode === 'metronome'
+        ? `Metro 1/${state.division} · ${state.bpm} BPM`
+        : `Burst(${state.burstCount || '∞'}) · ${state.bpm} BPM`;
+
+    state.snapshots.push({
+      id: state.nextSnapshotId++,
+      keys: `${state.keys.k1.label}+${state.keys.k2.label}`,
+      preset: state.presetName,
+      modeStr,
+      taps: state.engine.totalTaps,
+      gallopGap: tel.gallopGap,
+      k1Hold: tel.k1HoldMed,
+      k2Hold: tel.k2HoldMed,
+      overlapPct: tel.overlapPct,
+      chatterPct: tel.chatterPct,
+      ur: tel.ur
+    });
+    renderSnapshots();
+  }
+
+  function renderSnapshots() {
+    if (state.snapshots.length === 0) {
+      el.snapshotBody.innerHTML = '<tr><td colspan="10" class="empty-row">Tap a run and press <strong>Enter</strong> (or click Save Snapshot) to log &amp; compare S+F vs D+F.</td></tr>';
+      return;
+    }
+
+    // Find cleanest run (lowest gallopGap among valid runs with >= 6 taps, fallback any valid gallop)
+    let bestId = null;
+    let bestGallop = Infinity;
+    const candidates = state.snapshots.filter(s => s.gallopGap !== null && s.taps >= 6);
+    const pool = candidates.length > 0 ? candidates : state.snapshots.filter(s => s.gallopGap !== null);
+    for (let i = 0; i < pool.length; i++) {
+      if (pool[i].gallopGap < bestGallop) {
+        bestGallop = pool[i].gallopGap;
+        bestId = pool[i].id;
+      }
+    }
+
+    el.snapshotBody.innerHTML = '';
+    for (let i = state.snapshots.length - 1; i >= 0; i--) {
+      const s = state.snapshots[i];
+      const tr = document.createElement('tr');
+      const isBest = s.id === bestId && state.snapshots.length > 1;
+      if (isBest) tr.className = 'cleanest-row';
+
+      const gClass = s.gallopGap === null ? 'status-muted' :
+        s.gallopGap < 4 ? 'status-good' : s.gallopGap <= 10 ? 'status-warn' : 'status-bad';
+
+      const k1h = s.k1Hold !== null ? s.k1Hold.toFixed(1) : '—';
+      const k2h = s.k2Hold !== null ? s.k2Hold.toFixed(1) : '—';
+
+      tr.innerHTML = `
+        <td>#${s.id}</td>
+        <td class="plain"><strong>${s.keys}</strong>${isBest ? '<span class="clean-badge">CLEANEST</span>' : ''}</td>
+        <td class="plain" style="color:var(--muted);">${s.modeStr}</td>
+        <td>${s.taps}</td>
+        <td class="${gClass}" style="font-weight:800;">${s.gallopGap !== null ? s.gallopGap.toFixed(1) + ' ms' : '—'}</td>
+        <td><span class="c-k1">${k1h}</span> / <span class="c-k2">${k2h}</span> ms</td>
+        <td class="${s.overlapPct > 15 ? 'status-bad' : ''}">${s.overlapPct.toFixed(1)}%</td>
+        <td class="${s.chatterPct > 0 ? 'status-bad' : ''}">${s.chatterPct.toFixed(1)}%</td>
+        <td>${s.ur !== null ? s.ur.toFixed(0) : '—'}</td>
+        <td><button type="button" class="del-btn" data-del="${s.id}">✕</button></td>
+      `;
+      el.snapshotBody.appendChild(tr);
+    }
+  }
+
+  // --- Event Listeners ---
+  el.presetSF.addEventListener('click', () => { applyPreset('S+F'); el.presetSF.blur(); });
+  el.presetDF.addEventListener('click', () => { applyPreset('D+F'); el.presetDF.blur(); });
+  el.keycapK1.addEventListener('click', () => startRebind('k1'));
+  el.keycapK2.addEventListener('click', () => startRebind('k2'));
+
+  el.modeTabs.addEventListener('click', e => {
+    const btn = e.target.closest('[data-mode]');
+    if (!btn) return;
+    switchMode(btn.dataset.mode);
+    btn.blur();
+  });
+
+  el.saveSnapshotBtn.addEventListener('click', () => { saveSnapshot(); el.saveSnapshotBtn.blur(); });
+  el.resetRunBtn.addEventListener('click', () => { resetRun(true); el.resetRunBtn.blur(); });
+  el.clearLogBtn.addEventListener('click', () => { state.snapshots = []; renderSnapshots(); el.clearLogBtn.blur(); });
+  el.snapshotBody.addEventListener('click', e => {
+    const btn = e.target.closest('[data-del]');
+    if (!btn) return;
+    const id = Number(btn.dataset.del);
+    state.snapshots = state.snapshots.filter(s => s.id !== id);
+    renderSnapshots();
+  });
+
+  el.audioToggleBtn.addEventListener('click', () => {
+    if (state.audioRunning) stopAudio();
+    else startAudio();
+    el.audioToggleBtn.blur();
+  });
+
+  function setBpm(val) {
+    const clamped = clamp(Math.round(Number(val) || 120), 120, 280);
+    state.bpm = clamped;
+    el.bpmSlider.value = clamped;
+    el.bpmInput.value = clamped;
+  }
+  el.bpmSlider.addEventListener('input', e => setBpm(e.target.value));
+  el.bpmInput.addEventListener('change', e => setBpm(e.target.value));
+
+  el.divisionGroup.addEventListener('click', e => {
+    const btn = e.target.closest('[data-div]');
+    if (!btn) return;
+    state.division = Number(btn.dataset.div);
+    el.divisionGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+    btn.blur();
+  });
+
+  el.burstPatternGroup.addEventListener('click', e => {
+    const btn = e.target.closest('[data-burst]');
+    if (!btn) return;
+    state.burstCount = Number(btn.dataset.burst);
+    el.burstPatternGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+    renderBurstTargetPips();
+    if (state.audioRunning) startAudio(); // clean restart on pattern change
+    btn.blur();
+  });
+
+  el.clickRateGroup.addEventListener('click', e => {
+    const btn = e.target.closest('[data-clicks]');
+    if (!btn) return;
+    state.clickMode = btn.dataset.clicks;
+    el.clickRateGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+    btn.blur();
+  });
+
+  el.volSlider.addEventListener('input', e => {
+    state.volume = Number(e.target.value) / 100;
+  });
+  el.muteBtn.addEventListener('click', () => {
+    state.muted = !state.muted;
+    el.muteBtn.textContent = state.muted ? 'Unmute' : 'Mute';
+    el.muteBtn.classList.toggle('btn-danger', state.muted);
+    el.muteBtn.blur();
+  });
+  el.offsetSlider.addEventListener('input', e => {
+    state.offsetMs = Number(e.target.value);
+    el.offsetVal.textContent = `${state.offsetMs > 0 ? '+' : ''}${state.offsetMs} ms`;
+  });
+
+  function isTypingTarget(target) {
+    if (!target) return false;
+    if (target.isContentEditable) return true;
+    const tag = target.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (tag === 'INPUT') {
+      const type = (target.type || 'text').toLowerCase();
+      return type !== 'range' && type !== 'button' && type !== 'checkbox' && type !== 'radio';
+    }
+    return false;
+  }
+
+  window.addEventListener('keydown', e => {
+    const now = performance.now();
+    if (e.repeat) return;
+
+    if (state.rebinding) {
+      e.preventDefault();
+      if (e.code === 'Escape') {
+        cancelRebind();
+        return;
+      }
+      const otherSlot = state.rebinding === 'k1' ? 'k2' : 'k1';
+      if (e.code === state.keys[otherSlot].code) {
+        // Swap if user picks the other key
+        state.keys[otherSlot] = { ...state.keys[state.rebinding] };
+      }
+      state.keys[state.rebinding] = { code: e.code, label: formatKeyLabel(e.code) };
+      state.presetName = `${state.keys.k1.label}+${state.keys.k2.label}`;
+      el.k1Label.textContent = state.keys.k1.label;
+      el.k2Label.textContent = state.keys.k2.label;
+      el.presetSF.classList.toggle('active', state.keys.k1.code === 'KeyS' && state.keys.k2.code === 'KeyF');
+      el.presetDF.classList.toggle('active', state.keys.k1.code === 'KeyD' && state.keys.k2.code === 'KeyF');
+      cancelRebind();
+      return;
+    }
+
+    if (isTypingTarget(e.target)) return;
+
+    let keySlot = null;
+    if (e.code === state.keys.k1.code) keySlot = 'k1';
+    else if (e.code === state.keys.k2.code) keySlot = 'k2';
+
+    if (keySlot) {
+      e.preventDefault();
+      let hitErrorMs = null;
+      let matchedBeat = null;
+      if (state.mode !== 'free' && state.audioRunning) {
+        matchedBeat = findNearestBeat(now);
+        if (matchedBeat) hitErrorMs = matchedBeat.err;
+      }
+      const tap = processKeyDown(state.engine, keySlot, now, hitErrorMs);
+      if (tap) {
+        if (keySlot === 'k1') el.keycapK1.classList.add('pressed');
+        else el.keycapK2.classList.add('pressed');
+        if (state.mode === 'burst') recordBurstTap(tap, matchedBeat);
+        updateTelemetryUI(now);
+      }
+      return;
+    }
+
+    // Hotkeys (only when not bound as K1/K2)
+    if (e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
+      saveSnapshot();
+    } else if (e.code === 'KeyR' || e.code === 'Backspace') {
+      e.preventDefault();
+      resetRun(true);
+    }
+  });
+
+  window.addEventListener('keyup', e => {
+    const now = performance.now();
+    let keySlot = null;
+    if (e.code === state.keys.k1.code) keySlot = 'k1';
+    else if (e.code === state.keys.k2.code) keySlot = 'k2';
+    if (!keySlot) return;
+
+    const holdMs = processKeyUp(state.engine, keySlot, now);
+    if (keySlot === 'k1') {
+      el.keycapK1.classList.remove('pressed');
+      el.k1LiveHold.classList.remove('live');
+      if (holdMs !== null) el.k1LiveHold.textContent = `${holdMs.toFixed(1)} ms`;
+    } else {
+      el.keycapK2.classList.remove('pressed');
+      el.k2LiveHold.classList.remove('live');
+      if (holdMs !== null) el.k2LiveHold.textContent = `${holdMs.toFixed(1)} ms`;
+    }
+    updateTelemetryUI(now);
+  });
+
+  window.addEventListener('blur', () => {
+    const now = performance.now();
+    if (state.engine.held.k1) processKeyUp(state.engine, 'k1', now);
+    if (state.engine.held.k2) processKeyUp(state.engine, 'k2', now);
+    el.keycapK1.classList.remove('pressed');
+    el.keycapK2.classList.remove('pressed');
+  });
+
+  // --- UI & Canvas Rendering ---
+  let cachedTel = computeTelemetry(state.engine, state.mode, 'S', 'F', null);
+
+  function updateTelemetryUI(now) {
+    const tel = computeTelemetry(
+      state.engine,
+      state.mode,
+      state.keys.k1.label,
+      state.keys.k2.label,
+      state.mode === 'free' ? null : getTargetStepMs()
+    );
+    cachedTel = tel;
+
+    el.tapCountBadge.textContent = `${state.engine.totalTaps} taps`;
+
+    // Gallop Hero
+    if (tel.gallopGap === null) {
+      el.gallopVal.innerHTML = '—<span class="hero-unit">ms</span>';
+      el.gallopVal.className = 'hero-num status-muted';
+      el.gallopCallout.textContent = tel.callout;
+      el.gallopCallout.className = 'callout-pill';
+    } else {
+      el.gallopVal.innerHTML = `${tel.gallopGap.toFixed(1)}<span class="hero-unit">ms</span>`;
+      el.gallopVal.className = `hero-num status-${tel.severity}`;
+      el.gallopCallout.textContent = tel.callout;
+      el.gallopCallout.className = `callout-pill ${tel.severity}`;
+    }
+    el.med12Val.textContent = tel.med12 !== null ? `${tel.med12.toFixed(1)} ms` : '—';
+    el.med21Val.textContent = tel.med21 !== null ? `${tel.med21.toFixed(1)} ms` : '—';
+
+    // Speed & UR
+    if (tel.jumpBpm !== null) {
+      el.jumpBpmVal.innerHTML = `${tel.jumpBpm.toFixed(0)} <span style="font-size:13px;color:var(--muted);font-weight:600;">BPM 1/2</span>`;
+      el.streamBpmVal.textContent = `${tel.streamBpm.toFixed(0)} BPM 1/4 streams`;
+      el.effectiveStepVal.textContent = `${tel.avgStepMs.toFixed(1)} ms/tap`;
+    } else {
+      el.jumpBpmVal.innerHTML = '— <span style="font-size:13px;color:var(--muted);font-weight:600;">BPM 1/2</span>';
+      el.streamBpmVal.textContent = '— BPM 1/4 streams';
+      el.effectiveStepVal.textContent = '— ms/tap';
+    }
+    el.urVal.textContent = tel.ur !== null ? tel.ur.toFixed(1) : '—';
+
+    // Hold Balance
+    const h1 = tel.k1HoldMed;
+    const h2 = tel.k2HoldMed;
+    el.k1HoldMed.textContent = h1 !== null ? `${h1.toFixed(1)} ms` : '—';
+    el.k2HoldMed.textContent = h2 !== null ? `${h2.toFixed(1)} ms` : '—';
+    const maxHold = Math.max(80, h1 || 0, h2 || 0);
+    el.k1HoldBar.style.width = h1 !== null ? `${clamp((h1 / maxHold) * 100, 4, 100)}%` : '0%';
+    el.k2HoldBar.style.width = h2 !== null ? `${clamp((h2 / maxHold) * 100, 4, 100)}%` : '0%';
+    if (tel.holdDiff !== null) {
+      const sign = tel.holdDiff > 0 ? '+' : '';
+      el.holdDiffVal.textContent = `Δ ${sign}${tel.holdDiff.toFixed(1)}ms`;
+      if (Math.abs(tel.holdDiff) < 6) el.holdCue.textContent = 'Balanced key release';
+      else el.holdCue.textContent = tel.holdDiff > 0
+        ? `K1 (${state.keys.k1.label}) held longer`
+        : `K2 (${state.keys.k2.label}) held longer`;
+    } else {
+      el.holdDiffVal.textContent = 'Δ —';
+      el.holdCue.textContent = 'Median release duration';
+    }
+
+    // Overlap & Chatter
+    el.overlapVal.textContent = `${tel.overlapPct.toFixed(1)}%`;
+    el.overlapVal.className = 'mini-stat-val ' + (tel.overlapPct > 15 ? 'status-bad' : tel.overlapPct > 5 ? 'status-warn' : '');
+    el.overlapCountVal.textContent = `${state.engine.overlapCount} / ${state.engine.totalTaps} taps`;
+
+    el.chatterVal.textContent = `${tel.chatterPct.toFixed(1)}%`;
+    el.chatterVal.className = 'mini-stat-val ' + (state.engine.chatterCount > 0 ? 'status-bad' : '');
+    el.chatterCountVal.textContent = `${state.engine.chatterCount} event${state.engine.chatterCount === 1 ? '' : 's'}`;
+
+    const chatterHot = state.engine.lastChatterAt !== null && (now - state.engine.lastChatterAt) < 950;
+    el.chatterBadge.classList.toggle('active', chatterHot);
+
+    if (tel.meanSplit !== null) {
+      const s = tel.meanSplit >= 0 ? '+' : '';
+      el.meanSplitVal.textContent = `K2 − K1: ${s}${tel.meanSplit.toFixed(1)}ms`;
+      el.meanSplitVal.style.color = Math.abs(tel.meanSplit) < 4 ? 'var(--good)' : Math.abs(tel.meanSplit) <= 10 ? 'var(--warn)' : 'var(--bad)';
+    } else {
+      el.meanSplitVal.textContent = 'K2 − K1: —';
+      el.meanSplitVal.style.color = 'var(--text)';
+    }
+
+    const ref = tel.refMs;
+    el.waveRefVal.textContent = ref !== null ? `Target: ${ref.toFixed(1)} ms` : 'Target: —';
+  }
+
+  function resizeCanvas(canvas) {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w: rect.width, h: rect.height };
+  }
+
+  function drawErrorBar(now) {
+    const { ctx, w, h } = resizeCanvas(el.errorBarCanvas);
+    ctx.clearRect(0, 0, w, h);
+
+    const padX = 28;
+    const usableW = w - padX * 2;
+    const midX = w / 2;
+    const midY = h / 2;
+    const rangeMs = 50;
+    const msToX = ms => midX + (clamp(ms, -rangeMs, rangeMs) / rangeMs) * (usableW / 2);
+
+    // Hit zones (±35ms yellow, ±15ms green)
+    const x35L = msToX(-35), x35R = msToX(35);
+    const x15L = msToX(-15), x15R = msToX(15);
+
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.08)';
+    ctx.fillRect(x35L, 20, x35R - x35L, h - 40);
+
+    ctx.fillStyle = 'rgba(52, 211, 153, 0.14)';
+    ctx.fillRect(x15L, 20, x15R - x15L, h - 40);
+
+    // Horizontal divider & scale ticks
+    ctx.strokeStyle = '#2c3344';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padX, midY);
+    ctx.lineTo(w - padX, midY);
+    ctx.stroke();
+
+    // Scale labels
+    ctx.fillStyle = '#5c6478';
+    ctx.font = '10px ui-monospace, Consolas, monospace';
+    ctx.textAlign = 'center';
+    [-50, -35, -15, 0, 15, 35, 50].forEach(ms => {
+      const x = msToX(ms);
+      ctx.strokeStyle = ms === 0 ? '#94a3b8' : '#262b38';
+      ctx.lineWidth = ms === 0 ? 1.5 : 1;
+      ctx.beginPath();
+      ctx.moveTo(x, 18);
+      ctx.lineTo(x, h - 18);
+      ctx.stroke();
+      ctx.fillText(ms === 0 ? '0' : `${ms > 0 ? '+' : ''}${ms}`, x, h - 5);
+    });
+
+    // K1 / K2 track labels
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.75)';
+    ctx.fillText('K1', 8, 28);
+    ctx.fillStyle = 'rgba(251, 146, 60, 0.75)';
+    ctx.fillText('K2', 8, h - 22);
+
+    // Ticks
+    const pts = cachedTel.errorPoints.slice(-ERROR_BAR_LIMIT);
+    const count = pts.length;
+    for (let i = 0; i < count; i++) {
+      const p = pts[i];
+      const recency = (i + 1) / count;
+      const ageFade = Math.max(0.18, 1 - (now - p.time) / 14000);
+      const alpha = Math.min(0.95, (0.25 + 0.75 * recency) * ageFade);
+      const x = msToX(p.err);
+
+      ctx.strokeStyle = p.key === 'k1'
+        ? `rgba(56, 189, 248, ${alpha})`
+        : `rgba(251, 146, 60, ${alpha})`;
+      ctx.lineWidth = i === count - 1 ? 3 : 2;
+      ctx.beginPath();
+      if (p.key === 'k1') {
+        ctx.moveTo(x, 22);
+        ctx.lineTo(x, midY - 3);
+      } else {
+        ctx.moveTo(x, midY + 3);
+        ctx.lineTo(x, h - 22);
+      }
+      ctx.stroke();
+    }
+
+    // Moving average triangles for K1 (top) and K2 (bottom)
+    if (cachedTel.k1MeanErr !== null) {
+      const x = msToX(cachedTel.k1MeanErr);
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(x, 18);
+      ctx.lineTo(x - 6, 8);
+      ctx.lineTo(x + 6, 8);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (cachedTel.k2MeanErr !== null) {
+      const x = msToX(cachedTel.k2MeanErr);
+      ctx.fillStyle = '#fb923c';
+      ctx.beginPath();
+      ctx.moveTo(x, h - 18);
+      ctx.lineTo(x - 6, h - 8);
+      ctx.lineTo(x + 6, h - 8);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  function drawWaveform() {
+    const { ctx, w, h } = resizeCanvas(el.waveformCanvas);
+    ctx.clearRect(0, 0, w, h);
+
+    const padL = 48;
+    const padR = 16;
+    const padY = 20;
+    const plotW = w - padL - padR;
+    const plotH = h - padY * 2;
+    const midY = padY + plotH / 2;
+
+    const ints = state.engine.intervals.slice(-WAVEFORM_LIMIT);
+    const refMs = cachedTel.refMs || (ints.length ? mean(ints.map(i => i.dt)) : 115);
+
+    // Dynamic vertical range: at least ±25ms around refMs, expanding if needed
+    let maxDev = 25;
+    for (let i = 0; i < ints.length; i++) {
+      maxDev = Math.max(maxDev, Math.abs(ints[i].dt - refMs) + 4);
+    }
+    maxDev = Math.min(80, Math.ceil(maxDev / 5) * 5);
+
+    const valToY = dt => midY - clamp((dt - refMs) / maxDev, -1, 1) * (plotH / 2);
+
+    // ±10ms calm band
+    const yTop10 = valToY(refMs + 10);
+    const yBot10 = valToY(refMs - 10);
+    ctx.fillStyle = 'rgba(52, 211, 153, 0.07)';
+    ctx.fillRect(padL, yTop10, plotW, yBot10 - yTop10);
+
+    // Reference lines
+    ctx.font = '10px ui-monospace, Consolas, monospace';
+    ctx.textAlign = 'right';
+    [refMs + maxDev, refMs + 10, refMs, refMs - 10, refMs - maxDev].forEach((val, idx) => {
+      const y = valToY(val);
+      ctx.strokeStyle = idx === 2 ? '#475569' : '#222736';
+      ctx.setLineDash(idx === 2 ? [] : [4, 4]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(w - padR, y);
+      ctx.stroke();
+      ctx.fillStyle = idx === 2 ? '#94a3b8' : '#5c6478';
+      ctx.fillText(Math.round(val) + 'ms', padL - 6, y + 3);
+    });
+    ctx.setLineDash([]);
+
+    if (ints.length === 0) {
+      ctx.fillStyle = '#5c6478';
+      ctx.font = '12px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Start alternating K1 and K2 — intervals appear here in real time', padL + plotW / 2, midY + 4);
+      return;
+    }
+
+    const stepX = plotW / Math.max(WAVEFORM_LIMIT - 1, 1);
+    const startIdx = WAVEFORM_LIMIT - ints.length;
+
+    // Connecting polyline to accentuate sawtooth vs flat
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.42)';
+    ctx.lineWidth = 1.75;
+    ctx.beginPath();
+    for (let i = 0; i < ints.length; i++) {
+      const x = padL + (startIdx + i) * stepX;
+      const y = valToY(ints[i].dt);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Colored stems + dots (K1->K2 in orange, K2->K1 in cyan)
+    for (let i = 0; i < ints.length; i++) {
+      const it = ints[i];
+      const x = padL + (startIdx + i) * stepX;
+      const y = valToY(it.dt);
+      const color = it.type === 'k1_to_k2' ? '#fb923c' : '#38bdf8';
+
+      ctx.strokeStyle = it.type === 'k1_to_k2' ? 'rgba(251,146,60,0.35)' : 'rgba(56,189,248,0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, midY);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function frame(now) {
+    // Live hold duration readout while keys are pressed
+    if (state.engine.held.k1 && state.engine.pressStart.k1 !== null) {
+      el.k1LiveHold.textContent = `${(now - state.engine.pressStart.k1).toFixed(1)} ms`;
+      el.k1LiveHold.classList.add('live');
+    }
+    if (state.engine.held.k2 && state.engine.pressStart.k2 !== null) {
+      el.k2LiveHold.textContent = `${(now - state.engine.pressStart.k2).toFixed(1)} ms`;
+      el.k2LiveHold.classList.add('live');
+    }
+
+    // Expire chatter flash smoothly
+    if (state.engine.lastChatterAt !== null && (now - state.engine.lastChatterAt) >= 950) {
+      el.chatterBadge.classList.remove('active');
+    }
+
+    if (state.mode === 'burst') {
+      updateBurstPips(now);
+    }
+
+    drawErrorBar(now);
+    drawWaveform();
+    requestAnimationFrame(frame);
+  }
+
+  // Init
+  applyPreset('S+F');
+  renderBurstTargetPips();
+  updateTelemetryUI(performance.now());
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

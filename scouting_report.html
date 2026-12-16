@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>osu! Gameplay Scouting Report</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+    color: var(--foreground);
+    line-height: 1.45;
+  }
+  .wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 620px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .two-col { grid-template-columns: 1fr !important; }
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    padding: 16px;
+  }
+  .kpi {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    padding: 12px 14px;
+  }
+  .kpi-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted-foreground, var(--muted));
+    margin-bottom: 4px;
+  }
+  .kpi-val {
+    font-size: 22px;
+    font-weight: 700;
+    font-family: var(--font-mono, monospace);
+    line-height: 1.15;
+  }
+  .kpi-sub {
+    font-size: 11.5px;
+    color: var(--muted-foreground, var(--muted));
+    margin-top: 3px;
+  }
+  .c-danger { color: var(--destructive); }
+  .c-warn { color: var(--warning); }
+  .c-ok { color: var(--success); }
+  .c-info { color: var(--info, var(--chart-1)); }
+  .section-title {
+    font-size: 14px;
+    font-weight: 650;
+    margin: 0 0 2px 0;
+  }
+  .section-sub {
+    font-size: 12px;
+    color: var(--muted-foreground, var(--muted));
+    margin: 0 0 12px 0;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 11.5px;
+    color: var(--muted-foreground, var(--muted));
+    margin-bottom: 8px;
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    display: inline-block;
+  }
+  .two-col {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 12px;
+  }
+  .bar-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+  .bar-row:last-child { margin-bottom: 0; }
+  .bar-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+  .bar-val {
+    font-family: var(--font-mono, monospace);
+    font-weight: 600;
+  }
+  .track {
+    width: 100%;
+    height: 10px;
+    background: var(--secondary);
+    border-radius: 999px;
+    overflow: hidden;
+    display: flex;
+  }
+  .fill { height: 100%; border-radius: 999px; }
+  .split-track {
+    width: 100%;
+    height: 16px;
+    background: var(--secondary);
+    border-radius: 6px;
+    overflow: hidden;
+    display: flex;
+    margin: 6px 0 4px 0;
+  }
+  .split-left {
+    background: var(--destructive);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+  }
+  .split-right {
+    background: var(--chart-2, var(--info));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+  }
+  .table-wrap { overflow-x: auto; }
+  th, td {
+    text-align: left;
+    padding: 7px 5px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  th {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted-foreground, var(--muted));
+    font-weight: 600;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.5px;
+  }
+  td.num, th.num {
+    text-align: right;
+    font-family: var(--font-mono, monospace);
+  }
+  .pill {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .pill-bad { background: var(--destructive-surface, rgba(239,68,68,0.16)); color: var(--destructive); }
+  .pill-warn { background: var(--warning-surface, rgba(245,158,11,0.16)); color: var(--warning); }
+  .pill-ok { background: var(--accent-surface, rgba(34,197,94,0.16)); color: var(--success); }
+  .area-box-wrap {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 8px;
+  }
+  .note-list {
+    margin: 8px 0 0 0;
+    padding-left: 16px;
+    font-size: 12px;
+    color: var(--muted-foreground, var(--muted));
+  }
+  .note-list li { margin-bottom: 4px; }
+  .note-list strong { color: var(--foreground); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- KPI Strip -->
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-label">Data Analyzed</div>
+      <div class="kpi-val c-info">200</div>
+      <div class="kpi-sub">replays · 182.6k taps · 2.6k scores</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">NoFail Usage</div>
+      <div class="kpi-val c-warn">70%+</div>
+      <div class="kpi-sub">avg ~80% acc · 50–78 misses/play</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Fast-Burst Lockup</div>
+      <div class="kpi-val c-danger">34×</div>
+      <div class="kpi-sub">0.7% (&lt;170) → 24.9% (230+ BPM)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Aim Undershoot</div>
+      <div class="kpi-val c-danger">78.5%</div>
+      <div class="kpi-sub">of 8,598 aim misses fall short</div>
+    </div>
+  </div>
+
+  <!-- Chart 1: Injury Curve (Monthly plays vs BPM) -->
+  <div class="card">
+    <div class="section-title">The Overload Curve: Volume &amp; Speed Right Before You Stopped</div>
+    <div class="section-sub">Monthly play count (bars) vs. median &amp; 90th-percentile effective BPM (lines), Nov 2025 – Dec 2026</div>
+    <div class="legend">
+      <span class="legend-item"><span class="swatch" style="background:var(--chart-1)"></span>Plays / month</span>
+      <span class="legend-item"><span class="swatch" style="background:var(--warning)"></span>Median BPM</span>
+      <span class="legend-item"><span class="swatch" style="background:var(--destructive)"></span>Top-10% BPM (90th pct)</span>
+    </div>
+    <svg viewBox="0 0 680 215" width="100%" height="215" role="img" aria-label="Monthly plays and BPM timeline">
+      <!-- Horizontal gridlines -->
+      <g stroke="var(--border)" stroke-width="1" stroke-dasharray="3 3">
+        <line x1="46" y1="20" x2="634" y2="20" />
+        <line x1="46" y1="62" x2="634" y2="62" />
+        <line x1="46" y1="104" x2="634" y2="104" />
+        <line x1="46" y1="146" x2="634" y2="146" />
+      </g>
+      <line x1="46" y1="184" x2="634" y2="184" stroke="var(--border)" stroke-width="1.2" />
+
+      <!-- Left Y axis (Plays 0..1000) -->
+      <g font-size="10.5" fill="var(--muted-foreground, var(--muted))" text-anchor="end" font-family="var(--font-mono, monospace)">
+        <text x="40" y="24">1000</text>
+        <text x="40" y="66">750</text>
+        <text x="40" y="108">500</text>
+        <text x="40" y="150">250</text>
+        <text x="40" y="187">0</text>
+      </g>
+      <!-- Right Y axis (BPM 150..375) -->
+      <g font-size="10.5" fill="var(--muted-foreground, var(--muted))" text-anchor="start" font-family="var(--font-mono, monospace)">
+        <text x="640" y="24">375</text>
+        <text x="640" y="66">320</text>
+        <text x="640" y="108">265</text>
+        <text x="640" y="150">210</text>
+        <text x="640" y="187">155</text>
+      </g>
+
+      <!-- Break shading (May-Nov) -->
+      <rect x="380" y="16" width="202" height="168" fill="var(--secondary)" opacity="0.45" rx="4" />
+      <text x="481" y="34" text-anchor="middle" font-size="11" font-weight="600" fill="var(--muted-foreground, var(--muted))">Recovery break (~0 plays)</text>
+
+      <!-- Bars: Nov25(26), Dec25(300), Jan26(926), Feb26(788), Mar26(151), Apr26(156), May26(6), Jun26(2), Jul-Nov(0), Dec26(8) -->
+      <!-- x centers: 72, 128, 184, 240, 296, 352, 408, 464, 520, 576, 614 -->
+      <!-- scale plays: y = 184 - (plays/1000)*164 -->
+      <g fill="var(--chart-1)" opacity="0.78">
+        <rect x="58" y="180" width="28" height="4" rx="3" />
+        <rect x="114" y="135" width="28" height="49" rx="3" />
+        <rect x="170" y="32" width="28" height="152" rx="3" />
+        <rect x="226" y="55" width="28" height="129" rx="3" />
+        <rect x="282" y="159" width="28" height="25" rx="3" />
+        <rect x="338" y="158" width="28" height="26" rx="3" />
+        <rect x="394" y="182" width="28" height="2" rx="1" />
+        <rect x="450" y="183" width="28" height="1" rx="1" />
+        <rect x="592" y="182" width="28" height="2" rx="1" />
+      </g>
+      <!-- Play count labels on peak bars -->
+      <g font-size="10.5" font-weight="700" font-family="var(--font-mono, monospace)" text-anchor="middle" fill="var(--foreground)">
+        <text x="128" y="154" fill="#fff">300</text>
+        <text x="184" y="27">926</text>
+        <text x="240" y="70" fill="#fff">788</text>
+        <text x="296" y="154">151</text>
+        <text x="352" y="153">156</text>
+      </g>
+
+      <!-- BPM scale: y = 184 - ((bpm - 155) / 220) * 164 -->
+      <!-- Median BPM: Nov(200->150.5), Dec(235.3->124.1), Jan(256->108.7), Feb(280.9->90.1), Mar(240->120.6), Apr(248.5->114.3), Dec26(216->138.5) -->
+      <polyline fill="none" stroke="var(--warning)" stroke-width="2.5" stroke-linejoin="round"
+        points="72,150.5 128,124.1 184,108.7 240,90.1 296,120.6 352,114.3" />
+      <line x1="352" y1="114.3" x2="606" y2="138.5" stroke="var(--warning)" stroke-width="1.8" stroke-dasharray="4 4" opacity="0.7" />
+
+      <!-- P90 BPM: Nov(262.5->103.9), Dec(298.2->77.3), Jan(312->67.0), Feb(352.5->36.8), Mar(272->96.8), Apr(281.2->89.9), Dec26(248->114.7) -->
+      <polyline fill="none" stroke="var(--destructive)" stroke-width="2.5" stroke-linejoin="round"
+        points="72,103.9 128,77.3 184,67.0 240,36.8 296,96.8 352,89.9" />
+      <line x1="352" y1="89.9" x2="606" y2="114.7" stroke="var(--destructive)" stroke-width="1.8" stroke-dasharray="4 4" opacity="0.7" />
+
+      <!-- Peak callout -->
+      <circle cx="240" cy="36.8" r="4.5" fill="var(--destructive)" />
+      <text x="250" y="34" font-size="11" font-weight="700" fill="var(--destructive)">352 BPM peak (72% DT)</text>
+      <circle cx="240" cy="90.1" r="4" fill="var(--warning)" />
+      <text x="250" y="88" font-size="10.5" font-weight="600" fill="var(--warning)">281 med BPM</text>
+      <circle cx="606" cy="138.5" r="3.5" fill="var(--warning)" />
+      <circle cx="606" cy="114.7" r="3.5" fill="var(--destructive)" />
+
+      <!-- X axis labels -->
+      <g font-size="10.5" fill="var(--muted-foreground, var(--muted))" text-anchor="middle">
+        <text x="72" y="201">Nov 25</text>
+        <text x="128" y="201">Dec</text>
+        <text x="184" y="201">Jan 26</text>
+        <text x="240" y="201">Feb</text>
+        <text x="296" y="201">Mar</text>
+        <text x="352" y="201">Apr</text>
+        <text x="408" y="201">May</text>
+        <text x="464" y="201">Jun</text>
+        <text x="530" y="201">Jul–Nov</text>
+        <text x="606" y="201">Today</text>
+      </g>
+    </svg>
+  </div>
+
+  <!-- Chart 2: Tapping Breakdown by BPM -->
+  <div class="card">
+    <div class="section-title">Where Your Tapping Falls Apart (By Map Speed)</div>
+    <div class="section-sub">Clean full-alt below 170 BPM — then key-holding, overlap, chatter, and burst lockups spike as BPM rises</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Speed Band</th>
+            <th class="num">n</th>
+            <th class="num">Alt</th>
+            <th class="num">Hold S/F</th>
+            <th class="num">Overlap</th>
+            <th class="num">Chatter</th>
+            <th class="num">Mash</th>
+            <th class="num">Lockup</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>&lt; 170 BPM</strong></td>
+            <td class="num">25</td>
+            <td class="num c-ok">87.4%</td>
+            <td class="num">70 / 47 ms</td>
+            <td class="num c-ok">7.2%</td>
+            <td class="num c-ok">0.3%</td>
+            <td class="num c-ok">0.2%</td>
+            <td class="num c-ok">0.7%</td>
+            <td><span class="pill pill-ok">Clean</span></td>
+          </tr>
+          <tr>
+            <td><strong>170–200 BPM</strong></td>
+            <td class="num">16</td>
+            <td class="num c-ok">86.4%</td>
+            <td class="num c-warn">81 / 65 ms</td>
+            <td class="num c-warn">20.0%</td>
+            <td class="num c-warn">2.5%</td>
+            <td class="num">0.6%</td>
+            <td class="num">1.0%</td>
+            <td><span class="pill pill-warn">Tension starts</span></td>
+          </tr>
+          <tr>
+            <td><strong>200–230 BPM</strong></td>
+            <td class="num">27</td>
+            <td class="num c-warn">55.6%</td>
+            <td class="num">56 / 56 ms</td>
+            <td class="num c-warn">16.0%</td>
+            <td class="num c-warn">1.9%</td>
+            <td class="num">1.2%</td>
+            <td class="num c-warn">3.4%</td>
+            <td><span class="pill pill-warn">Alt breaks</span></td>
+          </tr>
+          <tr>
+            <td><strong>230+ BPM</strong></td>
+            <td class="num">130</td>
+            <td class="num c-danger">51.8%</td>
+            <td class="num">62 / 51 ms</td>
+            <td class="num c-warn">14.4%</td>
+            <td class="num c-danger">4.7%</td>
+            <td class="num c-danger">4.4%</td>
+            <td class="num c-danger">24.9%</td>
+            <td><span class="pill pill-bad">Mashing</span></td>
+          </tr>
+          <tr>
+            <td><strong>Today: Rubik's Cube</strong></td>
+            <td class="num">2</td>
+            <td class="num">90.6%</td>
+            <td class="num c-danger">115 / 92 ms</td>
+            <td class="num c-danger">45.7%</td>
+            <td class="num c-danger">8.8%</td>
+            <td class="num">0.3%</td>
+            <td class="num">0.5%</td>
+            <td><span class="pill pill-bad">Heavy mash</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Row 3: Two-column Aim & Setup Diagnostics -->
+  <div class="two-col">
+    <div class="card">
+      <div class="section-title">Aim Miss &amp; Timing Forensics</div>
+      <div class="section-sub">Across 161,220 matched hits and 8,598 aim misses</div>
+
+      <div class="bar-row">
+        <div class="bar-head">
+          <span>Aim miss direction</span>
+          <span class="bar-val c-danger">78.5% Undershoot vs 21.5% Overshoot</span>
+        </div>
+        <div class="split-track">
+          <div class="split-left" style="width:78.5%">78.5% Short</div>
+          <div class="split-right" style="width:21.5%">21.5%</div>
+        </div>
+      </div>
+
+      <div class="bar-row" style="margin-top:12px">
+        <div class="bar-head">
+          <span>Horizontal miss distance (avg)</span>
+          <span class="bar-val c-warn">42.3 px (+18% wider)</span>
+        </div>
+        <div class="track"><div class="fill" style="width:85%; background:var(--warning)"></div></div>
+      </div>
+
+      <div class="bar-row">
+        <div class="bar-head">
+          <span>Vertical miss distance (avg)</span>
+          <span class="bar-val c-info">36.0 px</span>
+        </div>
+        <div class="track"><div class="fill" style="width:72%; background:var(--chart-2, var(--info))"></div></div>
+      </div>
+
+      <div class="bar-row" style="margin-top:12px">
+        <div class="bar-head">
+          <span>Hit timing bias (mean +4.8 ms late)</span>
+          <span class="bar-val">40.9% Early · 56.4% Late</span>
+        </div>
+        <div class="split-track">
+          <div class="split-right" style="width:42%; background:var(--chart-1)">41% Early</div>
+          <div class="split-left" style="width:58%; background:var(--warning); color:#111">56% Late</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Setup Bottlenecks Caught</div>
+      <div class="section-sub">Why aim feels short &amp; timing skews late</div>
+
+      <svg viewBox="0 0 250 105" width="100%" height="105" role="img" aria-label="Tablet area aspect ratio comparison">
+        <!-- True 16:9 reference for 40.46mm height = 71.9mm width -->
+        <rect x="14" y="14" width="144" height="81" rx="5" fill="none" stroke="var(--muted-foreground, var(--muted))" stroke-width="1.5" stroke-dasharray="4 3" />
+        <text x="164" y="34" font-size="10.5" fill="var(--muted-foreground, var(--muted))">True 16:9</text>
+        <text x="164" y="47" font-size="10.5" font-family="var(--font-mono, monospace)" fill="var(--muted-foreground, var(--muted))">71.9 × 40.5mm</text>
+
+        <!-- Actual area 45.42 x 40.46mm -->
+        <rect x="14" y="14" width="91" height="81" rx="5" fill="var(--destructive-surface, rgba(239,68,68,0.18))" stroke="var(--destructive)" stroke-width="2" />
+        <text x="59.5" y="51" text-anchor="middle" font-size="11" font-weight="700" fill="var(--destructive)">Yours</text>
+        <text x="59.5" y="65" text-anchor="middle" font-size="10" font-family="var(--font-mono, monospace)" fill="var(--foreground)">45.4 × 40.5</text>
+
+        <text x="164" y="76" font-size="10.5" font-weight="700" fill="var(--warning)">+58% faster X</text>
+        <text x="164" y="89" font-size="10" fill="var(--muted-foreground, var(--muted))">than Y axis</text>
+      </svg>
+
+      <ul class="note-list">
+        <li><strong>2 stacked tablet filters</strong> active at once (adds drag on fast jumps).</li>
+        <li><strong>Borderless window mode</strong> adds Windows display lag (+late taps).</li>
+        <li><strong>Left key (S) held 20–30ms longer</strong> than right key (F), causing overlap &amp; chatter.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+</body>
+</html>

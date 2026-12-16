@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+report.json
+coach_cache.json
+coach_created_files.json
+*.log
+
