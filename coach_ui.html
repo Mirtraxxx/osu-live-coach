@@ -257,6 +257,20 @@
   .tab-panel { display: none; }
   .tab-panel.active { display: block; }
 
+  .collection-toolbar, .collection-card-actions, .collection-tabs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .collection-toolbar { justify-content: space-between; margin-bottom: 12px; }
+  .collection-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+  .collection-community-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 12px; min-width: 0; }
+  .collection-community-card:hover { border-color: var(--border-bright); background: var(--card-hover); }
+  .collection-name { font-size: 14px; font-weight: 750; overflow-wrap: anywhere; }
+  .collection-meta { color: var(--text-dim); font-size: 11px; margin-top: 5px; }
+  .collection-card-actions { margin-top: 10px; }
+  .collection-detail-grid { display: grid; grid-template-columns: minmax(230px, 0.75fr) minmax(0, 1.25fr); gap: 12px; }
+  .collection-preview-list { display: flex; flex-direction: column; gap: 6px; max-height: 480px; overflow-y: auto; }
+  .collection-preview-item { display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); }
+  .collection-empty { color: var(--text-muted); padding: 16px; text-align: center; }
+  @media (max-width: 760px) { .collection-detail-grid { grid-template-columns: 1fr; } }
+
   /* Tab 1 Layout */
   .autopsy-layout {
     display: grid;
@@ -1189,6 +1203,7 @@
   <button type="button" class="nav-tab" data-tab="training">What To Play</button>
   <button type="button" class="nav-tab" data-tab="practice">Speed Trainer</button>
   <button type="button" class="nav-tab" data-tab="trends">My Progress</button>
+  <button type="button" class="nav-tab" data-tab="collections">Collections</button>
 </nav>
 
 <main class="main-wrap">
@@ -1452,6 +1467,53 @@
     </div>
   </section>
 
+  <!-- TAB 6: COMMUNITY AND LOCAL COLLECTIONS -->
+  <section id="tab-collections" class="tab-panel">
+    <div class="panel" style="margin-bottom:14px;">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">Community Collections</div>
+          <div style="font-size:11px;color:var(--text-muted);">Browse osu!Collector, then add a collection to osu! with one click.</div>
+        </div>
+        <button type="button" id="collectionRefreshBtn" class="btn btn-sm">Refresh Local Collections</button>
+      </div>
+      <div class="grid-2">
+        <div class="subcard">
+          <div style="font-weight:700;margin-bottom:6px;">Your osu! Collections</div>
+          <div id="collectionLocalStatus" style="font-size:11px;color:var(--text-dim);margin-bottom:8px;">Loading local collections...</div>
+          <div id="collectionLocalList" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+        </div>
+        <div class="subcard">
+          <div style="font-weight:700;margin-bottom:6px;">Merge destination</div>
+          <select id="collectionTargetSelect" class="select" style="width:100%;margin-bottom:6px;">
+            <option value="">Create or merge a same-name collection</option>
+          </select>
+          <div style="font-size:11px;color:var(--text-muted);">Leave this on the default to keep other collections untouched. Choose a local collection to join the maps into it.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:14px;">
+      <div class="collection-toolbar">
+        <div class="collection-tabs">
+          <button type="button" class="btn btn-sm collection-mode-btn" data-kind="popular">Popular</button>
+          <button type="button" class="btn btn-sm collection-mode-btn" data-kind="recent">Recent</button>
+        </div>
+        <div style="display:flex;gap:8px;flex:1;max-width:520px;">
+          <input type="text" id="collectionSearchInput" class="input" placeholder="Search community collections..." style="flex:1;min-width:120px;">
+          <button type="button" id="collectionSearchBtn" class="btn btn-primary">Search</button>
+        </div>
+      </div>
+      <div id="collectionCommunityStatus" style="font-size:11px;color:var(--text-dim);margin-bottom:10px;"></div>
+      <div id="collectionResults" class="collection-grid"><div class="collection-empty">Loading collections...</div></div>
+      <div style="display:flex;justify-content:center;margin-top:12px;">
+        <button type="button" id="collectionLoadMoreBtn" class="btn btn-sm" hidden>Load more</button>
+      </div>
+    </div>
+
+    <div id="collectionDetailWrap"></div>
+  </section>
+
 </main>
 
 <div id="chartTooltip" class="chart-tooltip"></div>
@@ -1486,7 +1548,19 @@
     compareData: null,
     practiceSelectedMap: null,
     practiceList: [],
-    mapSearchResults: []
+    mapSearchResults: [],
+    collectionsLoaded: false,
+    localCollectionsLoaded: false,
+    communityCollectionKind: "popular",
+    communityCollections: [],
+    communityCollectionCursor: null,
+    communityCollectionsHasMore: false,
+    localCollections: [],
+    collectionDbExists: false,
+    collectionDetail: null,
+    collectionDetailMaps: [],
+    collectionDetailCursor: null,
+    collectionDetailHasMore: false
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1763,6 +1837,253 @@
     return data;
   }
 
+  function renderLocalCollections() {
+    const list = $("collectionLocalList");
+    const status = $("collectionLocalStatus");
+    const select = $("collectionTargetSelect");
+    if (!list || !status || !select) return;
+    const selected = select.value;
+    const options = ['<option value="">Create or merge a same-name collection</option>'];
+    for (const collection of STATE.localCollections) {
+      options.push(`<option value="${Number(collection.index)}">${esc(collection.name)} (${Number(collection.beatmap_count) || 0})</option>`);
+    }
+    select.innerHTML = options.join("");
+    select.value = STATE.localCollections.some((c) => String(c.index) === selected) ? selected : "";
+    list.innerHTML = STATE.localCollections.length
+      ? STATE.localCollections.map((c) => `<span class="pill mono">${esc(c.name)} · ${Number(c.beatmap_count) || 0}</span>`).join("")
+      : '<span style="font-size:11px;color:var(--text-muted);">No collections yet.</span>';
+    status.textContent = STATE.collectionDbExists
+      ? `${STATE.localCollections.length} local collection(s) in collection.db.`
+      : "collection.db does not exist yet; it will be created safely when you add a collection.";
+  }
+
+  async function loadLocalCollections() {
+    const status = $("collectionLocalStatus");
+    if (status) status.textContent = "Loading local collections...";
+    try {
+      const result = await apiJson("/api/collections/local");
+      STATE.localCollections = Array.isArray(result.collections) ? result.collections : [];
+      STATE.collectionDbExists = Boolean(result.exists);
+      STATE.localCollectionsLoaded = true;
+      renderLocalCollections();
+      return true;
+    } catch (err) {
+      if (status) status.textContent = `Could not load local collections: ${err.message}`;
+      return false;
+    }
+  }
+
+  function renderCommunityCollections() {
+    const wrap = $("collectionResults");
+    const more = $("collectionLoadMoreBtn");
+    if (!wrap || !more) return;
+    if (!STATE.communityCollections.length) {
+      wrap.innerHTML = '<div class="collection-empty">No collections found. Try another search.</div>';
+    } else {
+      wrap.innerHTML = STATE.communityCollections.map((collection) => {
+        const uploader = collection.uploader?.username || "osu!Collector user";
+        const id = String(collection.id ?? "");
+        const favoriteText = collection.favourites == null ? "" : ` · ${Number(collection.favourites) || 0} favorites`;
+        return `<article class="collection-community-card">
+          <div class="collection-name">${esc(collection.name || "Untitled collection")}</div>
+          <div class="collection-meta">by ${esc(uploader)} · ${Number(collection.beatmapCount) || 0} beatmaps${favoriteText}</div>
+          <div class="collection-card-actions">
+            <button type="button" class="btn btn-sm collection-open-btn" data-id="${esc(id)}">Preview</button>
+            <button type="button" class="btn btn-sm btn-emerald collection-add-btn" data-id="${esc(id)}">Add / Merge</button>
+          </div>
+        </article>`;
+      }).join("");
+      wrap.querySelectorAll(".collection-open-btn").forEach((button) => {
+        button.addEventListener("click", () => loadCommunityCollectionDetail(button.dataset.id));
+      });
+      wrap.querySelectorAll(".collection-add-btn").forEach((button) => {
+        button.addEventListener("click", () => addCommunityCollection(button.dataset.id, button));
+      });
+    }
+    more.hidden = !STATE.communityCollectionsHasMore;
+  }
+
+  function formatCollectionModes(modes) {
+    if (Array.isArray(modes)) {
+      return modes.filter(Boolean).join(", ") || "Modes not listed";
+    }
+    if (modes && typeof modes === "object") {
+      const entries = Object.entries(modes)
+        .filter(([, count]) => Number(count) > 0)
+        .map(([mode, count]) => `${mode} (${Number(count)})`);
+      return entries.join(", ") || "Modes not listed";
+    }
+    return "Modes not listed";
+  }
+
+  async function loadCommunityCollections(kind = STATE.communityCollectionKind, append = false) {
+    const status = $("collectionCommunityStatus");
+    document.querySelectorAll(".collection-mode-btn").forEach((button) => {
+      button.classList.toggle("btn-primary", button.dataset.kind === kind);
+    });
+    if (!append) {
+      STATE.communityCollectionKind = kind;
+      STATE.communityCollections = [];
+      STATE.communityCollectionCursor = null;
+      STATE.communityCollectionsHasMore = false;
+      STATE.collectionsLoaded = false;
+      renderCommunityCollections();
+    }
+    const query = $("collectionSearchInput").value.trim();
+    if (kind === "search" && !query) {
+      if (status) status.textContent = "Enter a search term to find collections.";
+      return;
+    }
+    if (status) status.textContent = "Loading community collections...";
+    const params = new URLSearchParams({ per_page: "20" });
+    if (STATE.communityCollectionCursor != null && STATE.communityCollectionCursor !== "") {
+      params.set("cursor", String(STATE.communityCollectionCursor));
+    }
+    if (kind === "search") params.set("q", query);
+    try {
+      const result = await apiJson(`/api/collections/${kind}?${params.toString()}`);
+      const rows = Array.isArray(result.collections) ? result.collections : [];
+      STATE.communityCollections = append ? [...STATE.communityCollections, ...rows] : rows;
+      const hasCursor = result.nextPageCursor != null && result.nextPageCursor !== "";
+      STATE.communityCollectionCursor = hasCursor ? String(result.nextPageCursor) : null;
+      STATE.communityCollectionsHasMore = Boolean(result.hasMore && hasCursor);
+      renderCommunityCollections();
+      if (status) status.textContent = `${STATE.communityCollections.length} collection(s) loaded${STATE.communityCollectionsHasMore ? ". More available." : "."}`;
+      STATE.collectionsLoaded = true;
+    } catch (err) {
+      if (status) status.textContent = `Could not load community collections: ${err.message}`;
+      if (!append && !STATE.communityCollections.length) renderCommunityCollections();
+    }
+  }
+
+  function renderCollectionDetail() {
+    const wrap = $("collectionDetailWrap");
+    const detail = STATE.collectionDetail;
+    if (!wrap) return;
+    if (!detail) {
+      wrap.innerHTML = "";
+      return;
+    }
+    const uploader = detail.uploader?.username || "osu!Collector user";
+    const maps = STATE.collectionDetailMaps.map((beatmap) => {
+      const set = beatmap.beatmapset || {};
+      const title = [set.artist, set.title].filter(Boolean).join(" - ") || `Beatmap ${beatmap.id ?? ""}`;
+      return `<div class="collection-preview-item">
+        <div style="min-width:0;">
+          <div style="font-weight:650;overflow-wrap:anywhere;">${esc(title)}</div>
+          <div class="collection-meta">${esc(beatmap.version || "")} · ${esc(set.creator || "")}</div>
+        </div>
+        <div class="mono" style="white-space:nowrap;color:var(--text-dim);">${Number(beatmap.difficulty_rating) ? `${Number(beatmap.difficulty_rating).toFixed(2)}★` : ""}</div>
+      </div>`;
+    }).join("");
+    const target = $("collectionTargetSelect").value;
+    const previewStatus = STATE.collectionDetailMaps.length
+      ? `${STATE.collectionDetailMaps.length} preview beatmap(s) loaded.`
+      : "No preview maps loaded yet.";
+    wrap.innerHTML = `<div class="panel">
+      <div class="panel-header">
+        <div><div class="panel-title">${esc(detail.name || "Collection details")}</div><div style="font-size:11px;color:var(--text-dim);">by ${esc(uploader)} · ${Number(detail.beatmapCount) || 0} beatmaps</div></div>
+        <div class="collection-card-actions">
+          <button type="button" id="collectionDetailAddBtn" class="btn btn-emerald">Add / Merge</button>
+          <button type="button" id="collectionDetailCloseBtn" class="btn btn-sm">Close</button>
+        </div>
+      </div>
+      <div class="collection-detail-grid">
+        <div class="subcard">
+          <div style="font-weight:650;margin-bottom:6px;">About</div>
+          <div style="color:var(--text-dim);white-space:pre-wrap;overflow-wrap:anywhere;">${esc(detail.description || "No description provided.")}</div>
+          <div class="collection-meta" style="margin-top:10px;">${Number(detail.favourites) || 0} favorites · ${esc(formatCollectionModes(detail.modes))}</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:10px;">${target === "" ? "This button adds to a same-name collection or creates it." : "This button merges into the selected local collection."}</div>
+        </div>
+        <div class="subcard">
+          <div style="font-weight:650;margin-bottom:7px;">Beatmap preview <span style="font-weight:400;color:var(--text-muted);">${esc(previewStatus)}</span></div>
+          <div class="collection-preview-list">${maps || '<div class="collection-empty">Loading beatmap preview...</div>'}</div>
+          <button type="button" id="collectionPreviewMoreBtn" class="btn btn-sm" style="margin-top:8px;" ${STATE.collectionDetailHasMore ? "" : "hidden"}>Load more maps</button>
+        </div>
+      </div>
+    </div>`;
+    $("collectionDetailAddBtn").addEventListener("click", (event) => addCommunityCollection(String(detail.id), event.currentTarget));
+    $("collectionDetailCloseBtn").addEventListener("click", () => {
+      STATE.collectionDetail = null;
+      STATE.collectionDetailMaps = [];
+      renderCollectionDetail();
+    });
+    const more = $("collectionPreviewMoreBtn");
+    if (more) more.addEventListener("click", () => loadCollectionPreviewPage(String(detail.id), true));
+  }
+
+  async function loadCollectionPreviewPage(collectionId, append = false) {
+    if (!append) {
+      STATE.collectionDetailMaps = [];
+      STATE.collectionDetailCursor = null;
+      STATE.collectionDetailHasMore = false;
+    }
+    const params = new URLSearchParams({ per_page: "20" });
+    if (STATE.collectionDetailCursor != null && STATE.collectionDetailCursor !== "") {
+      params.set("cursor", String(STATE.collectionDetailCursor));
+    }
+    try {
+      const result = await apiJson(`/api/collections/${encodeURIComponent(collectionId)}/beatmaps?${params.toString()}`);
+      const maps = Array.isArray(result.beatmaps) ? result.beatmaps : [];
+      STATE.collectionDetailMaps = append ? [...STATE.collectionDetailMaps, ...maps] : maps;
+      const hasCursor = result.nextPageCursor != null && result.nextPageCursor !== "";
+      STATE.collectionDetailCursor = hasCursor ? String(result.nextPageCursor) : null;
+      STATE.collectionDetailHasMore = Boolean(result.hasMore && hasCursor);
+      renderCollectionDetail();
+    } catch (err) {
+      showToast(`Could not load beatmap preview: ${esc(err.message)}`, "rose");
+      renderCollectionDetail();
+    }
+  }
+
+  async function loadCommunityCollectionDetail(collectionId) {
+    if (!collectionId) return;
+    const wrap = $("collectionDetailWrap");
+    wrap.innerHTML = '<div class="panel collection-empty">Loading collection details...</div>';
+    try {
+      const detail = await apiJson(`/api/collections/${encodeURIComponent(collectionId)}`);
+      STATE.collectionDetail = detail;
+      STATE.collectionDetailMaps = [];
+      STATE.collectionDetailCursor = null;
+      STATE.collectionDetailHasMore = false;
+      renderCollectionDetail();
+      await loadCollectionPreviewPage(String(detail.id ?? collectionId));
+      wrap.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (err) {
+      wrap.innerHTML = `<div class="panel collection-empty">Could not load collection: ${esc(err.message)}</div>`;
+    }
+  }
+
+  async function addCommunityCollection(collectionId, button = null) {
+    if (!collectionId) return;
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Adding...";
+    }
+    const selectedTarget = $("collectionTargetSelect").value;
+    const selectedCollection = STATE.localCollections.find((collection) => String(collection.index) === selectedTarget);
+    try {
+      const result = await apiJson("/api/collections/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          collection_id: collectionId,
+          target_index: selectedTarget === "" ? null : Number(selectedTarget),
+          target_name: selectedCollection?.name ?? null
+        })
+      });
+      showToast(`Collection updated: ${Number(result.added) || 0} added, ${Number(result.skipped_duplicates) || 0} duplicates skipped, ${Number(result.owned_locally) || 0} already owned locally.`, "emerald", 7000);
+      await loadLocalCollections();
+    } catch (err) {
+      showToast(`Could not add collection: ${esc(err.message)}`, "rose", 7000);
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.textContent = "Add / Merge";
+      }
+    }
+  }
+
   function switchTab(tabName) {
     STATE.activeTab = tabName;
     document.querySelectorAll(".nav-tab").forEach((b) => {
@@ -1777,6 +2098,10 @@
       if (!STATE.mapSearchResults.length) runMapSearch();
     }
     if (tabName === "trends") renderTrendsTab();
+    if (tabName === "collections") {
+      if (!STATE.collectionsLoaded) loadCommunityCollections(STATE.communityCollectionKind);
+      if (!STATE.localCollectionsLoaded) loadLocalCollections();
+    }
     if (tabName === "autopsy") requestAnimationFrame(() => drawXrayCanvas());
   }
 
@@ -4492,6 +4817,27 @@
     });
 
     $("trainingRefreshBtn").addEventListener("click", loadTrainingPlan);
+
+    $("collectionRefreshBtn").addEventListener("click", async () => {
+      const button = $("collectionRefreshBtn");
+      button.disabled = true;
+      try {
+        if (await loadLocalCollections()) showToast("Local collections refreshed.", "emerald");
+      } finally {
+        button.disabled = false;
+      }
+    });
+    document.querySelectorAll(".collection-mode-btn").forEach((button) => {
+      button.addEventListener("click", () => loadCommunityCollections(button.dataset.kind || "popular"));
+    });
+    $("collectionSearchBtn").addEventListener("click", () => loadCommunityCollections("search"));
+    $("collectionSearchInput").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") loadCommunityCollections("search");
+    });
+    $("collectionTargetSelect").addEventListener("change", () => {
+      if (STATE.collectionDetail) renderCollectionDetail();
+    });
+    $("collectionLoadMoreBtn").addEventListener("click", () => loadCommunityCollections(STATE.communityCollectionKind, true));
 
     $("mapSearchBtn").addEventListener("click", runMapSearch);
     $("mapSearchQuery").addEventListener("keydown", (e) => {

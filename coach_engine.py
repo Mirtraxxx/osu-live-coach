@@ -2332,8 +2332,11 @@ def build_library_index(
         _, collections = oa.parse_collection_db(collection_db_path)
 
     std_maps = [b for b in beatmaps if b.gameplay_mode == 0]
+    all_beatmaps_by_md5: dict[str, oa.BeatmapEntry] = {
+        b.md5_hash.lower(): b for b in beatmaps if b.md5_hash
+    }
     beatmaps_by_md5: dict[str, oa.BeatmapEntry] = {
-        b.md5_hash: b for b in std_maps if b.md5_hash
+        b.md5_hash.lower(): b for b in std_maps if b.md5_hash
     }
     collection_md5s: set[str] = set()
     for c in collections:
@@ -2403,6 +2406,7 @@ def build_library_index(
         "db_header": db_header,
         "beatmaps": std_maps,
         "all_beatmaps_count": len(beatmaps),
+        "all_beatmaps_by_md5": all_beatmaps_by_md5,
         "beatmaps_by_md5": beatmaps_by_md5,
         "scores": [s for s in scores if s.mode == 0],
         "collections": collections,

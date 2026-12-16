@@ -27,6 +27,7 @@ if str(_THIS_DIR) not in sys.path:
 
 import coach_engine as ce
 import osu_analyzer as oa
+import osu_collections as oc
 
 DEFAULT_OSU_DIR = os.environ.get("OSU_DIR", r"D:\Games\Osu!")
 
@@ -104,11 +105,13 @@ class CoachService:
         self.upload_dir = Path(upload_dir) if upload_dir else (_THIS_DIR / "coach_uploaded_replays")
 
         self._lock = threading.RLock()
+        self._collections_lock = threading.Lock()
         self.index: dict[str, Any] = {
             "osu_dir": str(self.osu_dir),
             "db_header": {},
             "beatmaps": [],
             "all_beatmaps_count": 0,
+            "all_beatmaps_by_md5": {},
             "beatmaps_by_md5": {},
             "scores": [],
             "collections": [],
@@ -215,6 +218,7 @@ class CoachService:
                         primary_bpm=primary_bpm,
                     )
                     self.index.setdefault("beatmaps_by_md5", {})[target] = entry
+                    self.index.setdefault("all_beatmaps_by_md5", {})[target] = entry
                     self._osu_map_cache[f] = osu_map
                     return entry, osu_map, f
                 except Exception:
@@ -287,16 +291,18 @@ class CoachService:
 
     def rescan(self) -> dict[str, Any]:
         """Full rescan of osu! DBs, all Replays/upload_dir replays, and up to self.preload Data/r replays."""
-        new_index = ce.build_library_index(
-            self.osu_dir,
-            cache_path=self.cache_path,
-            max_inspect=120,
-        )
+        with self._collections_lock:
+            new_index = ce.build_library_index(
+                self.osu_dir,
+                cache_path=self.cache_path,
+                max_inspect=120,
+            )
+            with self._lock:
+                self.index = new_index
         priority_paths = _list_sorted_osr(self.upload_dir) + _list_sorted_osr(self.osu_dir / "Replays")
         data_r_paths = _list_sorted_osr(self.osu_dir / "Data" / "r")
 
         with self._lock:
-            self.index = new_index
             self._osu_map_cache.clear()
             self.replays = []
             self._replays_by_id = {}
@@ -723,6 +729,74 @@ class CoachService:
             )
             return {"maps": maps, "count": len(maps)}
 
+    def get_local_collections(self) -> dict[str, Any]:
+        """Read the current collection.db so UI state never depends on a stale scan."""
+        path = self.osu_dir / "collection.db"
+        with self._collections_lock:
+            exists = path.is_file()
+            if exists:
+                document = oc.parse_collection_bytes(path.read_bytes())
+                records = document.records
+                version = document.version
+            else:
+                records = []
+                version = None
+        collections = [
+            {"index": i, "name": record.name, "beatmap_count": len(record.md5s)}
+            for i, record in enumerate(records)
+        ]
+        return {
+            "exists": exists,
+            "version": version,
+            "collections": collections,
+            "count": len(collections),
+        }
+
+    def import_community_collection(
+        self,
+        collection_id: str,
+        target_index: int | None = None,
+        expected_target_name: str | None = None,
+    ) -> dict[str, Any]:
+        detail = oc.OsuCollectorClient().get_collection(collection_id)
+        collection_name = detail.get("name")
+        if not isinstance(collection_name, str) or not collection_name.strip():
+            raise oc.CollectionRequestError("osu!Collector returned a collection without a name")
+        checksums = oc.extract_collection_checksums(detail)
+
+        with self._lock:
+            local_index = self.index.get("all_beatmaps_by_md5") or self.index.get("beatmaps_by_md5", {})
+            owned_md5s = {
+                str(md5).lower()
+                for md5 in local_index.keys()
+                if md5
+            }
+            db_version = self.index.get("db_header", {}).get("version")
+        with self._collections_lock:
+            result = oc.merge_collection_db(
+                self.osu_dir / "collection.db",
+                collection_name,
+                checksums,
+                owned_md5s=owned_md5s,
+                target_index=target_index,
+                expected_target_name=expected_target_name,
+                missing_version=int(db_version) if db_version is not None else None,
+            )
+
+        with self._lock:
+            records = result["collections"]
+            self.index["collections"] = [oa.CollectionEntry(name=r.name, md5s=list(r.md5s)) for r in records]
+            self.index["collection_md5s"] = {
+                md5.lower() for record in records for md5 in record.md5s
+            }
+            # Rebuild collection-dependent recommendations immediately after the write.
+            self._recompute_aggregates_locked()
+
+        result.pop("collections", None)
+        result.pop("backup_path", None)
+        result["collection_count"] = len(records)
+        return result
+
 
 class _CoachThreadingHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
@@ -829,6 +903,38 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(200, res)
                 return
 
+            if path == "/api/collections/local":
+                self._send_json(200, svc.get_local_collections())
+                return
+
+            if path in {"/api/collections/popular", "/api/collections/recent", "/api/collections/search"}:
+                kind = path.rsplit("/", 1)[-1]
+                per_page_vals = qs.get("per_page") or qs.get("perPage")
+                per_page = int(per_page_vals[0]) if per_page_vals and per_page_vals[0] else 20
+                cursor = (qs.get("cursor") or [None])[0]
+                query = (qs.get("q") or qs.get("search") or [""])[0]
+                payload = oc.OsuCollectorClient().list_collections(
+                    kind, query=query, cursor=cursor, per_page=per_page
+                )
+                self._send_json(200, payload)
+                return
+
+            if path.startswith("/api/collections/"):
+                parts = [unquote(part) for part in path.split("/") if part]
+                if len(parts) == 4 and parts[3] == "beatmaps":
+                    per_page_vals = qs.get("per_page") or qs.get("perPage")
+                    per_page = int(per_page_vals[0]) if per_page_vals and per_page_vals[0] else 20
+                    cursor = (qs.get("cursor") or [None])[0]
+                    payload = oc.OsuCollectorClient().get_beatmaps(
+                        parts[2], cursor=cursor, per_page=per_page
+                    )
+                    self._send_json(200, payload)
+                    return
+                if len(parts) == 3:
+                    payload = oc.OsuCollectorClient().get_collection(parts[2])
+                    self._send_json(200, payload)
+                    return
+
             if path == "/api/practice/list":
                 entries = ce._load_manifest(svc.manifest_path)
                 enriched = []
@@ -877,6 +983,8 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
                     return
 
             self._send_json(404, {"error": f"Unknown endpoint: {path}"})
+        except oc.CollectionRequestError as exc:
+            self._send_json(exc.status_code, {"error": str(exc)})
         except ValueError as exc:
             self._send_json(400, {"error": str(exc)})
         except Exception as exc:
@@ -957,11 +1065,37 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(200, res)
                 return
 
+            if path == "/api/collections/import":
+                body = self._read_json_body()
+                collection_id = body.get("collection_id")
+                if isinstance(collection_id, int) and not isinstance(collection_id, bool):
+                    collection_id = str(collection_id)
+                if not isinstance(collection_id, str):
+                    self._send_json(400, {"error": "Missing required field: collection_id"})
+                    return
+                target_index = body.get("target_index")
+                if target_index is not None and (not isinstance(target_index, int) or isinstance(target_index, bool)):
+                    self._send_json(400, {"error": "target_index must be an integer or null"})
+                    return
+                expected_target_name = body.get("target_name")
+                if expected_target_name is not None and not isinstance(expected_target_name, str):
+                    self._send_json(400, {"error": "target_name must be a string or null"})
+                    return
+                result = svc.import_community_collection(
+                    collection_id,
+                    target_index=target_index,
+                    expected_target_name=expected_target_name,
+                )
+                self._send_json(200, result)
+                return
+
             self._send_json(404, {"error": f"Unknown endpoint: {path}"})
         except FileNotFoundError as exc:
             self._send_json(404, {"error": str(exc)})
         except (ValueError, json.JSONDecodeError) as exc:
             self._send_json(400, {"error": str(exc)})
+        except oc.CollectionRequestError as exc:
+            self._send_json(exc.status_code, {"error": str(exc)})
         except Exception as exc:
             self._send_json(500, {"error": str(exc)})
 

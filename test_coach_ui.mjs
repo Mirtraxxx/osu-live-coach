@@ -29,6 +29,9 @@ const externalCssUrlRegex = /url\(\s*["']?https?:\/\//i;
 assert.ok(!externalScriptRegex.test(html), "coach_ui.html must not reference external http(s) scripts");
 assert.ok(!externalLinkRegex.test(html), "coach_ui.html must not reference external http(s) stylesheets/links");
 assert.ok(!externalCssUrlRegex.test(html), "coach_ui.html must not reference external http(s) CSS urls");
+assert.ok(!/<img\b[^>]*\bsrc\s*=\s*["']https?:\/\//i.test(html), "coach_ui.html must not load external images");
+assert.ok(!/https?:\/\//i.test(html), "All external service requests must stay behind the local backend");
+assert.ok(!/osucollector\.com/i.test(html), "The browser UI must never contact osu!Collector directly");
 console.log("PASS: Zero external CDN script/link/font dependencies.");
 
 // 3. Verify every required API endpoint is wired up in coach_ui.html
@@ -42,7 +45,12 @@ const requiredEndpoints = [
   "/api/practice/cleanup",
   "/api/compare",
   "/api/replays/upload",
-  "/api/rescan"
+  "/api/rescan",
+  "/api/collections/local",
+  "/api/collections/${kind}?",
+  "/api/collections/${encodeURIComponent(collectionId)}",
+  "/api/collections/import",
+  "/beatmaps?${params.toString()}"
 ];
 
 for (const endpoint of requiredEndpoints) {
@@ -52,6 +60,15 @@ for (const endpoint of requiredEndpoints) {
   );
 }
 console.log(`PASS: All ${requiredEndpoints.length} required API endpoints are wired.`);
+
+assert.ok(html.includes('data-tab="collections"'), "Collections tab must be present in navigation");
+assert.ok(html.includes('id="tab-collections"'), "Collections tab panel must be present");
+assert.ok(html.includes('data-kind="popular"'), "Popular collection browsing must be available");
+assert.ok(html.includes('data-kind="recent"'), "Recent collection browsing must be available");
+assert.ok(html.includes('loadCommunityCollections("search")'), "Community collection search must be available");
+assert.ok(html.includes("collection-add-btn"), "Community collection cards must expose one-click add/merge");
+assert.ok(html.includes("collectionDetailAddBtn"), "Collection detail view must expose add/merge");
+console.log("PASS: Community collections tab and one-click actions are wired.");
 
 // 4. Verify all critical backend field names appear in the UI code
 const requiredFields = [
@@ -66,7 +83,13 @@ const requiredFields = [
   "obj_y",
   "taps_window",
   "choke_clusters",
-  "rolling_drunkdeer"
+  "rolling_drunkdeer",
+  "beatmapCount",
+  "nextPageCursor",
+  "hasMore",
+  "collection_id",
+  "skipped_duplicates",
+  "owned_locally"
 ];
 
 const allScriptsText = scriptMatches.map((m) => m[2]).join("\n");
