@@ -486,7 +486,7 @@ index 49f0e7c..7fd6220 100644
 +    CoachLiveTelemetry coachTelemetry;
  };
 diff --git a/src/App/Neomod/MainMenu.cpp b/src/App/Neomod/MainMenu.cpp
-index 6a65d7d..959e5b4 100644
+index 6a65d7d..88a5595 100644
 --- a/src/App/Neomod/MainMenu.cpp
 +++ b/src/App/Neomod/MainMenu.cpp
 @@ -49,6 +49,7 @@
@@ -647,36 +647,39 @@ index 6a65d7d..959e5b4 100644
      music->setPosition(0);
  }
  
-@@ -1095,18 +1145,23 @@ void MainMenu::onKeyDown(KeyboardEvent &e) {
+@@ -1094,20 +1144,22 @@ void MainMenu::onKeyDown(KeyboardEvent &e) {
+     if(!this->bVisible || e.isConsumed()) return;
  
      if(!ui->getOptionsOverlay()->isMouseInside()) {
-         const bool shiftF2 = e == KEY_F2 && keyboard->isShiftDown();
+-        const bool shiftF2 = e == KEY_F2 && keyboard->isShiftDown();
 -        if(e == KEY_PREV || e == KEY_LEFT || shiftF2) {
-+        if(e == KEY_PREV || e == KEY_LEFT || shiftF2 || e == KEY_Z) {
++        const bool noMod = !keyboard->isShiftDown() && !keyboard->isControlDown() && !keyboard->isAltDown();
++        if(e == KEY_PREV || e == KEY_LEFT || (e == KEY_F1 && noMod) || e == KEY_Z) {
              this->selectPreviousRandomBeatmap();
 -        } else if(e == KEY_NEXT || e == KEY_RIGHT || e == KEY_F2) {
-+        } else if(e == KEY_NEXT || e == KEY_RIGHT || e == KEY_F2 || e == KEY_B) {
++        } else if(e == KEY_NEXT || e == KEY_RIGHT || (e == KEY_F5 && noMod) || e == KEY_B) {
              this->selectRandomBeatmap();
          }
 -        if(e == KEY_PLAYPAUSE || (e == KEY_PLAY && !osu->getMusicTrack()->isPlaying()) ||
 -           (e == KEY_STOP && osu->getMusicTrack()->isPlaying())) {
-+        if(e == KEY_X && !this->menuElementsVisible) {
++        if((e == KEY_F2 && noMod) || (e == KEY_X && !this->menuElementsVisible)) {
 +            this->restartMusic();
 +        }
-+        if(e == KEY_V || e == KEY_STOP) {
-+            this->stopMusic();
-+        }
-+        if(e == KEY_C || e == KEY_PLAYPAUSE || (e == KEY_PLAY && !osu->getMusicTrack()->isPlaying())) {
++        if((e == KEY_F3 && noMod) || e == KEY_C || e == KEY_PLAYPAUSE ||
++           (e == KEY_PLAY && !osu->getMusicTrack()->isPlaying())) {
              osu->getMusicTrack()->togglePause();
          }
-     }
- 
+-    }
+-
 -    if(e == KEY_C || e == KEY_F4) {
-+    if(e == KEY_F4) {
-         osu->getMusicTrack()->togglePause();
+-        osu->getMusicTrack()->togglePause();
++        if((e == KEY_F4 && noMod) || e == KEY_V || e == KEY_STOP) {
++            this->stopMusic();
++        }
      }
  
-@@ -1139,6 +1194,11 @@ void MainMenu::onButtonChange(ButtonEvent &ev) {
+     if(!this->menuElementsVisible) {
+@@ -1139,6 +1191,11 @@ void MainMenu::onButtonChange(ButtonEvent &ev) {
  }
  
  void MainMenu::onResolutionChange(vec2 /*newResolution*/) {
@@ -688,7 +691,7 @@ index 6a65d7d..959e5b4 100644
      this->updateLayout();
      this->setMenuElementsVisible(this->menuElementsVisible);
  }
-@@ -1172,7 +1232,12 @@ CBaseUIContainer *MainMenu::setVisible(bool visible) {
+@@ -1172,7 +1229,12 @@ CBaseUIContainer *MainMenu::setVisible(bool visible) {
              BANCHO::Net::send_packet(packet);
          }
  
@@ -702,7 +705,7 @@ index 6a65d7d..959e5b4 100644
  
          this->menuAnimDuration = 15.0f;
          this->menuAnimTime = engine->getTime() + this->menuAnimDuration;
-@@ -1202,8 +1267,20 @@ void MainMenu::updateLayout() {
+@@ -1202,8 +1264,20 @@ void MainMenu::updateLayout() {
      this->cube->setRelPos(this->vCenter - this->vSize / 2.0f - vec2((f32)this->centerOffsetAnim, 0.0f));
      this->cube->setSize(this->vSize);
  
@@ -724,7 +727,7 @@ index 6a65d7d..959e5b4 100644
  
      const f32 updateBtnWidth =
          this->updateAvailableButton->getFont()->getStringWidth(this->updateAvailableButton->getText()) + 50 * dpiScale;
-@@ -1226,7 +1303,7 @@ void MainMenu::updateLayout() {
+@@ -1226,7 +1300,7 @@ void MainMenu::updateLayout() {
          this->noThreadsWarning->setSizeX(screenSize.x * 0.45f);
          this->noThreadsWarning->setText(
              _("Your browser doesn't support multithreaded WebAssembly, so performance will be worse than usual."));
@@ -733,7 +736,7 @@ index 6a65d7d..959e5b4 100644
      }
  
      this->onlineBeatmapsButton->onResized();
-@@ -1517,10 +1594,9 @@ void MainMenu::onVersionPressed() {
+@@ -1517,10 +1591,9 @@ void MainMenu::onVersionPressed() {
      ui->setScreen(ui->getAboutScreen());
  }
  
@@ -798,7 +801,7 @@ index 08eaf00..f11a281 100644
      const DatabaseBeatmap *storyboardMap{nullptr};
      const DatabaseBeatmap *shownStoryboardMap{nullptr};
 diff --git a/src/App/Neomod/MainMenuNowPlaying.cpp b/src/App/Neomod/MainMenuNowPlaying.cpp
-index 95ee7dc..34fe49f 100644
+index 95ee7dc..4c6ff5e 100644
 --- a/src/App/Neomod/MainMenuNowPlaying.cpp
 +++ b/src/App/Neomod/MainMenuNowPlaying.cpp
 @@ -27,16 +27,15 @@ namespace neomod::mainmenu {
@@ -864,30 +867,30 @@ index 95ee7dc..34fe49f 100644
  
      this->prevButton = new UIIconButton(Icons::STEP_BACKWARD, "mainmenu_prev");
 -    this->prevButton->setIconHeight(0.5f);
-+    this->prevButton->setIconHeight(0.50f)->setTooltipText(_("Previous track (Z)"));
++    this->prevButton->setIconHeight(0.50f)->setTooltipText(_("Previous track (F1 / Z)"));
      this->prevButton->setClickCallback([mm] { mm->selectPreviousRandomBeatmap(); });
      this->addBaseUIElement(this->prevButton);
  
 -    this->pauseButton = new PauseButton("mainmenu_pause");
 -    this->pauseButton->setIconHeight(0.62f);
 +    this->playButton = new UIIconButton(Icons::PLAY, "mainmenu_play");
-+    this->playButton->setIconHeight(0.54f)->setTooltipText(_("Play / Restart (X)"));
++    this->playButton->setIconHeight(0.54f)->setTooltipText(_("Play / Restart (F2 / X)"));
 +    this->playButton->setClickCallback([mm] { mm->restartMusic(); });
 +    this->addBaseUIElement(this->playButton);
 +
 +    this->pauseButton = new UIIconButton(Icons::PAUSE, "mainmenu_pause");
-+    this->pauseButton->setIconHeight(0.50f)->setTooltipText(_("Pause / Resume (C)"));
++    this->pauseButton->setIconHeight(0.50f)->setTooltipText(_("Pause / Resume (F3 / C)"));
 +    this->pauseButton->setClickCallback([] { osu->getMusicTrack()->togglePause(); });
      this->addBaseUIElement(this->pauseButton);
  
 +    this->stopButton = new UIIconButton(Icons::STOP, "mainmenu_stop");
-+    this->stopButton->setIconHeight(0.48f)->setTooltipText(_("Stop (V)"));
++    this->stopButton->setIconHeight(0.48f)->setTooltipText(_("Stop (F4 / V)"));
 +    this->stopButton->setClickCallback([mm] { mm->stopMusic(); });
 +    this->addBaseUIElement(this->stopButton);
 +
      this->nextButton = new UIIconButton(Icons::STEP_FORWARD, "mainmenu_next");
 -    this->nextButton->setIconHeight(0.5f);
-+    this->nextButton->setIconHeight(0.50f)->setTooltipText(_("Next track (B)"));
++    this->nextButton->setIconHeight(0.50f)->setTooltipText(_("Next track (F5 / B)"));
      this->nextButton->setClickCallback([mm] { mm->selectRandomBeatmap(); });
      this->addBaseUIElement(this->nextButton);
  
