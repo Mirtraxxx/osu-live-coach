@@ -1033,7 +1033,7 @@ class StudioScreen::TimelineElement final : public CBaseUIElement {
    public:
     explicit TimelineElement(StudioScreen *owner) : CBaseUIElement(0, 0, 0, 0, "studio_timeline"), owner(owner) {}
 
-    [[nodiscard]] bool isDraggingPlayhead() const { return this->dragMode == DragMode::PLAYHEAD; }
+    [[nodiscard]] bool isDraggingPlayhead() const { return this->dragMode != DragMode::NONE; }
 
     void draw() override {
         if(!this->bVisible || this->owner == nullptr) return;
@@ -1219,6 +1219,7 @@ class StudioScreen::TimelineElement final : public CBaseUIElement {
             const u32 newOut = Mc::min(totalMS, newIn + span);
             this->owner->sliceStartMS = newIn;
             this->owner->sliceEndMS = newOut;
+            this->owner->currentTimeMS = (f64)this->owner->sliceStartMS;
             return;
         }
 
@@ -1230,8 +1231,10 @@ class StudioScreen::TimelineElement final : public CBaseUIElement {
             this->owner->sliceStartMS = (this->owner->sliceEndMS > minGap)
                                             ? Mc::min(ms, this->owner->sliceEndMS - minGap)
                                             : 0u;
+            this->owner->currentTimeMS = (f64)this->owner->sliceStartMS;
         } else if(this->dragMode == DragMode::SLICE_OUT) {
             this->owner->sliceEndMS = Mc::clamp(ms, Mc::min(totalMS, this->owner->sliceStartMS + minGap), totalMS);
+            this->owner->currentTimeMS = (f64)this->owner->sliceEndMS;
         } else if(this->dragMode == DragMode::PLAYHEAD) {
             this->owner->currentTimeMS = (f64)ms;
         }
@@ -2324,7 +2327,10 @@ void StudioScreen::updateLayout() {
     const f32 tapCardY = cardsTopY + cmpCardH + innerGap;
     const bool hasAnalog = this->analogData.valid;
     const bool hasAnalogJumps = hasAnalog && (this->analogSmallJumpMm > 0.f && this->analogBigJumpMm > 0.f);
-    const f32 tapCardH = hasAnalog ? (hasAnalogJumps ? 236.f * s : 216.f * s) : 152.f * s;
+    const bool hasJumpSpeed = (this->report.mapEffectiveBpm > 0.f && this->report.jumpTapBpm > 0.f);
+    const bool hasBurstSpeed = (this->report.mapEffectiveBpm > 0.f && this->report.burstTapBpm > 0.f);
+    const int speedRows = (hasJumpSpeed ? 1 : 0) + (hasBurstSpeed ? 1 : 0);
+    const f32 tapCardH = (hasAnalog ? (hasAnalogJumps ? 236.f * s : 216.f * s) : 152.f * s) + (f32)speedRows * 20.f * s;
     this->tappingCardRect = McRect{rightX, tapCardY, rightW, tapCardH};
 
     const f32 missCardY = tapCardY + tapCardH + innerGap;
@@ -2674,8 +2680,33 @@ void StudioScreen::draw() {
                                                     this->report.medianHoldK2Ms);
             drawTextRightFit(smallFont, holdVal, xR, r3Y, innerW * 0.70f, COL_TEXT, bodyScale, false);
 
+            f32 curTapY = r3Y;
+            auto drawSpeedRow = [&](std::string_view label, f32 tapBpm) {
+                curTapY += 20.f * s;
+                const f32 mapBpm = this->report.mapEffectiveBpm;
+                const f32 delta = tapBpm - mapBpm;
+                const f32 absDelta = std::abs(delta);
+                const Color spdCol = (absDelta <= 4.0f) ? COL_GREEN : (absDelta <= 10.0f ? COL_YELLOW : COL_RED);
+                const int tapInt = (int)std::lround(tapBpm);
+                const int mapInt = (int)std::lround(mapBpm);
+                const int deltaInt = tapInt - mapInt;
+                const std::string valText =
+                    (absDelta < 2.0f)
+                        ? fmt::format("{} / {} BPM (on pace)", tapInt, mapInt)
+                        : fmt::format("{} / {} BPM ({}{} {})", tapInt, mapInt, deltaInt > 0 ? "+" : "", deltaInt,
+                                      deltaInt < 0 ? "slow" : "fast");
+                drawTextFit(smallFont, label, xL, curTapY, innerW * 0.34f, COL_MUTED, bodyScale, false);
+                drawTextRightFit(smallFont, valText, xR, curTapY, innerW * 0.66f, spdCol, bodyScale, false);
+            };
+            if(this->report.mapEffectiveBpm > 0.f && this->report.jumpTapBpm > 0.f) {
+                drawSpeedRow("Tap Speed", this->report.jumpTapBpm);
+            }
+            if(this->report.mapEffectiveBpm > 0.f && this->report.burstTapBpm > 0.f) {
+                drawSpeedRow("Burst Speed", this->report.burstTapBpm);
+            }
+
             if(this->analogData.valid) {
-                const f32 divY = this->tappingCardRect.getY() + 150.f * s;
+                const f32 divY = curTapY + 12.f * s;
                 g->setColor(rgba(255, 255, 255, 20));
                 g->fillRectf(xL, divY, innerW, 1.f);
 

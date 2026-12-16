@@ -57,6 +57,67 @@ constexpr i32 CHOKE_WINDOW_MS = 18000;
     return (f32)(std::sqrt(sq / (f64)realDeltasMs.size()) * 10.0);
 }
 
+[[nodiscard]] f32 computeEffectiveMapBpm(const neomod::Primitives::TimingPoints &tps, f64 lastTimeMS,
+                                         const DatabaseBeatmap *map, f32 clockRate) {
+    struct BpmBucket {
+        i32 roundedBpm{0};
+        f64 exactBpm{0.0};
+        f64 longestSegDuration{-1.0};
+        f64 totalDuration{0.0};
+    };
+    std::vector<BpmBucket> buckets;
+
+    bool started = false;
+    i32 curRounded = 0;
+    f64 curExact = 0.0;
+    f64 since = 0.0;
+
+    const auto commitSegment = [&](f64 until) {
+        if(!started || curExact <= 0.0) return;
+        const f64 dur = Mc::max(Mc::min(until, lastTimeMS) - since, 0.0);
+        for(auto &b : buckets) {
+            if(b.roundedBpm == curRounded) {
+                b.totalDuration += dur;
+                if(dur > b.longestSegDuration) {
+                    b.longestSegDuration = dur;
+                    b.exactBpm = curExact;
+                }
+                return;
+            }
+        }
+        buckets.push_back(BpmBucket{
+            .roundedBpm = curRounded,
+            .exactBpm = curExact,
+            .longestSegDuration = dur,
+            .totalDuration = dur,
+        });
+    };
+
+    for(const auto &t : tps) {
+        if(!t.uninherited || !(t.msPerBeat > 0.0)) continue;
+        commitSegment(t.offset);
+        since = started ? t.offset : 0.0;
+        started = true;
+        curExact = Mc::min(60000.0 / t.msPerBeat, 9001.0);
+        curRounded = (i32)std::round(curExact);
+    }
+    commitSegment(lastTimeMS);
+
+    f64 dominantBpm = 0.0;
+    f64 bestDuration = -1.0;
+    for(const auto &b : buckets) {
+        if(b.totalDuration > bestDuration || (b.totalDuration == bestDuration && b.exactBpm > dominantBpm)) {
+            bestDuration = b.totalDuration;
+            dominantBpm = b.exactBpm;
+        }
+    }
+
+    if(dominantBpm <= 0.0 && map != nullptr && map->getMostCommonBPM() > 0) {
+        dominantBpm = (f64)map->getMostCommonBPM();
+    }
+    return dominantBpm > 0.0 ? (f32)(dominantBpm * (f64)clockRate) : 0.f;
+}
+
 [[nodiscard]] std::string formatMMSS(u32 ms) {
     const u32 totalSec = ms / 1000;
     return fmt::format("{}:{:02d}", totalSec / 60, totalSec % 60);
@@ -461,9 +522,15 @@ CoachReport analyzeReplayDetailed(const FinishedScore &score, const DatabaseBeat
         const f32 radius = simJudge->fHitcircleDiameter * 0.5f;
         const f32 hit50 = (f32)simJudge->getHitWindow50();
 
+        const f64 lastObjTimeMS =
+            !objs.empty() ? (f64)objs.clickTimes.back() : (map != nullptr ? (f64)map->getLengthMS() : 0.0);
+        report.mapEffectiveBpm = computeEffectiveMapBpm(simJudge->getMapTimingPoints(), lastObjTimeMS, map, clockRate);
+
         std::vector<f32> allDeltasReal;
         std::vector<f32> jumpDeltasReal;
         std::vector<f32> streamDeltasReal;
+        std::vector<bool> hasMatchedTap(nObjs, false);
+        std::vector<f64> matchedTapRealMS(nObjs, 0.0);
         allDeltasReal.reserve(nObjs);
 
         f64 errSum = 0.0;
@@ -525,6 +592,8 @@ CoachReport analyzeReplayDetailed(const FinishedScore &score, const DatabaseBeat
             }
             if(bestTap != nullptr) {
                 bestTap->usedForHit = true;
+                hasMatchedTap[i] = true;
+                matchedTapRealMS[i] = bestTap->realPosMS;
                 if(bestTap->finger == 1) {
                     k1ErrSum += realErr;
                     k1Hits++;
@@ -532,6 +601,41 @@ CoachReport analyzeReplayDetailed(const FinishedScore &score, const DatabaseBeat
                     k2ErrSum += realErr;
                     k2Hits++;
                 }
+            }
+        }
+
+        if(report.mapEffectiveBpm > 0.f && nObjs >= 2) {
+            const f64 halfBeatMs = 30000.0 / (f64)report.mapEffectiveBpm;
+            const f64 quarterBeatMs = 15000.0 / (f64)report.mapEffectiveBpm;
+            std::vector<f32> jumpBpms;
+            std::vector<f32> burstBpms;
+            jumpBpms.reserve(nObjs / 2);
+            burstBpms.reserve(nObjs / 2);
+
+            for(size_t i = 1; i < nObjs; i++) {
+                if(objs.types[i] == neomod::HitObjectType::SPINNER ||
+                   objs.types[i - 1] == neomod::HitObjectType::SPINNER) {
+                    continue;
+                }
+                if(!hasMatchedTap[i] || !hasMatchedTap[i - 1]) continue;
+
+                const f64 objDtReal = (f64)(objs.clickTimes[i] - objs.clickTimes[i - 1]) / (f64)clockRate;
+                const f64 tapDtReal = matchedTapRealMS[i] - matchedTapRealMS[i - 1];
+
+                if(objDtReal >= halfBeatMs * 0.80 && objDtReal <= halfBeatMs * 1.25 && tapDtReal > 35.0 &&
+                   tapDtReal < halfBeatMs * 1.75) {
+                    jumpBpms.push_back((f32)(30000.0 / tapDtReal));
+                } else if(objDtReal >= quarterBeatMs * 0.80 && objDtReal <= quarterBeatMs * 1.25 && tapDtReal > 25.0 &&
+                          tapDtReal < quarterBeatMs * 1.75) {
+                    burstBpms.push_back((f32)(15000.0 / tapDtReal));
+                }
+            }
+
+            if(jumpBpms.size() >= 6) {
+                report.jumpTapBpm = medianOfVector(std::move(jumpBpms));
+            }
+            if(burstBpms.size() >= 6) {
+                report.burstTapBpm = medianOfVector(std::move(burstBpms));
             }
         }
 

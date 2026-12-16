@@ -90,6 +90,9 @@ struct CoachReport {
     f32 doubleTapMashPct{0.f};
     u32 switchBounceCount{0};
     f32 switchBouncePct{0.f};
+    f32 mapEffectiveBpm{0.f};   // Dominant effective BPM of the map (already scaled by clockRate / DT / HT)
+    f32 jumpTapBpm{0.f};        // Measured player tapping BPM on 1/2-beat jumps (0 if < 6 samples)
+    f32 burstTapBpm{0.f};       // Measured player tapping BPM on 1/4-beat bursts/streams (0 if < 6 samples)
 
     // Miss breakdown
     u32 totalMisses{0};

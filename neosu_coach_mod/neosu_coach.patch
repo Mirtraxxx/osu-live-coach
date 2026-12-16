@@ -485,6 +485,862 @@ index 49f0e7c..7fd6220 100644
 +
 +    CoachLiveTelemetry coachTelemetry;
  };
+diff --git a/src/App/Neomod/MainMenu.cpp b/src/App/Neomod/MainMenu.cpp
+index 6a65d7d..746a04d 100644
+--- a/src/App/Neomod/MainMenu.cpp
++++ b/src/App/Neomod/MainMenu.cpp
+@@ -49,6 +49,7 @@
+ #include "UI.h"
+ #include "UIButton.h"
+ #include "UIButtonWithIcon.h"
++#include "UserCard.h"
+ #include "UpdateHandler.h"
+ #include "VertexArrayObject.h"
+ #include "Logging.h"
+@@ -78,6 +79,19 @@ class MainMenu::CubeButton final : public CBaseUIButton {
+         // draw nothing
+     }
+ 
++    void updateInput(CBaseUIEventCtx &c) override {
++        if(this->isPointInCircle(mouse->getPos())) {
++            CBaseUIButton::updateInput(c);
++            return;
++        }
++
++        // outside the circular emblem: update hover-loss/frame stamp without registering a rect hit in the corners
++        const McRect savedRect = this->rect;
++        this->rect = McRect(-100000.f, -100000.f, 0.f, 0.f);
++        CBaseUIButton::updateInput(c);
++        this->rect = savedRect;
++    }
++
+     void onMouseInside() override {
+         this->mm->sizeAddAnim.set(0.12f, 0.15f, anim::QuadInOut);
+ 
+@@ -96,6 +110,13 @@ class MainMenu::CubeButton final : public CBaseUIButton {
+     }
+ 
+    private:
++    [[nodiscard]] bool isPointInCircle(vec2 pt) const {
++        const vec2 center = this->getRect().getCenter();
++        const f32 hitRadius = this->getSize().x * (this->bMouseInside ? 0.5f : 0.495f);
++        const vec2 delta = pt - center;
++        return (delta.x * delta.x + delta.y * delta.y) <= (hitRadius * hitRadius);
++    }
++
+     MainMenu *mm;
+ };
+ 
+@@ -204,6 +225,10 @@ MainMenu::MainMenu() : UIScreen() {
+     this->nowPlaying = new mainmenu::NowPlaying(this);
+     this->addBaseUIElement(this->nowPlaying);
+ 
++    this->userCardUid = BanchoState::get_uid();
++    this->userCard = new UserCard(this->userCardUid);
++    this->addBaseUIElement(this->userCard);
++
+     this->onlineBeatmapsButton = new UIButtonVertical(0, 0, 0, 0, "mainmenu_online_beatmaps", _("Online Beatmaps"));
+     this->onlineBeatmapsButton->setFont(osu->getSubTitleFont());
+     this->onlineBeatmapsButton->setDrawBackground(false);
+@@ -212,10 +237,12 @@ MainMenu::MainMenu() : UIScreen() {
+ 
+     this->discordButton = new UIButtonWithIcon(NEOMOD_DOMAIN "/discord", Icons::DISCORD);
+     this->discordButton->setClickCallback([]() { env->openURLInDefaultBrowser("https://" NEOMOD_DOMAIN "/discord"); });
++    this->discordButton->setVisible(false);
+     this->addBaseUIElement(this->discordButton);
+ 
+     this->twitterButton = new UIButtonWithIcon("@PlayNeomod", Icons::TWITTER);
+     this->twitterButton->setClickCallback([]() { env->openURLInDefaultBrowser("https://x.com/PlayNeomod"); });
++    this->twitterButton->setVisible(false);
+     this->addBaseUIElement(this->twitterButton);
+     cv::adblock.setCallback(SA::MakeDelegate<&MainMenu::onAdblockChangeCallback>(this));
+ 
+@@ -507,7 +534,7 @@ std::pair<bool, float> MainMenu::getTimingpointPulseAmount() {
+     return {true, pulse};
+ }
+ 
+-// the cube
++// osu!stable circular pink "osu!" emblem with beat-reactive radial visualizer
+ void MainMenu::drawMainButton() {
+     const auto [haveTimingpoints, pulse] = this->getTimingpointPulseAmount();
+ 
+@@ -517,116 +544,173 @@ void MainMenu::drawMainButton() {
+     size += size * (f32)this->sizeAddAnim;
+     size *= (f32)this->startupAnim;
+ 
+-    const McRect mainButtonRect{this->vCenter.x - size.x / 2.0f - this->centerOffsetAnim,
+-                                this->vCenter.y - size.y / 2.0f, size.x, size.y};
+-
+-    // draw main button cube
+-    bool drawing_full_cube =
+-        (this->menuAnim > 0.0f && this->menuAnim != 1.0f) || (haveTimingpoints && this->friendAnimPercent > 0.0f);
++    const f32 outerRadius = size.x * 0.5f;
++    if(outerRadius <= 1.f) return;
+ 
+-    float inset = 0.0f;
+-    if(drawing_full_cube) {
+-        inset = (1.0f - 0.5f * this->friendAnimPercent);
+-        osu->getMainMenuFramebuffer()->enable();
++    const vec2 center{this->vCenter.x - (f32)this->centerOffsetAnim, this->vCenter.y};
++    const f32 dpiScale = Osu::getUIScale();
++    const f32 animScale = (this->vSize.x > 0.f) ? (size.x / this->vSize.x) : 1.f;
++    const f32 ringThickness = 14.0f * dpiScale * animScale;
++    const f32 innerRadius = Mc::max(1.f, outerRadius - ringThickness);
+ 
+-        g->setBlendMode(DrawBlendMode::PREMUL_ALPHA);
+-
+-        // avoid ugly aliasing with rotation
+-        g->setAntialiasing(true);
+-        g->setDepthBuffer(true);
+-        g->clearDepthBuffer();
+-        g->setCulling(true);
+-
+-        g->push3DScene(mainButtonRect);
+-        g->offset3DScene(0, 0, mainButtonRect.getWidth() / 2.f);
+-
+-        float friendRotation = 0.0f;
+-        float friendTranslationX = 0.0f;
+-        float friendTranslationY = 0.0f;
+-        if(haveTimingpoints && this->friendAnimPercent > 0.0f) {
+-            const float customPulse = 1.0f - std::abs(pulse - 0.5f) / 0.5f;
+-            const float anim1 = std::lerp((1.0f - customPulse) * (1.0f - customPulse), (1.0f - customPulse), 0.25f);
+-            const float anim2 = anim1 * (this->animBeatCounter % 2 == 1 ? 1.0f : -1.0f);
+-            const float anim3 = anim1;
+-
+-            friendRotation = anim2 * 13;
+-            friendTranslationX = -anim2 * mainButtonRect.getWidth() * 0.175f;
+-            friendTranslationY = anim3 * mainButtonRect.getWidth() * 0.10f;
+-
+-            friendRotation *= this->friendAnimPercent;
+-            friendTranslationX *= this->friendAnimPercent;
+-            friendTranslationY *= this->friendAnimPercent;
++    const auto *music = osu->getMusicTrack();
++    const bool musicPlaying = music && music->isPlaying();
++    const f64 spectrumTime = musicPlaying ? (music->getTime() * 0.001) : engine->getTime();
++    const f32 beatEnergy =
++        haveTimingpoints ? std::pow(Mc::clamp(1.0f - pulse, 0.0f, 1.0f), 1.6f) : (1.0f - pulse) * 0.35f;
++
++    const auto addCircleFan = [](VertexArrayObject &vao, vec2 c, f32 r, int segments) {
++        vao.addVertex(c.x, c.y);
++        for(int i = 0; i <= segments; i++) {
++            const f32 a = (2.0f * PI_F * (f32)i) / (f32)segments;
++            vao.addVertex(c.x + r * std::cos(a), c.y + r * std::sin(a));
+         }
+-
+-        g->translate3DScene(friendTranslationX, friendTranslationY, 0);
+-        g->rotate3DScene(this->menuAnim1 * 360.0f, this->menuAnim2 * 360.0f, this->menuAnim3 * 360.0f + friendRotation);
+-    }
+-
+-    const Color cubeColor =
+-        argb(cv::main_menu_alpha.getFloat(), std::lerp(0.0f, 0.5f, this->friendAnimPercent),
+-             std::lerp(0.0f, 0.768f, this->friendAnimPercent), std::lerp(0.0f, 0.965f, this->friendAnimPercent));
+-    const Color cubeBorderColor =
+-        argb(1.0f, std::lerp(1.0f, 0.5f, this->friendAnimPercent), std::lerp(1.0f, 0.768f, this->friendAnimPercent),
+-             std::lerp(1.0f, 0.965f, this->friendAnimPercent));
+-
+-    const auto thickRect = Graphics::RectOptions{.x = mainButtonRect.getX() + inset,
+-                                                 .y = mainButtonRect.getY() + inset,
+-                                                 .width = mainButtonRect.getWidth() - 2 * inset,
+-                                                 .height = mainButtonRect.getHeight() - 2 * inset,
+-                                                 .lineThickness = 2.0f};
+-
+-    const auto drawSide = [&] {
+-        g->pushTransform();
+-        g->translate(0, 0, inset);
+-        g->setColor(cubeColor);
+-        g->fillRectf(thickRect.x, thickRect.y, thickRect.width, thickRect.height);
+-        g->translate(0, 0, -0.2f);  // move the border slightly towards the camera to prevent Z fighting
+-        g->setColor(cubeBorderColor);
+-        g->drawRectf(thickRect);
+-        g->popTransform();
+     };
+ 
+-    // front side
+-    drawSide();
++    const auto drawVectorEmblem = [&] {
++        // 1. Beat-reactive radial spectrum / visualizer bars around the perimeter
++        {
++            constexpr int NUM_BARS = 68;
++            const f32 barBaseRadius = outerRadius - 2.0f * dpiScale * animScale;
++            const f32 halfWidth = Mc::max(1.2f, 2.3f * dpiScale * animScale);
++            const f32 minBarLen = 5.0f * dpiScale * animScale;
++            const f32 maxBarGain = (musicPlaying ? 44.0f : 10.0f) * dpiScale * animScale;
++
++            auto barsVao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
++            barsVao->reserve(NUM_BARS * 6);
++
++            for(int i = 0; i < NUM_BARS; i++) {
++                const f32 angle = (2.0f * PI_F * (f32)i) / (f32)NUM_BARS;
++                const f32 ca = std::cos(angle);
++                const f32 sa = std::sin(angle);
++                const f32 tx = -sa * halfWidth;
++                const f32 ty = ca * halfWidth;
++
++                const f32 wave1 = 0.5f + 0.5f * std::sin(angle * 4.0f + (f32)(spectrumTime * 3.8));
++                const f32 wave2 = 0.5f + 0.5f * std::cos(angle * 7.0f - (f32)(spectrumTime * 6.2));
++                const f32 wave3 = 0.5f + 0.5f * std::sin(angle * 13.0f + (f32)(spectrumTime * 9.5));
++                const f32 harmonic = 0.45f * wave1 + 0.35f * wave2 + 0.20f * wave3;
++                const f32 energy = musicPlaying ? (0.25f + 0.75f * beatEnergy) * (0.30f + 0.70f * harmonic)
++                                                : (0.25f + 0.35f * harmonic);
++                const f32 barLen = minBarLen + maxBarGain * energy;
++
++                const vec2 p0{center.x + ca * barBaseRadius - tx, center.y + sa * barBaseRadius - ty};
++                const vec2 p1{center.x + ca * barBaseRadius + tx, center.y + sa * barBaseRadius + ty};
++                const vec2 p2{center.x + ca * (barBaseRadius + barLen) + tx,
++                              center.y + sa * (barBaseRadius + barLen) + ty};
++                const vec2 p3{center.x + ca * (barBaseRadius + barLen) - tx,
++                              center.y + sa * (barBaseRadius + barLen) - ty};
++
++                const f32 alpha = Mc::clamp((0.26f + 0.42f * energy) * (f32)this->startupAnim, 0.0f, 0.85f);
++                const u8 aByte = (u8)std::round(alpha * 255.0f);
++                const Color barColor = (i % 2 == 0) ? rgba(255, 255, 255, aByte) : rgba(255, 175, 218, aByte);
++
++                barsVao->addVertex(p0);
++                barsVao->addColor(barColor);
++                barsVao->addVertex(p1);
++                barsVao->addColor(barColor);
++                barsVao->addVertex(p2);
++                barsVao->addColor(barColor);
++
++                barsVao->addVertex(p0);
++                barsVao->addColor(barColor);
++                barsVao->addVertex(p2);
++                barsVao->addColor(barColor);
++                barsVao->addVertex(p3);
++                barsVao->addColor(barColor);
++            }
+ 
+-    // friend
+-    if(this->friendAnimPercent > 0.0f) {
+-        if(drawing_full_cube) {
+-            g->setCulling(false);  // ears get culled when rotating otherwise
+-        }
+-        this->drawFriend(mainButtonRect, pulse, haveTimingpoints);
+-        if(drawing_full_cube) {
+-            g->setCulling(true);
++            g->setColor(Colors::WHITE);
++            g->drawVAO(barsVao.get());
+         }
+-    }
+ 
+-    // neomod/server logo
+-    this->drawLogoImage(mainButtonRect);
++        // 2. Subtle outer shadow behind the white ring
++        {
++            auto shadowVao = VertexArrayObject::temp(DrawPrimitive::TRIANGLE_FAN);
++            addCircleFan(*shadowVao, center, outerRadius + 5.0f * dpiScale * animScale, 96);
++            g->setColor(rgba(0, 0, 0, 65));
++            g->drawVAO(shadowVao.get());
++        }
+ 
+-    if(drawing_full_cube) {
+-        // back side
+-        g->rotate3DScene(0, -180, 0);
+-        drawSide();
++        // 3. Crisp thick white outer ring
++        {
++            auto ringVao = VertexArrayObject::temp(DrawPrimitive::TRIANGLE_FAN);
++            addCircleFan(*ringVao, center, outerRadius, 96);
++            g->setColor(Colors::WHITE);
++            g->drawVAO(ringVao.get());
++        }
+ 
+-        // right, left, top and bottom sides
+-        for(const vec3 rot : {vec3(0, 90, 0), vec3(0, -90, 0), vec3(90, 0, 0), vec3(-90, 0, 0)}) {
+-            g->offset3DScene(0, 0, (rot.x != 0 ? mainButtonRect.getHeight() : mainButtonRect.getWidth()) / 2);
+-            g->rotate3DScene(rot.x, rot.y, rot.z);
+-            drawSide();
+-            g->rotate3DScene(-rot.x, -rot.y, -rot.z);
+-            g->offset3DScene(0, 0, 0);
++        // 4. Vibrant osu! pink circular disc
++        {
++            auto discVao = VertexArrayObject::temp(DrawPrimitive::TRIANGLE_FAN);
++            addCircleFan(*discVao, center, innerRadius, 96);
++            g->setColor(rgb(240, 102, 166));
++            g->drawVAO(discVao.get());
+         }
+ 
+-        g->pop3DScene();
++        // 5. Subtle geometric inner darker-pink & highlight facets (all vertices inside innerRadius -> convexly clipped)
++        {
++            const auto polar = [&](f32 deg, f32 frac) -> vec2 {
++                const f32 rad = deg * (PI_F / 180.0f);
++                const f32 r = innerRadius * frac;
++                return {center.x + r * std::cos(rad), center.y + r * std::sin(rad)};
++            };
++
++            auto facetVao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
++            const auto addTri = [&](vec2 a, vec2 b, vec2 c, Color col) {
++                facetVao->addVertex(a);
++                facetVao->addColor(col);
++                facetVao->addVertex(b);
++                facetVao->addColor(col);
++                facetVao->addVertex(c);
++                facetVao->addColor(col);
++            };
++
++            addTri(polar(-22.f, 0.995f), polar(112.f, 0.995f), polar(210.f, 0.25f), rgba(206, 62, 130, 110));
++            addTri(polar(108.f, 0.995f), polar(212.f, 0.995f), polar(-35.f, 0.20f), rgba(190, 48, 116, 95));
++            addTri(polar(-72.f, 0.995f), polar(38.f, 0.995f), polar(150.f, 0.35f), rgba(220, 74, 144, 75));
++            addTri(polar(185.f, 0.995f), polar(305.f, 0.995f), polar(65.f, 0.22f), rgba(255, 148, 200, 60));
+ 
+-        g->setCulling(false);
+-        g->setDepthBuffer(false);
+-        g->setAntialiasing(false);
++            g->setColor(Colors::WHITE);
++            g->drawVAO(facetVao.get());
++        }
++    };
+ 
++    if(RenderTarget *fb = osu->getMainMenuFramebuffer(); fb && fb->isReady()) {
++        fb->enable();
++        g->setBlendMode(DrawBlendMode::PREMUL_ALPHA);
++        g->setAntialiasing(true);
++        drawVectorEmblem();
++        g->setAntialiasing(false);
++        g->setBlendMode(DrawBlendMode::PREMUL_COLOR);
++        fb->disable();
++        fb->draw(0, 0);
+         g->setBlendMode(DrawBlendMode::ALPHA);
++    } else {
++        drawVectorEmblem();
++    }
+ 
+-        osu->getMainMenuFramebuffer()->disable();
+-        osu->getMainMenuFramebuffer()->draw(0, 0);
++    // 6. Bold centered "osu!" wordmark in crisp white with subtle soft drop shadow
++    if(McFont *titleFont = osu->getTitleFont(); titleFont && titleFont->isReady()) {
++        constexpr std::string_view wordmark = "osu!";
++        const f32 strW = titleFont->getStringWidth(wordmark);
++        const f32 strH = titleFont->getStringHeight(wordmark);
++        if(strW > 0.f && strH > 0.f) {
++            const f32 fontScale = (innerRadius * 1.42f) / strW;
++            const f32 drawX = center.x - (strW * fontScale) * 0.5f;
++            const f32 baseline = center.y + (strH * fontScale) * 0.42f;
++            g->pushTransform();
++            {
++                g->scale(fontScale, fontScale);
++                g->translate(std::round(drawX), std::round(baseline));
++                g->drawString(titleFont, wordmark,
++                              TextFX{.col_text = Colors::WHITE,
++                                     .col_shadow = argb(0.45f, 0.40f, 0.04f, 0.22f),
++                                     .offs_px = std::round(3.0f * dpiScale),
++                                     .shadow_softness_px = 2.5f * dpiScale});
++            }
++            g->popTransform();
++        }
+     }
+ }
+ 
+@@ -674,6 +758,25 @@ void MainMenu::draw() {
+         }
+     }
+ 
++    // osu!stable top and bottom translucent bars
++    {
++        const f32 dpiScale = Osu::getUIScale();
++        const vec2 screenSize = osu->getVirtScreenSize();
++        const f32 topBarHeight = std::round(68.f * dpiScale);
++        const f32 hairline = Mc::max(1.f, std::round(dpiScale));
++
++        g->setColor(rgba(8, 10, 16, 170));
++        g->fillRectf(0.f, 0.f, screenSize.x, topBarHeight);
++        g->setColor(rgba(255, 255, 255, 24));
++        g->fillRectf(0.f, topBarHeight - hairline, screenSize.x, hairline);
++
++        const f32 bottomBarHeight = Mc::max(std::round(28.f * dpiScale), this->versionButton->getSize().y);
++        g->setColor(rgba(8, 10, 16, 155));
++        g->fillRectf(0.f, screenSize.y - bottomBarHeight, screenSize.x, bottomBarHeight);
++        g->setColor(rgba(255, 255, 255, 20));
++        g->fillRectf(0.f, screenSize.y - bottomBarHeight, screenSize.x, hairline);
++    }
++
+     // draw notification arrow for changelog (version button)
+     if(this->drawVersionNotificationArrow) {
+         float animation = std::fmod((float)(engine->getTime()) * 3.2f, 2.0f);
+@@ -802,6 +905,11 @@ void MainMenu::tick() {
+         this->versionButton->setTextColor(rgb(255, 255, 255))->setText(versionString);
+     }
+ 
++    if(const i32 uid = BanchoState::get_uid(); uid != this->userCardUid) {
++        this->userCardUid = uid;
++        this->userCard->setID(uid);
++    }
++
+     this->updateLayout();
+ 
+     // handle automatic menu closing
+@@ -913,26 +1021,30 @@ void MainMenu::tick() {
+             break;
+     }
+ 
+-    // shuffle songs (not a held selection)
++    // shuffle songs (not a held selection, and not explicitly stopped by the user)
+     if(auto *music = osu->getMusicTrack(); soundEngine->isReady() && !music->isHeld()) {
+-        auto *map_iface = osu->getMapInterface();
++        if(music->isPlaying()) this->bMusicStoppedByUser = false;
+ 
+-        if(music->isEmpty()) {
+-            this->selectRandomBeatmap();
+-        } else if(!music->isLoading()) {
+-            if(!music->isReady() || music->isFinished()) {
++        if(!this->bMusicStoppedByUser) {
++            auto *map_iface = osu->getMapInterface();
++
++            if(music->isEmpty()) {
+                 this->selectRandomBeatmap();
+-            } else if(music->isPlaying()) {
+-                // NOTE: We set this every frame, because music loading isn't instant
+-                if(music->isLooped()) {
+-                    music->setLoop(false);
+-                }
++            } else if(!music->isLoading()) {
++                if(!music->isReady() || music->isFinished()) {
++                    this->selectRandomBeatmap();
++                } else if(music->isPlaying()) {
++                    // NOTE: We set this every frame, because music loading isn't instant
++                    if(music->isLooped()) {
++                        music->setLoop(false);
++                    }
+ 
+-                // load timing points if needed
+-                // XXX: file io, don't block main thread
+-                auto *map = map_iface->getBeatmapMutable();
+-                if(map && map->getTimingpoints().empty()) {
+-                    map->loadMetadata(false);
++                    // load timing points if needed
++                    // XXX: file io, don't block main thread
++                    auto *map = map_iface->getBeatmapMutable();
++                    if(map && map->getTimingpoints().empty()) {
++                        map->loadMetadata(false);
++                    }
+                 }
+             }
+         }
+@@ -982,6 +1094,7 @@ void MainMenu::updateInput(CBaseUIEventCtx &c) {
+ }
+ 
+ void MainMenu::selectRandomBeatmap() {
++    this->bMusicStoppedByUser = false;
+     if(db->isFinished() && !db->getBeatmapSets().empty() && ui->getSongBrowser()->isCarouselBuilt()) {
+         if(ui->getSongBrowser()->selectRandomBeatmap()) {
+             this->playPickFromStart();
+@@ -1063,6 +1176,7 @@ void MainMenu::selectRandomBeatmap() {
+ }
+ 
+ void MainMenu::selectPreviousRandomBeatmap() {
++    this->bMusicStoppedByUser = false;
+     // (only one of the two histories has anything in it: the preloaded maps are gone once the database is loaded)
+     if(!this->previousPreloadedMaps.empty()) {
+         BeatmapDifficulty *previous = this->previousPreloadedMaps.back();
+@@ -1082,10 +1196,23 @@ void MainMenu::playPickFromStart() {
+ }
+ 
+ void MainMenu::restartMusic() {
++    this->bMusicStoppedByUser = false;
++    MusicTrack *music = osu->getMusicTrack();
++    if(!music->isReady()) return;
++
++    if(!music->isPlaying()) {
++        music->play();
++    } else {
++        music->setPosition(0);
++    }
++}
++
++void MainMenu::stopMusic() {
++    this->bMusicStoppedByUser = true;
+     MusicTrack *music = osu->getMusicTrack();
+     if(!music->isReady()) return;
+ 
+-    if(!music->isPlaying()) music->play();
++    music->pause();
+     music->setPosition(0);
+ }
+ 
+@@ -1095,18 +1222,23 @@ void MainMenu::onKeyDown(KeyboardEvent &e) {
+ 
+     if(!ui->getOptionsOverlay()->isMouseInside()) {
+         const bool shiftF2 = e == KEY_F2 && keyboard->isShiftDown();
+-        if(e == KEY_PREV || e == KEY_LEFT || shiftF2) {
++        if(e == KEY_PREV || e == KEY_LEFT || shiftF2 || e == KEY_Z) {
+             this->selectPreviousRandomBeatmap();
+-        } else if(e == KEY_NEXT || e == KEY_RIGHT || e == KEY_F2) {
++        } else if(e == KEY_NEXT || e == KEY_RIGHT || e == KEY_F2 || e == KEY_B) {
+             this->selectRandomBeatmap();
+         }
+-        if(e == KEY_PLAYPAUSE || (e == KEY_PLAY && !osu->getMusicTrack()->isPlaying()) ||
+-           (e == KEY_STOP && osu->getMusicTrack()->isPlaying())) {
++        if(e == KEY_X && !this->menuElementsVisible) {
++            this->restartMusic();
++        }
++        if(e == KEY_V || e == KEY_STOP) {
++            this->stopMusic();
++        }
++        if(e == KEY_C || e == KEY_PLAYPAUSE || (e == KEY_PLAY && !osu->getMusicTrack()->isPlaying())) {
+             osu->getMusicTrack()->togglePause();
+         }
+     }
+ 
+-    if(e == KEY_C || e == KEY_F4) {
++    if(e == KEY_F4) {
+         osu->getMusicTrack()->togglePause();
+     }
+ 
+@@ -1139,6 +1271,11 @@ void MainMenu::onButtonChange(ButtonEvent &ev) {
+ }
+ 
+ void MainMenu::onResolutionChange(vec2 /*newResolution*/) {
++    if(const i32 uid = BanchoState::get_uid(); uid != this->userCardUid) {
++        this->userCardUid = uid;
++        this->userCard->setID(uid);
++    }
++
+     this->updateLayout();
+     this->setMenuElementsVisible(this->menuElementsVisible);
+ }
+@@ -1172,7 +1309,12 @@ CBaseUIContainer *MainMenu::setVisible(bool visible) {
+             BANCHO::Net::send_packet(packet);
+         }
+ 
+-        this->updateLayout();
++        if(const i32 uid = BanchoState::get_uid(); uid != this->userCardUid) {
++        this->userCardUid = uid;
++        this->userCard->setID(uid);
++    }
++
++    this->updateLayout();
+ 
+         this->menuAnimDuration = 15.0f;
+         this->menuAnimTime = engine->getTime() + this->menuAnimDuration;
+@@ -1202,8 +1344,20 @@ void MainMenu::updateLayout() {
+     this->cube->setRelPos(this->vCenter - this->vSize / 2.0f - vec2((f32)this->centerOffsetAnim, 0.0f));
+     this->cube->setSize(this->vSize);
+ 
++    const f32 topBarHeight = std::round(68.f * dpiScale);
++
+     this->nowPlaying->updateLayout();
+-    this->nowPlaying->setRelPos(screenSize.x - this->nowPlaying->getSize().x - 12 * dpiScale, 12 * dpiScale);
++    this->nowPlaying->setRelPos(screenSize.x - this->nowPlaying->getSize().x - std::round(8.f * dpiScale),
++                                std::round(3.f * dpiScale));
++
++    {
++        const f32 cardHeight = std::round(60.f * dpiScale);
++        const f32 cardWidth = Mc::min(
++            std::round(270.f * dpiScale),
++            Mc::max(cardHeight, screenSize.x - this->nowPlaying->getSize().x - 24.f * dpiScale));
++        this->userCard->setSize(cardWidth, cardHeight);
++        this->userCard->setRelPos(std::round(8.f * dpiScale), std::round((topBarHeight - cardHeight) * 0.5f));
++    }
+ 
+     const f32 updateBtnWidth =
+         this->updateAvailableButton->getFont()->getStringWidth(this->updateAvailableButton->getText()) + 50 * dpiScale;
+@@ -1226,7 +1380,7 @@ void MainMenu::updateLayout() {
+         this->noThreadsWarning->setSizeX(screenSize.x * 0.45f);
+         this->noThreadsWarning->setText(
+             _("Your browser doesn't support multithreaded WebAssembly, so performance will be worse than usual."));
+-        this->noThreadsWarning->setRelPos(12 * dpiScale, 12 * dpiScale);
++        this->noThreadsWarning->setRelPos(12 * dpiScale, topBarHeight + 8 * dpiScale);
+     }
+ 
+     this->onlineBeatmapsButton->onResized();
+@@ -1517,10 +1671,9 @@ void MainMenu::onVersionPressed() {
+     ui->setScreen(ui->getAboutScreen());
+ }
+ 
+-void MainMenu::onAdblockChangeCallback(float value) {
+-    const bool adblockEnabled = !!static_cast<int>(value);
+-    this->discordButton->setVisible(!adblockEnabled);
+-    this->twitterButton->setVisible(!adblockEnabled);
++void MainMenu::onAdblockChangeCallback(float /*value*/) {
++    this->discordButton->setVisible(false);
++    this->twitterButton->setVisible(false);
+ }
+ 
+ void MainMenu::submitSongsFolderEnum() {
+diff --git a/src/App/Neomod/MainMenu.h b/src/App/Neomod/MainMenu.h
+index 08eaf00..f11a281 100644
+--- a/src/App/Neomod/MainMenu.h
++++ b/src/App/Neomod/MainMenu.h
+@@ -29,6 +29,7 @@ class CBaseUIContainer;
+ class UIButton;
+ class UIButtonWithIcon;
+ class UIButtonVertical;
++class UserCard;
+ 
+ class MainMenu final : public UIScreen, public MouseListener {
+     NOCOPY_NOMOVE(MainMenu)
+@@ -46,6 +47,8 @@ class MainMenu final : public UIScreen, public MouseListener {
+     // both play the current song again when there's no other one to go to
+     void selectRandomBeatmap();
+     void selectPreviousRandomBeatmap();
++    void restartMusic();
++    void stopMusic();
+ 
+     void onKeyDown(KeyboardEvent &e) override;
+ 
+@@ -67,10 +70,9 @@ class MainMenu final : public UIScreen, public MouseListener {
+     void drawMainButton();
+     void drawLogoImage(const McRect &mainButtonRect);
+     void drawFriend(const McRect &mainButtonRect, float pulse, bool haveTimingpoints);
+-    std::pair<bool, float> getTimingpointPulseAmount();  // for main menu cube anim
++    std::pair<bool, float> getTimingpointPulseAmount();  // for main menu logo anim
+     void updateLayout();
+     void updateStoryboard();
+-    void restartMusic();
+     // the menu plays its picks from the start, over the song browser's preview rule (the first one from its restart
+     // point with start_first_main_menu_song_at_preview_point)
+     void playPickFromStart();
+@@ -108,6 +110,8 @@ class MainMenu final : public UIScreen, public MouseListener {
+     std::array<MainButton *, (size_t)MainButtonType::COUNT> menuElements;
+ 
+     neomod::mainmenu::NowPlaying *nowPlaying;
++    UserCard *userCard{nullptr};
++    i32 userCardUid{-1};
+     neomod::mainmenu::WrappedText *tipLabel{nullptr};
+     neomod::mainmenu::WrappedText *noThreadsWarning{nullptr};
+     std::unique_ptr<UIButton> updateAvailableButton{nullptr};
+@@ -158,6 +162,7 @@ class MainMenu final : public UIScreen, public MouseListener {
+     // the preloaded difficulties that played before the current one, for going back while the database isn't loaded
+     std::vector<BeatmapDifficulty *> previousPreloadedMaps;
+     bool firstPick{true};
++    bool bMusicStoppedByUser{false};
+ 
+     const DatabaseBeatmap *storyboardMap{nullptr};
+     const DatabaseBeatmap *shownStoryboardMap{nullptr};
+diff --git a/src/App/Neomod/MainMenuNowPlaying.cpp b/src/App/Neomod/MainMenuNowPlaying.cpp
+index 95ee7dc..34fe49f 100644
+--- a/src/App/Neomod/MainMenuNowPlaying.cpp
++++ b/src/App/Neomod/MainMenuNowPlaying.cpp
+@@ -27,16 +27,15 @@ namespace neomod::mainmenu {
+ namespace {
+ 
+ // panel geometry, in virtual-screen pixels at scale=1 (multiplied by Osu::getUIScale())
+-constexpr f32 PANEL_MAX_WIDTH{400.f};
++constexpr f32 PANEL_MAX_WIDTH{420.f};
+ constexpr f32 PAD{8.f};
+-constexpr f32 TITLE_HEIGHT{32.f};  // with the progress line below it, all there is of the panel while it's collapsed
+-constexpr f32 ICON_GAP{8.f};
+-constexpr f32 PIN_WIDTH{28.f};
+-constexpr f32 BUTTON_HEIGHT{36.f};
+-constexpr f32 SIDE_BUTTON_WIDTH{44.f};
+-constexpr f32 MAIN_BUTTON_WIDTH{52.f};
+-constexpr f32 SEEK_HEIGHT{14.f};  // the clickable strip along the bottom edge, the bar itself is at its bottom
+-constexpr f32 SEEK_BAR_HEIGHT{5.f};
++constexpr f32 TITLE_HEIGHT{24.f};  // with the progress line below it, all there is of the panel while it's collapsed
++constexpr f32 ICON_GAP{6.f};
++constexpr f32 PIN_WIDTH{22.f};
++constexpr f32 BUTTON_HEIGHT{28.f};
++constexpr f32 TRANSPORT_BUTTON_WIDTH{34.f};
++constexpr f32 SEEK_HEIGHT{10.f};  // the clickable strip along the bottom edge, the bar itself is at its bottom
++constexpr f32 SEEK_BAR_HEIGHT{4.f};
+ constexpr f32 COLLAPSED_BAR_HEIGHT{2.f};
+ 
+ // unless it's pinned open, the panel collapses into its title when left alone
+@@ -97,20 +96,22 @@ void NowPlaying::SeekBar::draw() {
+         std::round(std::lerp(COLLAPSED_BAR_HEIGHT, SEEK_BAR_HEIGHT, (f32)this->panel.expandAnim) * scale);
+     const McRect &rect = this->getRect();
+     const f32 y = rect.getMaxY() - barHeight;
+-    const auto fill = [&](f32 width, f32 alpha) {
+-        g->setColor(argb(alpha, 1.f, 1.f, 1.f));
++    const auto fill = [&](f32 width, Color color) {
++        g->setColor(color);
+         g->fillRectf(rect.getX(), y, width, barHeight);
+     };
+ 
+-    fill(rect.getWidth(), this->isMouseInside() || this->bActive ? 0.3f : 0.15f);
++    fill(rect.getWidth(), argb(this->isMouseInside() || this->bActive ? 0.30f : 0.16f, 1.f, 1.f, 1.f));
+ 
+     const MusicTrack *music = osu->getMusicTrack();
+     if(!music->isReady() || music->getLengthMS() == 0) return;
+ 
+     // how far a click would seek
+-    if(this->isMouseInside() && !this->bActive) fill(rect.getWidth() * this->getCursorPercent(), 0.25f);
++    if(this->isMouseInside() && !this->bActive) {
++        fill(rect.getWidth() * this->getCursorPercent(), argb(0.28f, 1.f, 1.f, 1.f));
++    }
+ 
+-    fill(rect.getWidth() * (f32)this->getShownPercent(*music), 0.9f);
++    fill(rect.getWidth() * (f32)this->getShownPercent(*music), rgba(240, 102, 166, 235));
+ }
+ 
+ void NowPlaying::SeekBar::updateInput(CBaseUIEventCtx &c) {
+@@ -178,20 +179,31 @@ NowPlaying::NowPlaying(MainMenu *mm)
+     this->iconFont = osu->getFontIcons();
+ 
+     this->pinButton = new PinButton();
+-    this->pinButton->setIconHeight(0.45f);
++    this->pinButton->setIconHeight(0.42f);
+     this->addBaseUIElement(this->pinButton);
+ 
+     this->prevButton = new UIIconButton(Icons::STEP_BACKWARD, "mainmenu_prev");
+-    this->prevButton->setIconHeight(0.5f);
++    this->prevButton->setIconHeight(0.50f)->setTooltipText(_("Previous track (Z)"));
+     this->prevButton->setClickCallback([mm] { mm->selectPreviousRandomBeatmap(); });
+     this->addBaseUIElement(this->prevButton);
+ 
+-    this->pauseButton = new PauseButton("mainmenu_pause");
+-    this->pauseButton->setIconHeight(0.62f);
++    this->playButton = new UIIconButton(Icons::PLAY, "mainmenu_play");
++    this->playButton->setIconHeight(0.54f)->setTooltipText(_("Play / Restart (X)"));
++    this->playButton->setClickCallback([mm] { mm->restartMusic(); });
++    this->addBaseUIElement(this->playButton);
++
++    this->pauseButton = new UIIconButton(Icons::PAUSE, "mainmenu_pause");
++    this->pauseButton->setIconHeight(0.50f)->setTooltipText(_("Pause / Resume (C)"));
++    this->pauseButton->setClickCallback([] { osu->getMusicTrack()->togglePause(); });
+     this->addBaseUIElement(this->pauseButton);
+ 
++    this->stopButton = new UIIconButton(Icons::STOP, "mainmenu_stop");
++    this->stopButton->setIconHeight(0.48f)->setTooltipText(_("Stop (V)"));
++    this->stopButton->setClickCallback([mm] { mm->stopMusic(); });
++    this->addBaseUIElement(this->stopButton);
++
+     this->nextButton = new UIIconButton(Icons::STEP_FORWARD, "mainmenu_next");
+-    this->nextButton->setIconHeight(0.5f);
++    this->nextButton->setIconHeight(0.50f)->setTooltipText(_("Next track (B)"));
+     this->nextButton->setClickCallback([mm] { mm->selectRandomBeatmap(); });
+     this->addBaseUIElement(this->nextButton);
+ 
+@@ -227,7 +239,9 @@ void NowPlaying::tick() {
+     // the controls are only there while (partly) unrolled, and the seek bar only takes input once it's all the way
+     const bool unrolled = this->expandAnim > 0.f;
+     this->prevButton->setVisible(unrolled);
++    this->playButton->setVisible(unrolled);
+     this->pauseButton->setVisible(unrolled);
++    this->stopButton->setVisible(unrolled);
+     this->nextButton->setVisible(unrolled);
+     this->seekBar->setEnabled(this->expandAnim >= 1.f);
+ 
+@@ -261,12 +275,14 @@ void NowPlaying::updateLayout() {
+     const f32 pinWidth = std::round(PIN_WIDTH * scale);
+     this->pinButton->setRelPos(width - border - pinWidth, 0)->setSize(pinWidth, titleHeight);
+ 
+-    const f32 mainWidth = std::round(MAIN_BUTTON_WIDTH * scale);
+-    const f32 sideWidth = std::round(SIDE_BUTTON_WIDTH * scale);
+-    const f32 mainX = std::round((width - mainWidth) / 2.f);
+-    this->pauseButton->setRelPos(mainX, titleHeight)->setSize(mainWidth, buttonHeight);
+-    this->prevButton->setRelPos(mainX - sideWidth, titleHeight)->setSize(sideWidth, buttonHeight);
+-    this->nextButton->setRelPos(mainX + mainWidth, titleHeight)->setSize(sideWidth, buttonHeight);
++    const f32 btnWidth = std::round(TRANSPORT_BUTTON_WIDTH * scale);
++    const f32 startX = std::round((width - btnWidth * 5.f) / 2.f);
++    UIIconButton *const buttons[5] = {
++        this->prevButton, this->playButton, this->pauseButton, this->stopButton, this->nextButton,
++    };
++    for(int i = 0; i < 5; i++) {
++        buttons[i]->setRelPos(startX + btnWidth * (f32)i, titleHeight)->setSize(btnWidth, buttonHeight);
++    }
+ 
+     // the bottom edge moves down as the panel unrolls, and the seek bar with it
+     this->seekBar->setRelPos(border, this->getSize().y - border - seekHeight)
+@@ -281,10 +297,10 @@ void NowPlaying::draw() {
+     const f32 scale = Osu::getUIScale();
+     const McRect &rect = this->getRect();
+ 
+-    // like the online beatmaps screen's preview panel
+-    g->setColor(rgb(15, 15, 15).setA(0.85f));
++    // dark translucent osu!stable top-bar panel look
++    g->setColor(rgba(10, 12, 18, 175));
+     g->fillRect(rect);
+-    g->setColor(rgb(80, 80, 80));
++    g->setColor(rgba(255, 255, 255, 28));
+     g->drawRectf(Graphics::RectOptions{.x = rect.getX() + scale / 2.f,
+                                        .y = rect.getY() + scale / 2.f,
+                                        .width = rect.getWidth() - scale,
+@@ -297,7 +313,7 @@ void NowPlaying::draw() {
+     {
+         // fades in with the controls: while collapsed, the progress line takes its row
+         if(this->expandAnim > 0.f) {
+-            g->setColor(rgb(50, 50, 50).setA(0.85f * this->expandAnim));
++            g->setColor(rgba(255, 255, 255, (u8)std::round(24.f * (f32)this->expandAnim)));
+             g->fillRect((int)(rect.getX() + PAD * scale), (int)(rect.getY() + std::round(TITLE_HEIGHT * scale)),
+                         (int)(rect.getWidth() - 2.f * PAD * scale), 1);
+         }
+@@ -344,27 +360,47 @@ void NowPlaying::drawTitle() {
+ 
+     const f32 scale = Osu::getUIScale();
+     const f32 left = this->getPos().x + PAD * scale;
+-    const f32 baseline =
+-        std::round(this->getPos().y + std::round(TITLE_HEIGHT * scale) / 2.f + this->font->getHeight() / 2.f);
++    const f32 titleRowH = std::round(TITLE_HEIGHT * scale);
++    const f32 baseline = std::round(this->getPos().y + titleRowH / 2.f + this->font->getHeight() / 2.f);
++
++    // subtle "Now Playing" label
++    constexpr f32 HEADER_SCALE{0.78f};
++    const std::string headerText = _("Now Playing");
++    const f32 headerBaseline =
++        std::round(this->getPos().y + titleRowH / 2.f + (this->font->getHeight() * HEADER_SCALE) / 2.f);
++    g->pushTransform();
++    {
++        g->scale(HEADER_SCALE, HEADER_SCALE);
++        g->translate(left, headerBaseline);
++        g->drawString(this->font, headerText,
++                      TextFX{.col_text = rgba(240, 130, 185, 220),
++                             .col_shadow = argb(0.55f, 0.f, 0.f, 0.f),
++                             .offs_px = std::round((f32)this->font->getDPI() / 96.0f),
++                             .shadow_softness_px = 1.f});
++    }
++    g->popTransform();
+ 
+-    // whether it plays, in front of the title
++    // music note icon (or pause icon when paused)
++    const f32 iconX = std::round(left + this->font->getStringWidth(headerText) * HEADER_SCALE + ICON_GAP * scale);
+     const char32_t state = osu->getMusicTrack()->isPlaying() ? Icons::MUSIC : Icons::PAUSE;
+     const std::string stateGlyph = UniString::to_utf8(std::u32string_view{&state, 1});
+-    const f32 stateScale = this->font->getHeight() / this->iconFont->getGlyphHeight(state);
++    const f32 glyphH = this->iconFont->getGlyphHeight(state);
++    const f32 stateScale = glyphH > 0.f ? (this->font->getHeight() * 0.85f) / glyphH : 1.f;
+     g->pushTransform();
+     {
+         g->scale(stateScale, stateScale);
+-        g->translate(left, baseline);
++        g->translate(iconX, baseline);
+         g->drawString(this->iconFont, stateGlyph,
+-                      TextFX{.col_text = argb(0.7f, 1.f, 1.f, 1.f),
++                      TextFX{.col_text = argb(0.75f, 1.f, 1.f, 1.f),
+                              .col_shadow = argb(0.6f, 0.f, 0.f, 0.f),
+                              .offs_px = std::round((f32)this->iconFont->getDPI() / 96.0f),
+                              .shadow_softness_px = 1.f});
+     }
+     g->popTransform();
+ 
+-    const f32 textX = std::round(left + this->iconFont->getStringWidth(stateGlyph) * stateScale + ICON_GAP * scale);
++    const f32 textX = std::round(iconX + this->iconFont->getStringWidth(stateGlyph) * stateScale + ICON_GAP * scale);
+     const f32 right = this->getPos().x + this->pinButton->getRelPos().x;
++    if(textX >= right) return;
+     const f32 textWidth = this->font->getStringWidth(this->title);
+     const auto drawAt = [&](f32 x, f32 alpha) {
+         g->pushTransform();
+diff --git a/src/App/Neomod/MainMenuNowPlaying.h b/src/App/Neomod/MainMenuNowPlaying.h
+index 67802b1..5896806 100644
+--- a/src/App/Neomod/MainMenuNowPlaying.h
++++ b/src/App/Neomod/MainMenuNowPlaying.h
+@@ -8,13 +8,12 @@
+ 
+ class MainMenu;
+ class UIIconButton;
+-class PauseButton;
+ class McFont;
+ 
+ namespace neomod::mainmenu {
+ 
+ // the main menu's music player: the song's artist and title (scrolling through it when it doesn't fit), which unroll
+-// into previous/play/next buttons and a seek bar while hovered or pinned open
++// into osu!stable's 5-button transport controls (prev/play/pause/stop/next) and a seek bar while hovered or pinned
+ class NowPlaying final : public CBaseUIContainer {
+     NOCOPY_NOMOVE(NowPlaying)
+    public:
+@@ -35,7 +34,9 @@ class NowPlaying final : public CBaseUIContainer {
+     void drawTimes();
+ 
+     UIIconButton *prevButton;
+-    PauseButton *pauseButton;
++    UIIconButton *playButton;
++    UIIconButton *pauseButton;
++    UIIconButton *stopButton;
+     UIIconButton *nextButton;
+     PinButton *pinButton;
+     SeekBar *seekBar;
 diff --git a/src/App/Neomod/OptionsOverlay.cpp b/src/App/Neomod/OptionsOverlay.cpp
 index ff072b2..16705f0 100644
 --- a/src/App/Neomod/OptionsOverlay.cpp
@@ -690,9 +1546,18 @@ index daaef7a..251f25c 100644
      BanchoState::disconnect(true);
      Discord::clear_activity();
 diff --git a/src/App/Neomod/OsuConVars/OsuConVarDefs.h b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
-index ac12391..1860691 100644
+index ac12391..89596de 100644
 --- a/src/App/Neomod/OsuConVars/OsuConVarDefs.h
 +++ b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
+@@ -621,7 +621,7 @@ CONVAR(main_menu_startup_anim_duration, 0.5f, CLIENT | SKINS | SERVER);
+ CONVAR(main_menu_use_server_logo, true, CLIENT | SKINS | SERVER);
+ CONVAR(main_menu_last_tip_index, -1, CLIENT | HIDDEN);  // cache to avoid showing the same tip twice
+ CONVAR(main_menu_tips, true, CLIENT | SKINS | SERVER, "show main menu tips");
+-CONVAR(main_menu_music_controls_pinned, false, CLIENT, "keep the main menu's music controls expanded");
++CONVAR(main_menu_music_controls_pinned, true, CLIENT, "keep the main menu's music controls expanded");
+ 
+ // Not sorted
+ CONVAR(diffcalc_threads, 0.f, CLIENT, "0 = autodetect");
 @@ -1004,6 +1004,29 @@ CONVAR(draw_video, true, CLIENT | SERVER);
  CONVAR(draw_storyboard, true, CLIENT | SERVER | GAMEPLAY);
  CONVAR(save_failed_scores, false, CLIENT | HIDDEN, "save scores locally, even if there was a fail");
