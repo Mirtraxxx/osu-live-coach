@@ -3,17 +3,22 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
+from collections import Counter
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import lzma
 import os
 from pathlib import Path
+import re
 import sys
 import threading
 import time
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
+import uuid
 
 _THIS_DIR = Path(__file__).resolve().parent
 if str(_THIS_DIR) not in sys.path:
@@ -45,6 +50,35 @@ def _summarize_replay_for_state(r: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _list_sorted_osr(folder: Path) -> list[Path]:
+    if not folder.is_dir():
+        return []
+    entries: list[tuple[float, Path]] = []
+    try:
+        with os.scandir(folder) as it:
+            for entry in it:
+                if entry.is_file() and entry.name.lower().endswith(".osr"):
+                    try:
+                        mtime = entry.stat().st_mtime
+                    except OSError:
+                        mtime = 0.0
+                    entries.append((mtime, Path(entry.path)))
+    except OSError:
+        return []
+    entries.sort(key=lambda item: item[0], reverse=True)
+    return [p for _, p in entries]
+
+
+def _sanitize_osr_filename(filename: str | None) -> str:
+    base = Path(str(filename or "uploaded.osr")).name
+    cleaned = re.sub(r"[^A-Za-z0-9._ -]+", "_", base).strip(" .")
+    if not cleaned:
+        cleaned = "uploaded.osr"
+    if not cleaned.lower().endswith(".osr"):
+        cleaned += ".osr"
+    return cleaned
+
+
 class CoachService:
     """Thread-safe state manager and background .osr file watcher."""
 
@@ -57,6 +91,7 @@ class CoachService:
         manifest_path: str | Path = "coach_created_files.json",
         cache_path: str | Path = "coach_cache.json",
         ui_path: str | Path | None = None,
+        upload_dir: str | Path | None = None,
     ) -> None:
         self.osu_dir = Path(osu_dir)
         self.preload = max(0, int(preload))
@@ -65,6 +100,7 @@ class CoachService:
         self.manifest_path = Path(manifest_path)
         self.cache_path = Path(cache_path)
         self.ui_path = Path(ui_path) if ui_path else (_THIS_DIR / "coach_ui.html")
+        self.upload_dir = Path(upload_dir) if upload_dir else (_THIS_DIR / "coach_uploaded_replays")
 
         self._lock = threading.RLock()
         self.index: dict[str, Any] = {
@@ -78,8 +114,10 @@ class CoachService:
             "collection_md5s": set(),
             "pattern_cache": {},
         }
+        self.primary_player: str = ""
         self.replays: list[dict[str, Any]] = []
         self._replays_by_id: dict[str, dict[str, Any]] = {}
+        self._replay_data_by_id: dict[str, oa.ReplayData] = {}
         self._osu_map_cache: dict[Path, oa.OsuBeatmap | None] = {}
 
         self._ingested_paths: set[str] = set()
@@ -94,6 +132,14 @@ class CoachService:
 
         self._stop_event = threading.Event()
         self._watcher_thread: threading.Thread | None = None
+
+    def _is_pro_ref(self, player: str | None) -> bool:
+        p_name = str(player or "").strip()
+        return bool(
+            self.primary_player
+            and p_name
+            and p_name.lower() != self.primary_player.lower()
+        )
 
     def _resolve_beatmap(self, beatmap_md5: str) -> tuple[oa.BeatmapEntry | None, oa.OsuBeatmap | None, Path | None]:
         bmap_entry = self.index.get("beatmaps_by_md5", {}).get(beatmap_md5)
@@ -121,9 +167,11 @@ class CoachService:
         )
 
     def _recompute_aggregates_locked(self) -> None:
-        self.rolling_drunkdeer = ce.aggregate_rolling_drunkdeer(self.replays)
-        self.fatigue = ce.compute_session_fatigue(self.replays)
-        self.training_plan = ce.build_training_plan(self.index, self.replays)
+        user_replays = [r for r in self.replays if not r.get("is_pro_ref")]
+        user_replays.sort(key=lambda r: int(r.get("timestamp_ticks") or 0), reverse=True)
+        self.rolling_drunkdeer = ce.aggregate_rolling_drunkdeer(user_replays)
+        self.fatigue = ce.compute_session_fatigue(user_replays)
+        self.training_plan = ce.build_training_plan(self.index, user_replays)
         self.last_scan_utc = _utc_now_iso()
 
     def _unique_replay_id(self, autopsy: dict[str, Any]) -> str:
@@ -141,57 +189,94 @@ class CoachService:
         self.rescan()
 
     def rescan(self) -> dict[str, Any]:
-        """Full rescan of osu! DBs and preload up to self.preload replays."""
+        """Full rescan of osu! DBs, all Replays/upload_dir replays, and up to self.preload Data/r replays."""
         new_index = ce.build_library_index(
             self.osu_dir,
             cache_path=self.cache_path,
             max_inspect=120,
         )
-        candidate_paths = oa._collect_replay_paths(self.osu_dir)
+        priority_paths = _list_sorted_osr(self.upload_dir) + _list_sorted_osr(self.osu_dir / "Replays")
+        data_r_paths = _list_sorted_osr(self.osu_dir / "Data" / "r")
 
         with self._lock:
             self.index = new_index
             self._osu_map_cache.clear()
             self.replays = []
             self._replays_by_id = {}
+            self._replay_data_by_id = {}
             self._ingested_paths.clear()
             self._startup_sigs.clear()
             self._pending_sigs.clear()
             self._fail_counts.clear()
 
-            for p in candidate_paths:
+            def _try_load(p: Path) -> bool:
+                try:
+                    resolved = str(p.resolve())
+                    st = p.stat()
+                    sig = (st.st_size, st.st_mtime)
+                except OSError:
+                    return False
+
+                if resolved in self._ingested_paths or resolved in self._startup_sigs:
+                    return False
+
+                try:
+                    replay = oa.parse_osr(p)
+                except Exception:
+                    self._startup_sigs[resolved] = sig
+                    return False
+
+                if replay.mode != 0:
+                    self._startup_sigs[resolved] = sig
+                    return False
+
+                autopsy = self._analyze_replay_obj(replay)
+                if autopsy["total_taps"] < 1:
+                    self._startup_sigs[resolved] = sig
+                    return False
+
+                rid = self._unique_replay_id(autopsy)
+                autopsy["id"] = rid
+                self.replays.append(autopsy)
+                self._replays_by_id[rid] = autopsy
+                self._replay_data_by_id[rid] = replay
+                self._ingested_paths.add(resolved)
+                return True
+
+            for p in priority_paths:
+                _try_load(p)
+
+            data_r_loaded = 0
+            for p in data_r_paths:
                 try:
                     resolved = str(p.resolve())
                     st = p.stat()
                     sig = (st.st_size, st.st_mtime)
                 except OSError:
                     continue
-
-                if len(self.replays) >= self.preload:
+                if resolved in self._ingested_paths or resolved in self._startup_sigs:
+                    continue
+                if data_r_loaded >= self.preload:
                     self._startup_sigs[resolved] = sig
                     continue
+                if _try_load(p):
+                    data_r_loaded += 1
 
-                try:
-                    replay = oa.parse_osr(p)
-                except Exception:
-                    self._startup_sigs[resolved] = sig
-                    continue
+            db_player = str((self.index.get("db_header") or {}).get("player_name") or "").strip()
+            if db_player:
+                self.primary_player = db_player
+            else:
+                player_counts = Counter(
+                    str(r.get("player") or "").strip()
+                    for r in self.replays
+                    if str(r.get("player") or "").strip()
+                )
+                self.primary_player = player_counts.most_common(1)[0][0] if player_counts else ""
 
-                if replay.mode != 0:
-                    self._startup_sigs[resolved] = sig
-                    continue
+            for autopsy in self.replays:
+                autopsy["is_pro_ref"] = self._is_pro_ref(autopsy.get("player"))
 
-                autopsy = self._analyze_replay_obj(replay)
-                if autopsy["total_taps"] < 1:
-                    self._startup_sigs[resolved] = sig
-                    continue
-
-                rid = self._unique_replay_id(autopsy)
-                autopsy["id"] = rid
-                self.replays.append(autopsy)
-                self._replays_by_id[rid] = autopsy
-                self._ingested_paths.add(resolved)
-
+            self.replays.sort(key=lambda r: int(r.get("timestamp_ticks") or 0), reverse=True)
             self._recompute_aggregates_locked()
             return {
                 "status": "ok",
@@ -201,9 +286,9 @@ class CoachService:
             }
 
     def poll_once(self) -> list[dict[str, Any]]:
-        """Check Data/r and Replays for newly created/stabilized .osr files."""
+        """Check upload_dir, Data/r, and Replays for newly created/stabilized .osr files."""
         ingested_now: list[dict[str, Any]] = []
-        watch_dirs = [self.osu_dir / "Data" / "r", self.osu_dir / "Replays"]
+        watch_dirs = [self.upload_dir, self.osu_dir / "Data" / "r", self.osu_dir / "Replays"]
         candidates: list[Path] = []
         for folder in watch_dirs:
             if not folder.is_dir():
@@ -269,8 +354,10 @@ class CoachService:
 
                 rid = self._unique_replay_id(autopsy)
                 autopsy["id"] = rid
+                autopsy["is_pro_ref"] = self._is_pro_ref(autopsy.get("player"))
                 self.replays.insert(0, autopsy)
                 self._replays_by_id[rid] = autopsy
+                self._replay_data_by_id[rid] = replay
                 self._ingested_paths.add(resolved)
                 self._pending_sigs.pop(resolved, None)
                 self._startup_sigs.pop(resolved, None)
@@ -278,6 +365,66 @@ class CoachService:
                 ingested_now.append(autopsy)
 
         return ingested_now
+
+    def ingest_uploaded_replay(self, filename: str | None, data_b64: str) -> dict[str, Any]:
+        """Validate, save safely inside upload_dir, and ingest a base64-encoded .osr replay."""
+        if not data_b64 or not isinstance(data_b64, str):
+            raise ValueError("Missing required field: data_b64")
+        b64_payload = data_b64.strip()
+        if b64_payload.startswith("data:") and "," in b64_payload:
+            b64_payload = b64_payload.split(",", 1)[1].strip()
+        try:
+            raw_bytes = base64.b64decode(b64_payload, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError("Invalid base64 replay data") from exc
+        if not raw_bytes:
+            raise ValueError("Uploaded replay data is empty")
+
+        safe_name = _sanitize_osr_filename(filename)
+        self.upload_dir.mkdir(parents=True, exist_ok=True)
+        upload_root = self.upload_dir.resolve()
+
+        tmp_path = upload_root / f".tmp_{uuid.uuid4().hex}.osr"
+        tmp_path.write_bytes(raw_bytes)
+        try:
+            replay = oa.parse_osr(tmp_path)
+            if replay.mode != 0:
+                raise ValueError("Only osu!standard (mode 0) replays are supported")
+
+            stem = Path(safe_name).stem
+            suffix = Path(safe_name).suffix or ".osr"
+            dest_path = upload_root / safe_name
+            counter = 2
+            while dest_path.exists():
+                dest_path = upload_root / f"{stem}_{counter}{suffix}"
+                counter += 1
+            if dest_path.resolve().parent != upload_root:
+                raise ValueError("Invalid upload filename")
+
+            tmp_path.replace(dest_path)
+            replay.path = str(dest_path)
+        except Exception as exc:
+            tmp_path.unlink(missing_ok=True)
+            if isinstance(exc, ValueError):
+                raise
+            raise ValueError(f"Invalid .osr replay file: {exc}") from exc
+
+        with self._lock:
+            autopsy = self._analyze_replay_obj(replay)
+            if autopsy["total_taps"] < 1:
+                dest_path.unlink(missing_ok=True)
+                raise ValueError("Uploaded replay contains no key taps")
+            rid = self._unique_replay_id(autopsy)
+            autopsy["id"] = rid
+            autopsy["file"] = dest_path.name
+            autopsy["path"] = str(dest_path)
+            autopsy["is_pro_ref"] = self._is_pro_ref(autopsy.get("player"))
+            self.replays.insert(0, autopsy)
+            self._replays_by_id[rid] = autopsy
+            self._replay_data_by_id[rid] = replay
+            self._ingested_paths.add(str(dest_path.resolve()))
+            self._recompute_aggregates_locked()
+            return {"status": "ok", "replay": _summarize_replay_for_state(autopsy)}
 
     def start_watcher(self) -> None:
         if not self.watch_enabled:
@@ -307,9 +454,33 @@ class CoachService:
 
     def get_state_payload(self) -> dict[str, Any]:
         with self._lock:
+            user_replays = [r for r in self.replays if not r.get("is_pro_ref")]
+            pro_replays = [r for r in self.replays if r.get("is_pro_ref")]
+            user_replays.sort(key=lambda r: int(r.get("timestamp_ticks") or 0), reverse=True)
+            pro_replays.sort(key=lambda r: int(r.get("timestamp_ticks") or 0), reverse=True)
+
+            same_map_pairs: list[dict[str, Any]] = []
+            for u in user_replays:
+                u_md5 = u.get("beatmap_md5")
+                if not u_md5:
+                    continue
+                for p in pro_replays:
+                    if p.get("beatmap_md5") == u_md5:
+                        same_map_pairs.append(
+                            {
+                                "beatmap_md5": u_md5,
+                                "title": u.get("title") or p.get("title"),
+                                "difficulty": u.get("difficulty") or p.get("difficulty"),
+                                "user_replay_id": u["id"],
+                                "pro_replay_id": p["id"],
+                                "pro_player": p.get("player"),
+                            }
+                        )
+
             return {
                 "status": "ok",
                 "osu_dir": str(self.osu_dir),
+                "primary_player": self.primary_player,
                 "watching": bool(self._watcher_thread and self._watcher_thread.is_alive()),
                 "last_scan_utc": self.last_scan_utc,
                 "library_stats": {
@@ -318,7 +489,9 @@ class CoachService:
                     "total_scores": len(self.index.get("scores", [])),
                     "collections_count": len(self.index.get("collections", [])),
                 },
-                "replays": [_summarize_replay_for_state(r) for r in self.replays],
+                "replays": [_summarize_replay_for_state(r) for r in user_replays],
+                "pro_replays": [_summarize_replay_for_state(r) for r in pro_replays],
+                "same_map_pairs": same_map_pairs,
                 "rolling_drunkdeer": self.rolling_drunkdeer,
                 "fatigue": self.fatigue,
                 "training": {
@@ -340,7 +513,19 @@ class CoachService:
         with self._lock:
             return self._replays_by_id.get(replay_id)
 
-    def get_replay_miss(self, replay_id: str, miss_idx: int) -> dict[str, Any] | None:
+    def compare_replays_by_id(self, user_id: str, pro_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            if not user_id or not pro_id:
+                return None
+            user = self._replays_by_id.get(user_id)
+            pro = self._replays_by_id.get(pro_id)
+            if user is None or pro is None:
+                return None
+            return ce.compare_replays(user, pro)
+
+    def get_replay_miss(
+        self, replay_id: str, miss_idx: int, ghost_id: str | None = None
+    ) -> dict[str, Any] | None:
         with self._lock:
             r = self._replays_by_id.get(replay_id)
             if not r:
@@ -348,6 +533,54 @@ class CoachService:
             misses = r.get("misses") or []
             if miss_idx < 0 or miss_idx >= len(misses):
                 return None
+
+            md5 = r.get("beatmap_md5")
+            same_map_pros = [
+                p
+                for p in self.replays
+                if p.get("is_pro_ref")
+                and p["id"] != replay_id
+                and md5
+                and p.get("beatmap_md5") == md5
+            ]
+            available_ghosts = [
+                {
+                    "id": p["id"],
+                    "player": p.get("player"),
+                    "mods_str": p.get("mods_str"),
+                    "acc": p.get("acc"),
+                    "nmiss": p.get("nmiss"),
+                }
+                for p in same_map_pros
+            ]
+
+            chosen_pro: dict[str, Any] | None = None
+            if ghost_id is not None and ghost_id.strip().lower() == "none":
+                chosen_pro = None
+            elif ghost_id:
+                cand = self._replays_by_id.get(ghost_id)
+                if cand is not None and cand["id"] != replay_id and md5 and cand.get("beatmap_md5") == md5:
+                    chosen_pro = cand
+            elif same_map_pros:
+                chosen_pro = same_map_pros[0]
+
+            miss = misses[miss_idx]
+            ghost: dict[str, Any] | None = None
+            if chosen_pro is not None:
+                pro_source = self._replay_data_by_id.get(chosen_pro["id"]) or chosen_pro["path"]
+                bmap_entry, osu_map, _ = self._resolve_beatmap(md5 or "")
+                ghost = ce.extract_ghost_window(
+                    pro_replay_path=pro_source,
+                    bmap_entry=bmap_entry,
+                    osu_map=osu_map,
+                    target_obj_index=int(miss["obj_index"]),
+                    target_obj_time_bm=float(miss["time_ms"]),
+                    target_mods=int(r.get("mods") or 0),
+                    radius=float(r.get("radius") or 36.48),
+                )
+                if ghost is not None:
+                    ghost["id"] = chosen_pro["id"]
+
             return {
                 "replay_id": replay_id,
                 "title": r.get("title"),
@@ -360,7 +593,9 @@ class CoachService:
                 "eff_cs": r.get("eff_cs"),
                 "eff_od": r.get("eff_od"),
                 "eff_ar": r.get("eff_ar"),
-                "miss": misses[miss_idx],
+                "miss": miss,
+                "ghost": ghost,
+                "available_ghosts": available_ghosts,
             }
 
     def get_training_payload(self) -> dict[str, Any]:
@@ -507,6 +742,16 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"files": enriched, "count": len(enriched)})
                 return
 
+            if path == "/api/compare":
+                user_id = (qs.get("user_id") or [""])[0]
+                pro_id = (qs.get("pro_id") or [""])[0]
+                res = svc.compare_replays_by_id(user_id, pro_id)
+                if res is None:
+                    self._send_json(404, {"error": "Replay not found for comparison"})
+                else:
+                    self._send_json(200, res)
+                return
+
             if path.startswith("/api/replay/"):
                 parts = [unquote(p) for p in path.split("/") if p]
                 # /api/replay/<id> -> ['api', 'replay', '<id>']
@@ -524,7 +769,9 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
                     except ValueError:
                         self._send_json(400, {"error": f"Invalid miss index: {parts[4]}"})
                         return
-                    data = svc.get_replay_miss(parts[2], miss_idx)
+                    ghost_vals = qs.get("ghost_id")
+                    ghost_id = ghost_vals[0] if ghost_vals else None
+                    data = svc.get_replay_miss(parts[2], miss_idx, ghost_id=ghost_id)
                     if data is None:
                         self._send_json(404, {"error": "Replay or miss index not found"})
                     else:
@@ -599,6 +846,14 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(200, res)
                 return
 
+            if path == "/api/replays/upload":
+                body = self._read_json_body()
+                filename = body.get("filename")
+                data_b64 = body.get("data_b64")
+                res = svc.ingest_uploaded_replay(filename=filename, data_b64=data_b64)
+                self._send_json(200, res)
+                return
+
             if path == "/api/rescan":
                 res = svc.rescan()
                 self._send_json(200, res)
@@ -654,6 +909,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--ui-path", type=Path, default=_THIS_DIR / "coach_ui.html"
     )
+    parser.add_argument(
+        "--upload-dir", type=Path, default=_THIS_DIR / "coach_uploaded_replays"
+    )
     return parser
 
 
@@ -667,6 +925,7 @@ def main(argv: list[str] | None = None) -> int:
         manifest_path=args.manifest_path,
         cache_path=args.cache_path,
         ui_path=args.ui_path,
+        upload_dir=args.upload_dir,
     )
     server = CoachHTTPServer(service, host=args.host, port=args.port)
     server.start(initialize=True)

@@ -5,3 +5,4 @@ coach_cache.json
 coach_created_files.json
 *.log
 
+coach_uploaded_replays/

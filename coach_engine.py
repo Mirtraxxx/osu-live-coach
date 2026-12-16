@@ -682,6 +682,11 @@ def analyze_replay_deep(
 
     hold_ms_k1_median = _median_opt(holds_k1)
     hold_ms_k2_median = _median_opt(holds_k2)
+    hold_asymmetry_ms = (
+        abs(hold_ms_k1_median - hold_ms_k2_median)
+        if (hold_ms_k1_median is not None and hold_ms_k2_median is not None)
+        else None
+    )
 
     # Burst / stream metrics from taps
     bursts = _segment_tap_bursts(taps, max_interval_ms=150.0, min_taps=4)
@@ -736,6 +741,8 @@ def analyze_replay_deep(
     misses: list[dict[str, Any]] = []
     miss_counts: dict[str, int] = {cls: 0 for cls in MISS_CLASSES}
     cursor_on_circle_misses = 0
+    cursor_dwells_ms: list[float] = []
+    tap_dwell_positions_pct: list[float] = []
     timeline_bins: list[dict[str, Any]] = []
     choke_clusters: list[dict[str, Any]] = []
     jump_gallop_ms: float | None = None
@@ -826,6 +833,24 @@ def analyze_replay_deep(
         obj_miss_class: list[str | None] = [None] * len(objects)
         for obj_idx, obj in enumerate(objects):
             if obj_matched[obj_idx]:
+                entered, entry_ms, exit_ms, _ = _cursor_window_intersection(
+                    frames_full,
+                    t_bms,
+                    obj.x,
+                    obj.y,
+                    obj.time,
+                    radius,
+                    hit50_bm,
+                    clock_rate,
+                )
+                if entered and entry_ms is not None and exit_ms is not None:
+                    dwell_ms = exit_ms - entry_ms
+                    if dwell_ms > 2.0:
+                        cursor_dwells_ms.append(dwell_ms)
+                        tap_dt_hit = obj_hit_err_real[obj_idx]
+                        if tap_dt_hit is not None:
+                            pos_pct = max(0.0, min(100.0, (tap_dt_hit - entry_ms) / dwell_ms * 100.0))
+                            tap_dwell_positions_pct.append(pos_pct)
                 continue
 
             cursor_entered, cursor_entry_ms, cursor_exit_ms, min_dist_px = _cursor_window_intersection(
@@ -1011,6 +1036,9 @@ def analyze_replay_deep(
         if m12_u is not None and m21_u is not None:
             jump_gallop_ms = abs(m12_u - m21_u)
 
+    cursor_dwell_median_ms = _median_opt(cursor_dwells_ms)
+    tap_dwell_position_pct = _median_opt(tap_dwell_positions_pct)
+
     ur_overall = _ur_from_errors(hit_errors_real)
     ur_jump = _ur_from_errors(jump_errors_real)
     ur_stream = _ur_from_errors(stream_errors_real)
@@ -1115,6 +1143,7 @@ def analyze_replay_deep(
         "alternation_pct": round(alternation_pct, 2),
         "hold_ms_k1_median": _round_opt(hold_ms_k1_median, 2),
         "hold_ms_k2_median": _round_opt(hold_ms_k2_median, 2),
+        "hold_asymmetry_ms": _round_opt(hold_asymmetry_ms, 2),
         "key_overlap_pct": round(key_overlap_pct, 2),
         "double_tap_mash_pct": round(double_tap_mash_pct, 2),
         "switch_bounce_count": switch_bounce_count,
@@ -1122,6 +1151,8 @@ def analyze_replay_deep(
         "jump_gallop_ms": _round_opt(jump_gallop_ms, 2),
         "stream_gallop_ms": _round_opt(stream_gallop_ms, 2),
         "actual_burst_bpm": _round_opt(actual_burst_bpm, 1),
+        "cursor_dwell_median_ms": _round_opt(cursor_dwell_median_ms, 2),
+        "tap_dwell_position_pct": _round_opt(tap_dwell_position_pct, 2),
         "cursor_on_circle_miss_pct": round(cursor_on_circle_miss_pct, 2),
         "miss_breakdown": miss_breakdown,
         "misses": misses,
@@ -1129,6 +1160,394 @@ def analyze_replay_deep(
         "choke_clusters": choke_clusters,
         "drunkdeer_advice": drunkdeer_advice,
         "verdict": verdict,
+    }
+
+
+def _compare_summary(r: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": r.get("id"),
+        "player": r.get("player"),
+        "title": r.get("title"),
+        "artist": r.get("artist"),
+        "difficulty": r.get("difficulty"),
+        "beatmap_md5": r.get("beatmap_md5"),
+        "mods": r.get("mods"),
+        "mods_str": r.get("mods_str"),
+        "clock_rate": r.get("clock_rate"),
+        "sr": r.get("sr"),
+        "eff_bpm": r.get("eff_bpm"),
+        "acc": r.get("acc"),
+        "nmiss": r.get("nmiss"),
+        "max_combo": r.get("max_combo"),
+        "ur_overall": r.get("ur_overall"),
+        "is_pro_ref": bool(r.get("is_pro_ref", False)),
+    }
+
+
+def compare_replays(user_autopsy: dict[str, Any], pro_autopsy: dict[str, Any]) -> dict[str, Any]:
+    """Compare a user replay against a pro reference replay across aim, timing, and tapping metrics."""
+    user_md5 = user_autopsy.get("beatmap_md5")
+    pro_md5 = pro_autopsy.get("beatmap_md5")
+    same_map = bool(user_md5 and pro_md5 and user_md5 == pro_md5)
+
+    metric_specs: list[tuple[str, str, str, str]] = [
+        ("acc", "Accuracy", "%", "higher"),
+        ("nmiss", "Misses", "", "lower"),
+        ("ur_overall", "Overall UR", "UR", "lower"),
+        ("ur_jump", "Jump UR", "UR", "lower"),
+        ("ur_stream", "Stream UR", "UR", "lower"),
+        ("hold_ms_k1_median", "K1 Hold Time", "ms", "neutral"),
+        ("hold_ms_k2_median", "K2 Hold Time", "ms", "neutral"),
+        ("hold_asymmetry_ms", "Hold Asymmetry", "ms", "lower"),
+        ("key_overlap_pct", "Key Overlap", "%", "lower"),
+        ("double_tap_mash_pct", "Double-Tap Mash", "%", "lower"),
+        ("k1_mean_err_ms", "K1 Mean Offset", "ms", "abs_lower"),
+        ("k2_mean_err_ms", "K2 Mean Offset", "ms", "abs_lower"),
+        ("jump_gallop_ms", "Jump Gallop", "ms", "lower"),
+        ("stream_gallop_ms", "Stream Gallop", "ms", "lower"),
+        ("actual_burst_bpm", "Burst Speed", "BPM", "neutral"),
+        ("cursor_dwell_median_ms", "Cursor Dwell", "ms", "neutral"),
+        ("tap_dwell_position_pct", "Tap Dwell Position", "%", "neutral"),
+        ("cursor_on_circle_miss_pct", "On-Circle Misses", "%", "neutral"),
+    ]
+
+    metrics: list[dict[str, Any]] = []
+    by_key: dict[str, dict[str, Any]] = {}
+    for key, label, unit, direction in metric_specs:
+        u_raw = user_autopsy.get(key)
+        p_raw = pro_autopsy.get(key)
+        u_val = float(u_raw) if u_raw is not None else None
+        p_val = float(p_raw) if p_raw is not None else None
+        delta = _round_opt(u_val - p_val, 2) if (u_val is not None and p_val is not None) else None
+
+        better: str | None = None
+        if u_val is not None and p_val is not None:
+            if direction == "higher":
+                better = "tie" if abs(u_val - p_val) < 1e-6 else ("user" if u_val > p_val else "pro")
+            elif direction == "lower":
+                better = "tie" if abs(u_val - p_val) < 1e-6 else ("user" if u_val < p_val else "pro")
+            elif direction == "abs_lower":
+                au, ap = abs(u_val), abs(p_val)
+                better = "tie" if abs(au - ap) < 1e-6 else ("user" if au < ap else "pro")
+            else:
+                better = "neutral"
+
+        u_out: float | int | None = int(u_raw) if (key == "nmiss" and u_raw is not None) else _round_opt(u_val, 2)
+        p_out: float | int | None = int(p_raw) if (key == "nmiss" and p_raw is not None) else _round_opt(p_val, 2)
+        d_out: float | int | None = (
+            int(u_out - p_out)
+            if (key == "nmiss" and isinstance(u_out, int) and isinstance(p_out, int))
+            else delta
+        )
+
+        row = {
+            "key": key,
+            "label": label,
+            "unit": unit,
+            "user": u_out,
+            "pro": p_out,
+            "delta": d_out,
+            "better": better,
+        }
+        metrics.append(row)
+        by_key[key] = row
+
+    pro_name = pro_autopsy.get("player") or "Pro reference"
+    u_mods = user_autopsy.get("mods_str") or "NM"
+    p_mods = pro_autopsy.get("mods_str") or "NM"
+
+    takeaways: list[str] = []
+
+    u_acc = by_key["acc"]["user"]
+    p_acc = by_key["acc"]["pro"]
+    u_miss = by_key["nmiss"]["user"]
+    p_miss = by_key["nmiss"]["pro"]
+    if u_acc is not None and p_acc is not None and u_miss is not None and p_miss is not None:
+        scope = "On the same map" if same_map else "Across these runs"
+        mod_note = f" ({u_mods} vs {p_mods})" if u_mods != p_mods else f" ({u_mods})"
+        if u_miss > p_miss or u_acc < p_acc:
+            takeaways.append(
+                f"{scope}{mod_note}, {pro_name} reached {p_acc:.2f}% with {p_miss} misses vs your {u_acc:.2f}% and {u_miss} misses."
+            )
+        elif u_miss < p_miss or u_acc > p_acc:
+            takeaways.append(
+                f"{scope}{mod_note}, you edged out {pro_name} ({u_acc:.2f}% / {u_miss} misses vs {p_acc:.2f}% / {p_miss} misses)."
+            )
+        else:
+            takeaways.append(
+                f"{scope}{mod_note}, both runs matched at {u_acc:.2f}% accuracy and {u_miss} misses."
+            )
+
+    scored_gaps: list[tuple[float, str]] = []
+
+    u_ur = by_key["ur_overall"]["user"]
+    p_ur = by_key["ur_overall"]["pro"]
+    if u_ur is not None and p_ur is not None and abs(u_ur - p_ur) >= 5.0:
+        if u_ur > p_ur:
+            scored_gaps.append(
+                (
+                    abs(u_ur - p_ur) / 10.0,
+                    f"Timing spread is wider on your run (UR {u_ur:.0f} vs {pro_name}'s {p_ur:.0f}) — tightening hit consistency will cut 100s and early/late misses.",
+                )
+            )
+        else:
+            scored_gaps.append(
+                (
+                    abs(u_ur - p_ur) / 10.0,
+                    f"Your timing spread is tighter than {pro_name}'s (UR {u_ur:.0f} vs {p_ur:.0f}).",
+                )
+            )
+
+    u_dwell = by_key["cursor_dwell_median_ms"]["user"]
+    p_dwell = by_key["cursor_dwell_median_ms"]["pro"]
+    u_pos = by_key["tap_dwell_position_pct"]["user"]
+    p_pos = by_key["tap_dwell_position_pct"]["pro"]
+    if u_dwell is not None and p_dwell is not None and (
+        abs(u_dwell - p_dwell) >= 5.0
+        or (u_pos is not None and p_pos is not None and abs(u_pos - p_pos) >= 8.0)
+    ):
+        pos_txt = (
+            f" and tap at {u_pos:.0f}% through the dwell vs {p_pos:.0f}%"
+            if (u_pos is not None and p_pos is not None)
+            else ""
+        )
+        score = max(abs(u_dwell - p_dwell) / 5.0, abs((u_pos or 0.0) - (p_pos or 0.0)) / 8.0)
+        scored_gaps.append(
+            (
+                score,
+                f"Your cursor stays on each circle {u_dwell:.1f}ms vs {pro_name}'s {p_dwell:.1f}ms{pos_txt}, showing a clear difference in aim-to-tap margin.",
+            )
+        )
+
+    u_ov = by_key["key_overlap_pct"]["user"]
+    p_ov = by_key["key_overlap_pct"]["pro"]
+    u_mash = by_key["double_tap_mash_pct"]["user"]
+    p_mash = by_key["double_tap_mash_pct"]["pro"]
+    if u_ov is not None and p_ov is not None and abs(u_ov - p_ov) >= 5.0:
+        if u_ov > p_ov:
+            scored_gaps.append(
+                (
+                    abs(u_ov - p_ov) / 6.0,
+                    f"Your key overlap is higher ({u_ov:.1f}% vs {pro_name}'s {p_ov:.1f}%), meaning cleaner key releases could reduce finger lockups.",
+                )
+            )
+        else:
+            scored_gaps.append(
+                (
+                    abs(u_ov - p_ov) / 6.0,
+                    f"Your key releases are cleaner than {pro_name}'s ({u_ov:.1f}% overlap vs {p_ov:.1f}%).",
+                )
+            )
+    elif u_mash is not None and p_mash is not None and abs(u_mash - p_mash) >= 1.5:
+        scored_gaps.append(
+            (
+                abs(u_mash - p_mash) * 2.0,
+                f"Double-tap mashing differs noticeably ({u_mash:.1f}% vs {pro_name}'s {p_mash:.1f}%).",
+            )
+        )
+
+    u_sg = by_key["stream_gallop_ms"]["user"]
+    p_sg = by_key["stream_gallop_ms"]["pro"]
+    u_jg = by_key["jump_gallop_ms"]["user"]
+    p_jg = by_key["jump_gallop_ms"]["pro"]
+    if u_sg is not None and p_sg is not None and abs(u_sg - p_sg) >= 4.0:
+        scored_gaps.append(
+            (
+                abs(u_sg - p_sg) / 3.0,
+                f"Stream finger spacing has {u_sg:.1f}ms gallop vs {pro_name}'s {p_sg:.1f}ms — even alternation will stabilize bursts.",
+            )
+        )
+    elif u_jg is not None and p_jg is not None and abs(u_jg - p_jg) >= 5.0:
+        scored_gaps.append(
+            (
+                abs(u_jg - p_jg) / 4.0,
+                f"Jump alternation shows {u_jg:.1f}ms gallop vs {pro_name}'s {p_jg:.1f}ms.",
+            )
+        )
+
+    u_asym = by_key["hold_asymmetry_ms"]["user"]
+    p_asym = by_key["hold_asymmetry_ms"]["pro"]
+    if u_asym is not None and p_asym is not None and abs(u_asym - p_asym) >= 4.0:
+        scored_gaps.append(
+            (
+                abs(u_asym - p_asym) / 4.0,
+                f"Hold-time asymmetry between K1 and K2 is {u_asym:.1f}ms vs {pro_name}'s {p_asym:.1f}ms.",
+            )
+        )
+
+    scored_gaps.sort(key=lambda item: item[0], reverse=True)
+    for _, text in scored_gaps:
+        if len(takeaways) >= 3:
+            break
+        takeaways.append(text)
+
+    fallbacks = [
+        f"Compare individual misses in the X-Ray viewer to see where {pro_name}'s cursor path and tap timing diverged from yours.",
+        "Both runs show comparable tapping balance and key control across the measured mechanics.",
+        "Focus on matching cursor entry margin before tapping on high-spacing jumps.",
+    ]
+    for fb in fallbacks:
+        if len(takeaways) >= 3:
+            break
+        takeaways.append(fb)
+
+    return {
+        "same_map": same_map,
+        "user": _compare_summary(user_autopsy),
+        "pro": _compare_summary(pro_autopsy),
+        "metrics": metrics,
+        "takeaways": takeaways[:3],
+    }
+
+
+def extract_ghost_window(
+    pro_replay_path: str | Path | oa.ReplayData,
+    bmap_entry: oa.BeatmapEntry | None,
+    osu_map: oa.OsuBeatmap | None,
+    target_obj_index: int,
+    target_obj_time_bm: float,
+    target_mods: int,
+    radius: float,
+) -> dict[str, Any] | None:
+    """Extract a pro replay's cursor frames & taps around a target object, normalized to target orientation."""
+    if isinstance(pro_replay_path, oa.ReplayData):
+        pro_replay = pro_replay_path
+    else:
+        p = Path(pro_replay_path)
+        if not p.is_file():
+            return None
+        try:
+            pro_replay = oa.parse_osr(p)
+        except Exception:
+            return None
+
+    pro_clock = oa.clock_rate_from_mods(pro_replay.mods)
+    extracted = _extract_frames_and_taps(pro_replay.frames, pro_clock)
+    raw_frames: list[tuple[float, float, float, bool, bool]] = extracted["frames_full"]
+    raw_taps: list[_Tap] = extracted["taps"]
+    if not raw_frames:
+        return None
+
+    flip_y = bool(pro_replay.mods & oa.MOD_HR) != bool(target_mods & oa.MOD_HR)
+    if flip_y:
+        frames_full = [(t_bm, x, 384.0 - y, k1, k2) for (t_bm, x, y, k1, k2) in raw_frames]
+        taps = [
+            _Tap(
+                t_real=tp.t_real,
+                t_bm=tp.t_bm,
+                key=tp.key,
+                x=tp.x,
+                y=384.0 - tp.y,
+                other_still_held=tp.other_still_held,
+                double_tap_mash=tp.double_tap_mash,
+            )
+            for tp in raw_taps
+        ]
+    else:
+        frames_full = raw_frames
+        taps = raw_taps
+
+    t_bms = [fr[0] for fr in frames_full]
+    win_half_bm = 250.0 * pro_clock
+    win_lo = target_obj_time_bm - win_half_bm
+    win_hi = target_obj_time_bm + win_half_bm
+
+    f_lo = bisect_left(t_bms, win_lo - 1e-6)
+    f_hi = bisect_right(t_bms, win_hi + 1e-6)
+    ghost_frames = [
+        {
+            "dt_ms": round((frames_full[fi][0] - target_obj_time_bm) / pro_clock, 2),
+            "x": round(frames_full[fi][1], 2),
+            "y": round(frames_full[fi][2], 2),
+            "k1": frames_full[fi][3],
+            "k2": frames_full[fi][4],
+        }
+        for fi in range(f_lo, f_hi)
+    ]
+
+    tap_times_bm = [tp.t_bm for tp in taps]
+    tp_lo = bisect_left(tap_times_bm, win_lo - 1e-6)
+    tp_hi = bisect_right(tap_times_bm, win_hi + 1e-6)
+    taps_window = [
+        {
+            "dt_ms": round((taps[ti].t_bm - target_obj_time_bm) / pro_clock, 2),
+            "key": taps[ti].key,
+            "x": round(taps[ti].x, 2),
+            "y": round(taps[ti].y, 2),
+        }
+        for ti in range(tp_lo, tp_hi)
+    ]
+
+    cursor_entered = False
+    cursor_entry_ms: float | None = None
+    cursor_exit_ms: float | None = None
+    hit_err_ms: float | None = None
+
+    if osu_map is not None and osu_map.hit_objects:
+        objects: list[oa.HitObject] = []
+        for o in osu_map.hit_objects:
+            if o.obj_type & 8:
+                continue
+            y_coord = (384.0 - o.y) if (target_mods & oa.MOD_HR) else o.y
+            objects.append(oa.HitObject(x=o.x, y=y_coord, time=o.time, obj_type=o.obj_type))
+        objects.sort(key=lambda o: o.time)
+
+        if 0 <= target_obj_index < len(objects):
+            base_cs = osu_map.cs
+            base_od = osu_map.od
+            pro_cs, pro_od = base_cs, base_od
+            if pro_replay.mods & oa.MOD_HR:
+                pro_cs = min(10.0, base_cs * 1.3)
+                pro_od = min(10.0, base_od * 1.4)
+            elif pro_replay.mods & oa.MOD_EZ:
+                pro_cs *= 0.5
+                pro_od *= 0.5
+            pro_radius = max(1.0, 54.4 - 4.48 * pro_cs)
+            pro_hit50_bm = max(1.0, 200.0 - 10.0 * pro_od)
+
+            target_obj = objects[target_obj_index]
+            cursor_entered, cursor_entry_ms, cursor_exit_ms, _ = _cursor_window_intersection(
+                frames_full,
+                t_bms,
+                target_obj.x,
+                target_obj.y,
+                target_obj.time,
+                radius,
+                pro_hit50_bm,
+                pro_clock,
+            )
+
+            obj_matched = [False] * len(objects)
+            obj_start = 0
+            for tap in taps:
+                while obj_start < len(objects) and objects[obj_start].time < tap.t_bm - pro_hit50_bm:
+                    obj_start += 1
+                if obj_start > target_obj_index:
+                    break
+                j = obj_start
+                while j < len(objects) and objects[j].time <= tap.t_bm + pro_hit50_bm:
+                    if not obj_matched[j]:
+                        obj = objects[j]
+                        if math.hypot(tap.x - obj.x, tap.y - obj.y) <= pro_radius:
+                            obj_matched[j] = True
+                            if j == target_obj_index:
+                                hit_err_ms = (tap.t_bm - obj.time) / pro_clock
+                            break
+                    j += 1
+                if obj_matched[target_obj_index]:
+                    break
+
+    return {
+        "player": pro_replay.player,
+        "mods": pro_replay.mods,
+        "mods_str": oa.mods_to_str(pro_replay.mods),
+        "clock_rate": pro_clock,
+        "cursor_entered": cursor_entered,
+        "cursor_entry_ms": _round_opt(cursor_entry_ms, 2),
+        "cursor_exit_ms": _round_opt(cursor_exit_ms, 2),
+        "hit_err_ms": _round_opt(hit_err_ms, 2),
+        "frames": ghost_frames,
+        "taps_window": taps_window,
     }
 
 

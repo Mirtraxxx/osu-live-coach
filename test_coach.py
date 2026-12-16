@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import lzma
 import math
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -1080,6 +1082,295 @@ class TestOsuLiveCoach(unittest.TestCase):
                 rsc, rsr = _http_json(f"{base}/api/rescan", method="POST", body={})
                 self.assertEqual(rsc, 200)
                 self.assertEqual(rsr["replays_count"], 2)
+            finally:
+                server.stop()
+
+    def test_pro_ghost_compare_dwell_overlay_and_upload(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            osu_dir = tmp_path / "osu"
+            song_dir = osu_dir / "Songs" / "202 Ghost Song"
+            song_dir.mkdir(parents=True)
+            (osu_dir / "Replays").mkdir(parents=True)
+            (osu_dir / "Data" / "r").mkdir(parents=True)
+            upload_dir = tmp_path / "uploaded_replays"
+
+            osu_file = song_dir / "Ghost - Song [Extra].osu"
+            osu_file.write_text(
+                _build_osu_text(
+                    version_name="Extra",
+                    cs=4.0,
+                    od=8.0,
+                    ar=9.0,
+                    timing_points=[(0.0, 300.0, 1)],
+                    hit_objects=[
+                        "100,100,1000,1,0,0:0:0:0:",
+                        "300,100,1500,1,0,0:0:0:0:",
+                        "250,80,2000,1,0,0:0:0:0:",
+                    ],
+                ),
+                encoding="utf-8",
+            )
+            osu_map = oa.parse_osu_file(osu_file)
+
+            # 1) Direct dwell & hold asymmetry accuracy test (NM: radius=36.48, entry=-54.59ms, exit=+54.59ms -> dwell=109.18ms)
+            dwell_frames_50 = [
+                (920, 0.0, 100.0, 0),
+                (960, 100.0, 100.0, 0),
+                (1000, 100.0, 100.0, 4),
+                (1040, 100.0, 100.0, 0),  # 40ms K1 hold
+                (1080, 200.0, 100.0, 0),
+                (1420, 200.0, 100.0, 0),
+                (1460, 300.0, 100.0, 0),
+                (1500, 300.0, 100.0, 8),
+                (1520, 300.0, 100.0, 0),  # 20ms K2 hold
+                (1540, 300.0, 100.0, 0),
+                (1580, 400.0, 100.0, 0),
+                (2000, 450.0, 300.0, 4),  # miss obj 2 (TRUE_AIM_FAR)
+                (2040, 450.0, 300.0, 0),
+            ]
+            user_osr_path = osu_dir / "Data" / "r" / "user_main.osr"
+            user_osr_path.write_bytes(
+                _build_osr(
+                    {
+                        "beatmap_md5": "md5_ghost_01",
+                        "player": "CoachTester",
+                        "replay_md5": "rep_user_main",
+                        "n300": 2,
+                        "n100": 0,
+                        "n50": 0,
+                        "nmiss": 1,
+                        "timestamp_ticks": _iso_to_windows_ticks(2026, 2, 10, 14, 0),
+                    },
+                    dwell_frames_50,
+                )
+            )
+            autopsy_50 = ce.analyze_replay_deep(oa.parse_osr(user_osr_path), osu_map=osu_map, osu_path=osu_file)
+            self.assertAlmostEqual(autopsy_50["cursor_dwell_median_ms"], 109.18, delta=0.5)
+            self.assertAlmostEqual(autopsy_50["tap_dwell_position_pct"], 50.0, delta=0.5)
+            self.assertAlmostEqual(autopsy_50["hold_asymmetry_ms"], 20.0, delta=0.1)
+
+            # Check non-50% tap dwell position (~25% -> -27ms inside [-54.59, +54.59])
+            dwell_frames_25 = [
+                (920, 0.0, 100.0, 0),
+                (960, 100.0, 100.0, 0),
+                (973, 100.0, 100.0, 4),  # (-27 - (-54.592)) / 109.184 = 25.27%
+                (1040, 100.0, 100.0, 0),
+                (1080, 200.0, 100.0, 0),
+            ]
+            p_25 = tmp_path / "dwell25.osr"
+            p_25.write_bytes(
+                _build_osr(
+                    {"beatmap_md5": "md5_ghost_01", "player": "CoachTester", "replay_md5": "rep_25"},
+                    dwell_frames_25,
+                )
+            )
+            autopsy_25 = ce.analyze_replay_deep(oa.parse_osr(p_25), osu_map=osu_map, osu_path=osu_file)
+            self.assertAlmostEqual(autopsy_25["tap_dwell_position_pct"], 25.3, delta=1.5)
+
+            # 2) Build DB & extra Data/r replays so preload=2 would crowd out Replays/ without preload priority
+            (osu_dir / "osu!.db").write_bytes(
+                _build_osu_db(
+                    20261118,
+                    [
+                        {
+                            "artist": "GhostArtist",
+                            "title": "GhostSong",
+                            "difficulty": "Extra",
+                            "md5_hash": "md5_ghost_01",
+                            "folder_name": "202 Ghost Song",
+                            "osu_filename": "Ghost - Song [Extra].osu",
+                            "std_sr": {0: 6.7, oa.MOD_HR | oa.MOD_DT: 9.1},
+                            "timing_points": [(300.0, 0.0, True)],
+                            "drain_time": 100,
+                        }
+                    ],
+                    player_name="CoachTester",
+                )
+            )
+            (osu_dir / "scores.db").write_bytes(_build_scores_db(20261118, {}))
+            (osu_dir / "collection.db").write_bytes(_build_collection_db(20261118, []))
+
+            for idx, hr_delta in enumerate((12, 13)):
+                p_extra = osu_dir / "Data" / "r" / f"user_old_{idx}.osr"
+                p_extra.write_bytes(
+                    _build_osr(
+                        {
+                            "beatmap_md5": "md5_ghost_01",
+                            "player": "CoachTester",
+                            "replay_md5": f"rep_user_old_{idx}",
+                            "n300": 2,
+                            "nmiss": 1,
+                            "timestamp_ticks": _iso_to_windows_ticks(2026, 2, 10, hr_delta, 0),
+                        },
+                        dwell_frames_50,
+                    )
+                )
+
+            # Make user_main newest in Data/r by mtime too
+            os.utime(user_osr_path, (time.time() + 10, time.time() + 10))
+
+            # Pro replay in Replays/ with HR + DT (y flipped: 384 - y!)
+            pro_hrdt_frames = [
+                (950, 100.0, 284.0, 0),
+                (1000, 100.0, 284.0, 4),
+                (1030, 100.0, 284.0, 0),  # 20ms real
+                (1450, 300.0, 284.0, 0),
+                (1500, 300.0, 284.0, 8),
+                (1530, 300.0, 284.0, 0),
+                # Obj 2 at (250, 80) -> HR (250, 304) at t_bm=2000; tap at +15ms bm (+10ms real)
+                (1940, 250.0, 250.0, 0),
+                (1970, 250.0, 304.0, 0),
+                (2015, 250.0, 304.0, 4),
+                (2045, 250.0, 304.0, 0),
+                (2075, 250.0, 350.0, 0),
+            ]
+            (osu_dir / "Replays" / "mrekk_hrdt.osr").write_bytes(
+                _build_osr(
+                    {
+                        "beatmap_md5": "md5_ghost_01",
+                        "player": "mrekk",
+                        "replay_md5": "rep_pro_hrdt",
+                        "mods": oa.MOD_HR | oa.MOD_DT,
+                        "n300": 3,
+                        "n100": 0,
+                        "n50": 0,
+                        "nmiss": 0,
+                        "max_combo": 3,
+                        "timestamp_ticks": _iso_to_windows_ticks(2026, 2, 10, 15, 0),
+                    },
+                    pro_hrdt_frames,
+                )
+            )
+
+            service = cs.CoachService(
+                osu_dir=osu_dir,
+                preload=2,
+                watch=False,
+                manifest_path=tmp_path / "manifest.json",
+                cache_path=tmp_path / "cache.json",
+                upload_dir=upload_dir,
+            )
+            server = cs.CoachHTTPServer(service, host="127.0.0.1", port=0)
+            server.start(initialize=True)
+            base = f"http://127.0.0.1:{server.port}"
+
+            try:
+                sc1, state1 = _http_json(f"{base}/api/state")
+                self.assertEqual(sc1, 200)
+                self.assertEqual(state1["primary_player"], "CoachTester")
+                self.assertEqual(len(state1["replays"]), 2)
+                self.assertEqual(len(state1["pro_replays"]), 1)
+                self.assertEqual(state1["pro_replays"][0]["id"], "rep_pro_hrdt")
+                self.assertTrue(state1["pro_replays"][0]["is_pro_ref"])
+                self.assertTrue(
+                    any(
+                        p["user_replay_id"] == "rep_user_main" and p["pro_replay_id"] == "rep_pro_hrdt"
+                        for p in state1["same_map_pairs"]
+                    )
+                )
+
+                # 3) Ghost X-Ray overlay with cross-HR coordinate alignment & DT time scaling
+                mc, miss_res = _http_json(f"{base}/api/replay/rep_user_main/miss/0")
+                self.assertEqual(mc, 200)
+                self.assertEqual(len(miss_res["available_ghosts"]), 1)
+                ghost = miss_res["ghost"]
+                self.assertIsNotNone(ghost)
+                self.assertEqual(ghost["player"], "mrekk")
+                self.assertAlmostEqual(ghost["hit_err_ms"], 10.0, delta=0.1)
+                self.assertIsNotNone(ghost["cursor_entry_ms"])
+                self.assertIsNotNone(ghost["cursor_exit_ms"])
+                self.assertLess(ghost["cursor_entry_ms"], 0.0)
+                self.assertGreater(ghost["cursor_exit_ms"], 0.0)
+                self.assertTrue(
+                    any(abs(fr["dt_ms"] - 10.0) < 0.2 and abs(fr["y"] - 80.0) < 0.1 and fr["k1"] for fr in ghost["frames"])
+                )
+                self.assertEqual(len(ghost["taps_window"]), 1)
+                self.assertAlmostEqual(ghost["taps_window"][0]["dt_ms"], 10.0, delta=0.1)
+                self.assertAlmostEqual(ghost["taps_window"][0]["x"], 250.0, delta=0.1)
+                self.assertAlmostEqual(ghost["taps_window"][0]["y"], 80.0, delta=0.1)
+
+                mc_none, miss_none = _http_json(f"{base}/api/replay/rep_user_main/miss/0?ghost_id=none")
+                self.assertEqual(mc_none, 200)
+                self.assertIsNone(miss_none["ghost"])
+                self.assertEqual(len(miss_none["available_ghosts"]), 1)
+
+                # 4) GET /api/compare
+                cc, cmp_res = _http_json(f"{base}/api/compare?user_id=rep_user_main&pro_id=rep_pro_hrdt")
+                self.assertEqual(cc, 200)
+                self.assertTrue(cmp_res["same_map"])
+                self.assertEqual(len(cmp_res["takeaways"]), 3)
+                metric_map = {m["key"]: m for m in cmp_res["metrics"]}
+                self.assertEqual(metric_map["nmiss"]["delta"], 1)
+                self.assertEqual(metric_map["nmiss"]["better"], "pro")
+                self.assertIn("cursor_dwell_median_ms", metric_map)
+                self.assertIn("tap_dwell_position_pct", metric_map)
+                self.assertIn("hold_asymmetry_ms", metric_map)
+
+                cc_404, _ = _http_json(f"{base}/api/compare?user_id=rep_user_main&pro_id=missing_id")
+                self.assertEqual(cc_404, 404)
+
+                # 5) POST /api/replays/upload (invalid + valid pro replay -> isolated from personal stats!)
+                bad_c, _ = _http_json(
+                    f"{base}/api/replays/upload",
+                    method="POST",
+                    body={"filename": "bad.osr", "data_b64": base64.b64encode(b"not_osr").decode("ascii")},
+                )
+                self.assertEqual(bad_c, 400)
+
+                pro_upload_frames = [
+                    (960, 100.0, 100.0, 0),
+                    (1000, 100.0, 100.0, 4),
+                    (1015, 100.0, 100.0, 4 | 8),  # heavy mash/overlap!
+                    (1090, 100.0, 100.0, 0),      # 90ms hold creep!
+                    (1500, 300.0, 100.0, 4),
+                    (1515, 300.0, 100.0, 4 | 8),
+                    (1590, 300.0, 100.0, 0),
+                    (2000, 250.0, 80.0, 4),
+                    (2090, 250.0, 80.0, 0),
+                ]
+                upload_bytes = _build_osr(
+                    {
+                        "beatmap_md5": "md5_ghost_01",
+                        "player": "whitecat",
+                        "replay_md5": "rep_pro_upload",
+                        "mods": 0,
+                        "n300": 3,
+                        "nmiss": 0,
+                        "timestamp_ticks": _iso_to_windows_ticks(2026, 2, 10, 16, 0),
+                    },
+                    pro_upload_frames,
+                )
+                uc, up_res = _http_json(
+                    f"{base}/api/replays/upload",
+                    method="POST",
+                    body={
+                        "filename": "../../whitecat_play.osr",
+                        "data_b64": base64.b64encode(upload_bytes).decode("ascii"),
+                    },
+                )
+                self.assertEqual(uc, 200)
+                self.assertEqual(up_res["status"], "ok")
+                self.assertTrue(up_res["replay"]["is_pro_ref"])
+                saved_files = list(upload_dir.glob("*.osr"))
+                self.assertEqual(len(saved_files), 1)
+                self.assertEqual(saved_files[0].name, "whitecat_play.osr")
+
+                # Pro upload appears in state immediately & does NOT affect personal stats
+                sc2, state2 = _http_json(f"{base}/api/state")
+                self.assertEqual(sc2, 200)
+                self.assertEqual(len(state2["pro_replays"]), 2)
+                self.assertEqual(len(state2["replays"]), 2)
+                self.assertEqual(state2["fatigue"], state1["fatigue"])
+                self.assertEqual(state2["rolling_drunkdeer"], state1["rolling_drunkdeer"])
+                self.assertEqual(state2["training"], state1["training"])
+
+                # Rescan preserves upload_dir + Replays/ pro replays alongside preload=2 Data/r
+                rsc, _ = _http_json(f"{base}/api/rescan", method="POST", body={})
+                self.assertEqual(rsc, 200)
+                _, state3 = _http_json(f"{base}/api/state")
+                self.assertEqual(len(state3["pro_replays"]), 2)
+                self.assertEqual(len(state3["replays"]), 2)
             finally:
                 server.stop()
 
