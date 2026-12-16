@@ -167,10 +167,18 @@ class CoachService:
         )
 
     def _recompute_aggregates_locked(self) -> None:
+        self.replays.sort(key=lambda r: int(r.get("timestamp_ticks") or 0), reverse=True)
         user_replays = [r for r in self.replays if not r.get("is_pro_ref")]
-        user_replays.sort(key=lambda r: int(r.get("timestamp_ticks") or 0), reverse=True)
-        self.rolling_drunkdeer = ce.aggregate_rolling_drunkdeer(user_replays)
-        self.fatigue = ce.compute_session_fatigue(user_replays)
+        # Scope rolling DrunkDeer and session fatigue to the active session (within 12h of newest user play)
+        session_replays = user_replays
+        if user_replays:
+            newest_ticks = int(user_replays[0].get("timestamp_ticks") or 0)
+            if newest_ticks > 0:
+                cutoff = newest_ticks - (12 * 3600 * 10_000_000)
+                recent = [r for r in user_replays if int(r.get("timestamp_ticks") or 0) >= cutoff]
+                session_replays = recent if recent else user_replays[:6]
+        self.rolling_drunkdeer = ce.aggregate_rolling_drunkdeer(session_replays)
+        self.fatigue = ce.compute_session_fatigue(session_replays)
         self.training_plan = ce.build_training_plan(self.index, user_replays)
         self.last_scan_utc = _utc_now_iso()
 

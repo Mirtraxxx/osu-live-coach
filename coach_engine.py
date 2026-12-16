@@ -2487,14 +2487,19 @@ def build_training_plan(
                 p1_maps.append((sr, rec))
             if 7.2 <= sr <= 8.4 and 240.0 <= eff_bpm <= 295.0:
                 p2_maps.append((sr, rec))
-            if 210.0 <= eff_bpm <= 275.0:
+            if 210.0 <= eff_bpm <= 275.0 and 5.8 <= sr <= 8.3:
                 burst_sig = (pat.get("burst_count", 0) + pat.get("stream_count", 0) * 2) if pat else 0
                 if pat is None or burst_sig >= 2 or pat.get("quarter_ratio", 0.0) >= 0.08:
-                    p3_maps.append((float(burst_sig) + sr * 0.1, rec))
-            if 8.5 <= sr <= 10.5 or (
-                (b.md5_hash in collection_md5s or b.md5_hash in high_sr_score_md5s) and sr >= 8.0
+                    p3_maps.append((float(burst_sig) + (10.0 if pat else 0.0) + sr * 0.1, rec))
+            if (8.5 <= sr <= 10.5) or (
+                (b.md5_hash in collection_md5s or b.md5_hash in high_sr_score_md5s)
+                and 8.0 <= sr <= 10.5
             ):
-                prio = (100.0 if b.md5_hash in collection_md5s else 0.0) + sr
+                prio = (
+                    (100.0 if b.md5_hash in collection_md5s else 0.0)
+                    + (50.0 if b.md5_hash in high_sr_score_md5s else 0.0)
+                    + sr
+                )
                 p4_maps.append((prio, rec))
 
     p1_maps.sort(key=lambda x: -x[0])
