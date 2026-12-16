@@ -16,6 +16,16 @@
     --text-dim: #94a3b8;
     --text-muted: #64748b;
 
+    --good: #34d399;
+    --good-dim: rgba(52, 211, 153, 0.14);
+    --good-border: rgba(52, 211, 153, 0.42);
+    --warn: #f59e0b;
+    --warn-dim: rgba(245, 158, 11, 0.14);
+    --warn-border: rgba(245, 158, 11, 0.42);
+    --bad: #fb7185;
+    --bad-dim: rgba(251, 113, 133, 0.15);
+    --bad-border: rgba(251, 113, 133, 0.45);
+
     --cyan: #38bdf8;
     --cyan-dim: rgba(56, 189, 248, 0.14);
     --magenta: #f472b6;
@@ -417,7 +427,215 @@
   .hs-label { font-size: 10px; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; }
   .hs-val { font-size: 15px; font-weight: 700; }
 
-  /* 6-Card KPI Strip */
+  /* Traffic-light utility classes */
+  .tl-good { color: var(--good) !important; }
+  .tl-warn { color: var(--warn) !important; }
+  .tl-bad { color: var(--bad) !important; }
+  .tl-neutral { color: var(--text) !important; }
+
+  .badge-good { background: var(--good-dim); border-color: var(--good-border); color: var(--good); }
+  .badge-warn { background: var(--warn-dim); border-color: var(--warn-border); color: var(--warn); }
+  .badge-bad { background: var(--bad-dim); border-color: var(--bad-border); color: var(--bad); }
+  .badge-neutral { background: var(--card); border-color: var(--border-bright); color: var(--text-dim); }
+
+  .delta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .delta-good { background: var(--good-dim); color: var(--good); border: 1px solid var(--good-border); }
+  .delta-bad { background: var(--bad-dim); color: var(--bad); border: 1px solid var(--bad-border); }
+  .delta-flat { background: rgba(148, 163, 184, 0.1); color: var(--text-dim); border: 1px solid var(--border); }
+
+  /* At-a-Glance Hero Summary Card */
+  .verdict-hero {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 14px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(280px, 1fr);
+    gap: 16px;
+    align-items: stretch;
+  }
+  @media (max-width: 1180px) {
+    .verdict-hero { grid-template-columns: 1fr; }
+  }
+  .verdict-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  @media (max-width: 720px) {
+    .verdict-cols { grid-template-columns: 1fr; }
+  }
+  .verdict-col {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .verdict-col-title {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .chip-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .verdict-chip {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 7px 9px;
+    border-radius: var(--radius-sm);
+    font-size: 12.5px;
+    line-height: 1.35;
+    border: 1px solid var(--border);
+    background: rgba(11, 14, 20, 0.45);
+  }
+  .verdict-chip.good { border-color: var(--good-border); background: rgba(52, 211, 153, 0.08); color: var(--text); }
+  .verdict-chip.good .vc-icon { color: var(--good); font-weight: 800; }
+  .verdict-chip.warn { border-color: var(--warn-border); background: rgba(245, 158, 11, 0.08); color: var(--text); }
+  .verdict-chip.warn .vc-icon { color: var(--warn); font-weight: 800; }
+  .verdict-chip.bad { border-color: var(--bad-border); background: rgba(251, 113, 133, 0.09); color: var(--text); }
+  .verdict-chip.bad .vc-icon { color: var(--bad); font-weight: 800; }
+
+  .trend-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .trend-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    padding: 4px 0;
+    border-bottom: 1px solid rgba(36, 45, 64, 0.6);
+  }
+  .trend-row:last-child { border-bottom: none; }
+  .same-map-strip {
+    grid-column: 1 / -1;
+    background: var(--card);
+    border: 1px solid var(--border-bright);
+    border-radius: var(--radius-sm);
+    padding: 9px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+
+  /* 4 Spacious Coach Cards (2x2) */
+  .coach-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 960px) { .coach-grid { grid-template-columns: 1fr; } }
+
+  .coach-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 15px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .coach-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+  }
+  .coach-card-title {
+    font-size: 13.5px;
+    font-weight: 800;
+    color: var(--text);
+    letter-spacing: 0.01em;
+  }
+  .metric-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .metric-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    flex-wrap: wrap;
+  }
+  .metric-row.clickable { cursor: pointer; transition: border-color 0.14s, background 0.14s; }
+  .metric-row.clickable:hover { border-color: var(--border-bright); background: var(--card-hover); }
+  .metric-left { display: flex; flex-direction: column; gap: 2px; min-width: 140px; }
+  .metric-name { font-size: 12.5px; font-weight: 700; color: var(--text); }
+  .metric-goal { font-size: 11px; color: var(--text-muted); }
+  .metric-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .metric-val { font-size: 16px; font-weight: 800; }
+
+  .miss-stack-bar {
+    height: 14px;
+    width: 100%;
+    border-radius: 999px;
+    overflow: hidden;
+    display: flex;
+    background: var(--bg);
+    border: 1px solid var(--border);
+  }
+  .miss-stack-seg {
+    height: 100%;
+    cursor: pointer;
+    transition: opacity 0.14s;
+  }
+  .miss-stack-seg:hover { opacity: 0.8; }
+
+  .xray-explain-banner {
+    background: var(--card);
+    border: 1px solid var(--border-bright);
+    border-left: 4px solid var(--bad);
+    border-radius: var(--radius-sm);
+    padding: 10px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .xray-explain-banner.warn { border-left-color: var(--warn); }
+  .xray-explain-banner.good { border-left-color: var(--good); }
+
+  /* 6-Card KPI Strip (legacy helper spacing) */
   .kpi-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -840,27 +1058,31 @@
     border-radius: var(--radius-sm);
   }
   .dwell-bar {
-    height: 6px;
+    height: 8px;
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: 999px;
     position: relative;
     overflow: hidden;
-    margin-top: 2px;
+    margin-top: 4px;
   }
-  .dwell-fill {
+  .dwell-target-zone {
     position: absolute;
     top: 0;
     bottom: 0;
-    left: 0;
-    background: linear-gradient(90deg, var(--emerald), var(--cyan));
+    left: 42%;
+    width: 20%;
+    background: rgba(52, 211, 153, 0.28);
+    border-left: 1px solid rgba(52, 211, 153, 0.65);
+    border-right: 1px solid rgba(52, 211, 153, 0.65);
   }
   .dwell-pin {
     position: absolute;
     top: -1px;
     bottom: -1px;
-    width: 3px;
-    background: var(--gold);
+    width: 4px;
+    background: var(--text);
+    border-radius: 2px;
     transform: translateX(-50%);
   }
 </style>
@@ -884,33 +1106,33 @@
     </div>
     <span id="watchingPill" class="pill">
       <span class="pulse-dot"></span>
-      <span id="watchingLabel">CONNECTING...</span>
+      <span id="watchingLabel">Connecting...</span>
     </span>
-    <span id="playerPill" class="pill pill-cyan">Player: —</span>
+    <span id="playerPill" class="pill">Player: —</span>
     <span id="libraryPill" class="pill mono">0 maps</span>
   </div>
 
   <div class="header-metrics">
-    <button type="button" id="fatiguePill" class="pill pill-clickable" title="Click for Fatigue &amp; Calibration details">
-      <span>FATIGUE: —</span>
+    <button type="button" id="fatiguePill" class="pill pill-clickable" title="Click for Arm Check details">
+      <span>Arm Check: —</span>
     </button>
-    <button type="button" id="drunkdeerPill" class="pill pill-clickable" title="Click for DrunkDeer Rapid Trigger tuning">
-      <span>DD: —</span>
+    <button type="button" id="drunkdeerPill" class="pill pill-clickable" title="Click for Keyboard Tuning details">
+      <span>Keyboard: —</span>
     </button>
   </div>
 
   <div class="header-actions">
-    <button type="button" id="uploadBtn" class="btn btn-primary">Upload .osr</button>
-    <button type="button" id="rescanBtn" class="btn">Rescan</button>
+    <button type="button" id="uploadBtn" class="btn btn-primary">Drop Replay</button>
+    <button type="button" id="rescanBtn" class="btn">Refresh</button>
   </div>
 </header>
 
 <nav class="nav-bar" id="navBar">
-  <button type="button" class="nav-tab active" data-tab="autopsy">Live Autopsy &amp; X-Ray</button>
-  <button type="button" class="nav-tab" data-tab="compare">Pro Ghost Compare</button>
-  <button type="button" class="nav-tab" data-tab="training">Daily Training Plan</button>
-  <button type="button" class="nav-tab" data-tab="practice">Practice Lab</button>
-  <button type="button" class="nav-tab" data-tab="trends">Trends &amp; Calibration</button>
+  <button type="button" class="nav-tab active" data-tab="autopsy">Miss Replay</button>
+  <button type="button" class="nav-tab" data-tab="compare">You vs. Pro</button>
+  <button type="button" class="nav-tab" data-tab="training">What To Play</button>
+  <button type="button" class="nav-tab" data-tab="practice">Speed Trainer</button>
+  <button type="button" class="nav-tab" data-tab="trends">My Progress</button>
 </nav>
 
 <main class="main-wrap">
@@ -930,16 +1152,16 @@
       </aside>
 
       <div id="autopsyContent">
-        <div class="empty-state">Select a replay or drop an <code>.osr</code> file anywhere to begin telemetry autopsy.</div>
+        <div class="empty-state">Pick a play on the left or drop an <code>.osr</code> replay file anywhere to inspect it.</div>
       </div>
     </div>
   </section>
 
-  <!-- TAB 2: PRO GHOST COMPARE -->
+  <!-- TAB 2: YOU VS. PRO -->
   <section id="tab-compare" class="tab-panel">
     <div class="panel" style="margin-bottom:14px;">
       <div class="panel-header">
-        <div class="panel-title">Same-Map Showdowns</div>
+        <div class="panel-title">Same-Map Comparisons</div>
         <span id="sameMapCount" class="pill mono">0 pairs</span>
       </div>
       <div id="sameMapPairsGrid" class="card-grid"></div>
@@ -948,15 +1170,15 @@
     <div class="grid-2" style="margin-bottom:14px;">
       <div class="panel">
         <div class="panel-header">
-          <div class="panel-title">Manual Head-to-Head Compare</div>
+          <div class="panel-title">Pick Any Two Plays to Compare</div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;">
           <div>
-            <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">Your Replay</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">Your Play</div>
             <select id="cmpUserSelect" class="select" style="width:100%;"></select>
           </div>
           <div>
-            <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">Pro / Reference Replay</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">Pro Play</div>
             <select id="cmpProSelect" class="select" style="width:100%;"></select>
           </div>
           <button type="button" id="cmpRunBtn" class="btn btn-gold">Compare</button>
@@ -965,44 +1187,44 @@
 
       <div class="panel">
         <div class="panel-header">
-          <div class="panel-title">Drop Pro or User .osr Replay</div>
+          <div class="panel-title">Drop a Replay File</div>
         </div>
         <div id="compareDropzone" class="dropzone">
-          Drag &amp; drop an <strong>.osr</strong> file here or click to upload (automatically detects player vs pro ref)
+          Drag &amp; drop an <strong>.osr</strong> replay here or click to upload
         </div>
       </div>
     </div>
 
     <div id="compareResultWrap">
-      <div class="empty-state">Pick a Same-Map Showdown or select two replays above to inspect side-by-side telemetry.</div>
+      <div class="empty-state">Pick a same-map pair above or choose two plays to see where you and a pro differ.</div>
     </div>
   </section>
 
-  <!-- TAB 3: DAILY TRAINING PLAN -->
+  <!-- TAB 3: WHAT TO PLAY -->
   <section id="tab-training" class="tab-panel">
     <div class="panel" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
       <div>
-        <div style="font-size:16px;font-weight:800;">Daily 4-Phase Training Protocol</div>
-        <div id="trainingSubtitle" style="font-size:12px;color:var(--text-dim);">Calibrated roadmap with automatic pass detection from your plays</div>
+        <div style="font-size:16px;font-weight:800;">What To Play Today (4-Step Warmup &amp; Push)</div>
+        <div id="trainingSubtitle" style="font-size:12px;color:var(--text-dim);">Maps picked for your rank — checks off automatically as you play</div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;">
-        <span id="trainingProgressPill" class="pill pill-emerald mono">0 / 4 Phases Cleared</span>
-        <button type="button" id="trainingRefreshBtn" class="btn btn-sm">Refresh Plan</button>
+        <span id="trainingProgressPill" class="pill pill-emerald mono">0 / 4 Steps Done</span>
+        <button type="button" id="trainingRefreshBtn" class="btn btn-sm">Refresh List</button>
       </div>
     </div>
     <div id="trainingPhasesWrap" style="display:flex;flex-direction:column;gap:14px;"></div>
   </section>
 
-  <!-- TAB 4: PRACTICE LAB -->
+  <!-- TAB 4: SPEED TRAINER -->
   <section id="tab-practice" class="tab-panel">
     <div class="grid-2" style="margin-bottom:14px;">
       <div class="panel">
         <div class="panel-header">
-          <div class="panel-title">Library Beatmap Search</div>
+          <div class="panel-title">Find a Map</div>
           <span id="mapSearchCount" class="pill mono">0 maps</span>
         </div>
         <div style="display:grid;grid-template-columns:1fr 90px;gap:8px;margin-bottom:8px;">
-          <input type="text" id="mapSearchQuery" class="input" placeholder="Title, artist, mapper, tag...">
+          <input type="text" id="mapSearchQuery" class="input" placeholder="Song title, artist, mapper...">
           <select id="mapSearchMod" class="select">
             <option value="NM">NM</option>
             <option value="DT">DT</option>
@@ -1023,10 +1245,10 @@
 
       <div class="panel">
         <div class="panel-header">
-          <div class="panel-title">Practice Diff &amp; Rate Ladder Generator</div>
+          <div class="panel-title">Make Practice Speeds</div>
         </div>
         <div id="practiceSelectedMap" class="subcard" style="margin-bottom:10px;">
-          <div style="color:var(--text-muted);font-size:12px;">Select a map from Search, Daily Training, or a Replay to configure practice diffs.</div>
+          <div style="color:var(--text-muted);font-size:12px;">Pick a map from Search, What To Play, or a replay to make slower/faster practice versions.</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px;">
           <div>
@@ -1092,51 +1314,76 @@
     </div>
   </section>
 
-  <!-- TAB 5: TRENDS & CALIBRATION -->
+  <!-- TAB 5: MY PROGRESS -->
   <section id="tab-trends" class="tab-panel">
     <div class="grid-2" style="margin-bottom:14px;">
       <div class="chart-card">
         <div class="panel-header">
-          <div class="panel-title">Jump UR vs Stream UR Trend</div>
-          <div style="font-size:11px;display:flex;gap:10px;">
-            <span style="color:var(--cyan);">● Jump UR</span>
-            <span style="color:var(--magenta);">● Stream UR</span>
-            <span style="color:var(--text-dim);">● Overall UR</span>
+          <div>
+            <div class="panel-title">Timing Consistency (UR)</div>
+            <div style="font-size:11px;color:var(--text-muted);">Lower is tighter · Green dashed line = 115 UR goal</div>
           </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span id="trendBadgeUr" class="pill">● Steady</span>
+          </div>
+        </div>
+        <div style="font-size:11px;display:flex;gap:12px;margin-bottom:6px;flex-wrap:wrap;">
+          <span style="color:#60a5fa;">● Jump Timing</span>
+          <span style="color:#c084fc;">● Stream Timing</span>
+          <span style="color:var(--good);">-- 115 UR goal</span>
         </div>
         <div class="chart-canvas-wrap"><canvas id="chartUr"></canvas></div>
       </div>
 
       <div class="chart-card">
         <div class="panel-header">
-          <div class="panel-title">K1 vs K2 Mean Hit Error (0ms Balance)</div>
-          <div style="font-size:11px;display:flex;gap:10px;">
-            <span style="color:var(--cyan);">● K1 Err (ms)</span>
-            <span style="color:var(--magenta);">● K2 Err (ms)</span>
-            <span style="color:var(--text-muted);">-- 0ms Center</span>
+          <div>
+            <div class="panel-title">Left vs. Right Finger Balance</div>
+            <div style="font-size:11px;color:var(--text-muted);">Closer to 0ms = fingers hit together · Green line = 0ms balance</div>
           </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span id="trendBadgeKeys" class="pill">● Steady</span>
+          </div>
+        </div>
+        <div style="font-size:11px;display:flex;gap:12px;margin-bottom:6px;flex-wrap:wrap;">
+          <span style="color:#60a5fa;">● Left Key (K1)</span>
+          <span style="color:#c084fc;">● Right Key (K2)</span>
+          <span style="color:var(--good);">-- 0ms balance</span>
         </div>
         <div class="chart-canvas-wrap"><canvas id="chartKeys"></canvas></div>
       </div>
 
       <div class="chart-card">
         <div class="panel-header">
-          <div class="panel-title">Hold Time (K1 / K2) &amp; Key Overlap %</div>
-          <div style="font-size:11px;display:flex;gap:10px;">
-            <span style="color:var(--cyan);">● K1 Hold (ms)</span>
-            <span style="color:var(--magenta);">● K2 Hold (ms)</span>
-            <span style="color:var(--amber);">● Overlap %</span>
+          <div>
+            <div class="panel-title">Rhythm Evenness (Gallop)</div>
+            <div style="font-size:11px;color:var(--text-muted);">Lower = smoother alternation · Green dashed line = 8ms gallop goal</div>
           </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span id="trendBadgeGallop" class="pill">● Steady</span>
+          </div>
+        </div>
+        <div style="font-size:11px;display:flex;gap:12px;margin-bottom:6px;flex-wrap:wrap;">
+          <span style="color:#60a5fa;">● Jump Gallop (ms)</span>
+          <span style="color:#c084fc;">● Stream Gallop (ms)</span>
+          <span style="color:var(--good);">-- 8ms gallop goal</span>
         </div>
         <div class="chart-canvas-wrap"><canvas id="chartFatigue"></canvas></div>
       </div>
 
       <div class="chart-card">
         <div class="panel-header">
-          <div class="panel-title">Cursor-On-Circle Desync %</div>
-          <div style="font-size:11px;display:flex;gap:10px;">
-            <span style="color:var(--rose);">● On-Circle Miss %</span>
+          <div>
+            <div class="panel-title">Tapping Cleanliness (Mashing %)</div>
+            <div style="font-size:11px;color:var(--text-muted);">Lower = cleaner single taps · Green dashed line = 2% mash goal</div>
           </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span id="trendBadgeMash" class="pill">● Steady</span>
+          </div>
+        </div>
+        <div style="font-size:11px;display:flex;gap:12px;margin-bottom:6px;flex-wrap:wrap;">
+          <span style="color:#f59e0b;">● Double-Tap Mash %</span>
+          <span style="color:var(--good);">-- 2% mash goal</span>
         </div>
         <div class="chart-canvas-wrap"><canvas id="chartDesync"></canvas></div>
       </div>
@@ -1250,14 +1497,191 @@
 
   function missClassMeta(cls) {
     switch (cls) {
-      case "BEFORE_ARRIVAL": return { label: "BEFORE ARRIVAL", color: "var(--rose)", pill: "pill-rose" };
-      case "AFTER_LEAVING": return { label: "AFTER LEAVING", color: "var(--amber)", pill: "pill-amber" };
-      case "EARLY_ON_CIRCLE": return { label: "EARLY ON CIRCLE", color: "var(--cyan)", pill: "pill-cyan" };
-      case "NO_TAP": return { label: "NO TAP", color: "var(--magenta)", pill: "pill-magenta" };
-      case "TRUE_AIM_CLOSE": return { label: "TRUE AIM (CLOSE)", color: "var(--gold)", pill: "pill-gold" };
-      case "TRUE_AIM_FAR": return { label: "TRUE AIM (FAR)", color: "var(--rose)", pill: "pill-rose" };
-      default: return { label: String(cls || "UNKNOWN"), color: "var(--text-dim)", pill: "" };
+      case "BEFORE_ARRIVAL": return { label: "Tapped Too Early", shortLabel: "Tapped Too Early", color: "var(--bad)", pill: "badge-bad" };
+      case "AFTER_LEAVING": return { label: "Left Circle Early", shortLabel: "Left Circle Early", color: "var(--warn)", pill: "badge-warn" };
+      case "EARLY_ON_CIRCLE": return { label: "Way Too Early", shortLabel: "Way Too Early", color: "var(--warn)", pill: "badge-warn" };
+      case "NO_TAP": return { label: "Didn't Tap", shortLabel: "Didn't Tap", color: "var(--bad)", pill: "badge-bad" };
+      case "TRUE_AIM_CLOSE": return { label: "Missed Edge", shortLabel: "Missed Edge", color: "var(--warn)", pill: "badge-warn" };
+      case "TRUE_AIM_FAR": return { label: "Missed Aim", shortLabel: "Missed Aim", color: "var(--bad)", pill: "badge-bad" };
+      default: return { label: String(cls || "Unknown"), shortLabel: String(cls || "Unknown"), color: "var(--text-dim)", pill: "badge-neutral" };
     }
+  }
+
+  /* =========================================================
+     STRICT TRAFFIC-LIGHT METRIC EVALUATORS & BETTER/WORSE
+  ========================================================= */
+  function tlToneClass(tone) {
+    if (tone === "good") return "tl-good";
+    if (tone === "warn") return "tl-warn";
+    if (tone === "bad") return "tl-bad";
+    return "tl-neutral";
+  }
+
+  function tlBadgeClass(tone) {
+    if (tone === "good") return "badge-good";
+    if (tone === "warn") return "badge-warn";
+    if (tone === "bad") return "badge-bad";
+    return "badge-neutral";
+  }
+
+  function fingerGapMs(r) {
+    if (!r || r.k1_mean_err_ms === null || r.k1_mean_err_ms === undefined || r.k2_mean_err_ms === null || r.k2_mean_err_ms === undefined) {
+      return null;
+    }
+    return Math.abs(Number(r.k1_mean_err_ms) - Number(r.k2_mean_err_ms));
+  }
+
+  function holdGapMs(r) {
+    if (!r) return null;
+    if (r.hold_asymmetry_ms !== null && r.hold_asymmetry_ms !== undefined) {
+      return Math.abs(Number(r.hold_asymmetry_ms));
+    }
+    if (r.hold_ms_k1_median !== null && r.hold_ms_k1_median !== undefined && r.hold_ms_k2_median !== null && r.hold_ms_k2_median !== undefined) {
+      return Math.abs(Number(r.hold_ms_k1_median) - Number(r.hold_ms_k2_median));
+    }
+    return null;
+  }
+
+  function avgHoldMs(r) {
+    if (!r) return null;
+    const vals = [r.hold_ms_k1_median, r.hold_ms_k2_median].filter((v) => v !== null && v !== undefined && Number.isFinite(Number(v)));
+    if (!vals.length) return null;
+    return vals.reduce((a, b) => a + Number(b), 0) / vals.length;
+  }
+
+  function evalJumpUr(v) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return { tone: "neutral", label: "No Data" };
+    const n = Number(v);
+    if (n < 115) return { tone: "good", label: "Locked In" };
+    if (n <= 145) return { tone: "warn", label: "Okay" };
+    return { tone: "bad", label: "Loose" };
+  }
+
+  function evalStreamUr(v) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return { tone: "neutral", label: "No Data" };
+    const n = Number(v);
+    if (n < 140) return { tone: "good", label: "Clean" };
+    if (n <= 175) return { tone: "warn", label: "Okay" };
+    return { tone: "bad", label: "Shaky" };
+  }
+
+  function evalFingerGap(v) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return { tone: "neutral", label: "No Data" };
+    const n = Number(v);
+    if (n <= 2.5) return { tone: "good", label: "Dead Even" };
+    if (n <= 6.0) return { tone: "warn", label: "Slight Drift" };
+    return { tone: "bad", label: "Uneven" };
+  }
+
+  function evalGallop(v) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return { tone: "neutral", label: "No Data" };
+    const n = Number(v);
+    if (n <= 8.0) return { tone: "good", label: "Even" };
+    if (n <= 14.0) return { tone: "warn", label: "Slight Gallop" };
+    return { tone: "bad", label: "Galloping" };
+  }
+
+  function evalTapCentering(v) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return { tone: "neutral", label: "No Data" };
+    const n = Number(v);
+    if (n >= 42 && n <= 62) return { tone: "good", label: "Dead Center" };
+    if ((n >= 30 && n < 42) || (n > 62 && n <= 72)) return { tone: "warn", label: "Off-Center" };
+    return { tone: "bad", label: n < 30 ? "Rushed" : "Late" };
+  }
+
+  function evalMash(v) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return { tone: "neutral", label: "No Data" };
+    const n = Number(v);
+    if (n <= 2.0) return { tone: "good", label: "Clean" };
+    if (n <= 4.5) return { tone: "warn", label: "Some Mashing" };
+    return { tone: "bad", label: "Mashing" };
+  }
+
+  function evalBounce(count, pct) {
+    if (count === null || count === undefined) return { tone: "neutral", label: "No Data" };
+    const c = Number(count);
+    const p = (pct !== null && pct !== undefined) ? Number(pct) : null;
+    if (c <= 3 || (p !== null && p < 0.5)) return { tone: "good", label: "No Chatter" };
+    if (c <= 12) return { tone: "warn", label: "Minor Chatter" };
+    return { tone: "bad", label: "Chattering" };
+  }
+
+  function evalHoldAsym(v) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return { tone: "neutral", label: "No Data" };
+    const n = Number(v);
+    if (n <= 10.0) return { tone: "good", label: "Even" };
+    if (n <= 20.0) return { tone: "warn", label: "Slight Split" };
+    return { tone: "bad", label: "Clamping" };
+  }
+
+  function evalOverlap(v) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return { tone: "neutral", label: "No Data" };
+    const n = Number(v);
+    if (n <= 18.0) return { tone: "good", label: "Clean" };
+    if (n <= 30.0) return { tone: "warn", label: "Moderate" };
+    return { tone: "bad", label: "Heavy Overlap" };
+  }
+
+  function computePlayComparison(r) {
+    const allUser = STATE.data?.replays || [];
+    const others = allUser.filter((x) => x.id !== r.id).slice(0, 10);
+
+    const meanOf = (arr, getter) => {
+      const vals = arr.map(getter).filter((v) => v !== null && v !== undefined && Number.isFinite(Number(v))).map(Number);
+      if (!vals.length) return null;
+      return vals.reduce((a, b) => a + b, 0) / vals.length;
+    };
+
+    const recentAvg = {
+      count: others.length,
+      ur_jump: meanOf(others, (x) => x.ur_jump),
+      ur_stream: meanOf(others, (x) => x.ur_stream),
+      jump_gallop_ms: meanOf(others, (x) => x.jump_gallop_ms),
+      stream_gallop_ms: meanOf(others, (x) => x.stream_gallop_ms),
+      double_tap_mash_pct: meanOf(others, (x) => x.double_tap_mash_pct),
+      hold_asymmetry_ms: meanOf(others, holdGapMs),
+      finger_balance_ms: meanOf(others, fingerGapMs)
+    };
+
+    let prevSameMap = null;
+    if (r.beatmap_md5) {
+      const myIdx = allUser.findIndex((x) => x.id === r.id);
+      const myTicks = Number(r.timestamp_ticks || 0);
+      const sameMapCandidates = allUser.filter((x, idx) => {
+        if (x.id === r.id || x.beatmap_md5 !== r.beatmap_md5) return false;
+        const xTicks = Number(x.timestamp_ticks || 0);
+        if (myTicks && xTicks) return xTicks < myTicks;
+        return myIdx >= 0 ? idx > myIdx : true;
+      });
+      if (sameMapCandidates.length) {
+        prevSameMap = sameMapCandidates[0];
+      }
+    }
+
+    return { recentAvg, prevSameMap };
+  }
+
+  function renderDeltaPill(curVal, avgVal, { unit = "", digits = 1, lowerIsBetter = true, flatEps = 0.4, vsLabel = "avg" } = {}) {
+    if (curVal === null || curVal === undefined || avgVal === null || avgVal === undefined) return "";
+    const cur = Number(curVal);
+    const avg = Number(avgVal);
+    if (!Number.isFinite(cur) || !Number.isFinite(avg)) return "";
+    const diff = cur - avg;
+    if (Math.abs(diff) <= flatEps) {
+      return `<span class="delta-pill delta-flat">● On your usual</span>`;
+    }
+    const better = lowerIsBetter ? diff < 0 : diff > 0;
+    const mag = `${Math.abs(diff).toFixed(digits)}${unit}`;
+    return better
+      ? `<span class="delta-pill delta-good">▲ ${mag} better than ${vsLabel}</span>`
+      : `<span class="delta-pill delta-bad">▼ ${mag} worse than ${vsLabel}</span>`;
+  }
+
+  function formatHumanOffset(ms) {
+    if (ms === null || ms === undefined || Number.isNaN(Number(ms))) return "—";
+    const n = Number(ms);
+    if (Math.abs(n) < 0.5) return "On time";
+    return n < 0 ? `${Math.abs(n).toFixed(1)}ms early` : `${n.toFixed(1)}ms late`;
   }
 
   function showToast(msg, tone = "cyan", ttl = 4800) {
@@ -1307,37 +1731,45 @@
     const wl = $("watchingLabel");
     if (state.watching) {
       wp.className = "pill pill-emerald";
-      wl.textContent = "WATCHING LIVE";
+      wl.textContent = "Live";
     } else {
       wp.className = "pill pill-amber";
-      wl.textContent = "WATCHER IDLE";
+      wl.textContent = "Paused";
     }
 
     $("playerPill").textContent = `Player: ${state.primary_player || "Auto"}`;
     const lib = state.library_stats || {};
-    $("libraryPill").textContent = `${Number(lib.std_maps || 0).toLocaleString()} std maps`;
+    $("libraryPill").textContent = `${Number(lib.std_maps || 0).toLocaleString()} maps`;
 
     const fat = state.fatigue || {};
     const fLevel = fat.level || "FRESH";
     let fClass = "pill pill-clickable ";
-    if (fLevel === "FRESH") fClass += "pill-emerald";
-    else if (fLevel === "WARMING" || fLevel === "FATIGUING") fClass += "pill-amber";
-    else fClass += "pill-rose";
+    let fText = "Fresh";
+    if (fLevel === "FRESH") {
+      fClass += "badge-good";
+      fText = "Fresh";
+    } else if (fLevel === "WARMING") {
+      fClass += "badge-warn";
+      fText = "Warming";
+    } else if (fLevel === "FATIGUING") {
+      fClass += "badge-warn";
+      fText = "Getting Tired";
+    } else {
+      fClass += "badge-bad";
+      fText = "Take a Break";
+    }
     const fPill = $("fatiguePill");
     fPill.className = fClass;
-    fPill.title = fat.warning || "Session Arm Fatigue";
-    fPill.innerHTML = `<span class="mono">FATIGUE: ${esc(fLevel)} (${fat.score ?? 0}/100 · ${Number(fat.total_session_taps || 0).toLocaleString()} taps)</span>`;
+    fPill.title = fat.warning || "Arm Check";
+    fPill.innerHTML = `<span>Arm Check: <strong>${esc(fText)}</strong></span>`;
 
     const dd = state.rolling_drunkdeer || {};
     const ddStatus = dd.status || "GOOD";
-    const ddSnap = dd.metrics_snapshot || {};
     const ddPill = $("drunkdeerPill");
-    ddPill.className = `pill pill-clickable ${ddStatus === "GOOD" ? "pill-emerald" : "pill-amber"}`;
-    ddPill.title = (dd.recommended_tweaks || [])[0] || "DrunkDeer Rapid Trigger Calibration";
-    const deltaTxt = ddSnap.k1_k2_err_delta_ms !== null && ddSnap.k1_k2_err_delta_ms !== undefined
-      ? ` · K1-K2 ${fmtSigned(ddSnap.k1_k2_err_delta_ms, 1, "ms")}`
-      : "";
-    ddPill.innerHTML = `<span class="mono">DD: ${esc(ddStatus)}${esc(deltaTxt)}</span>`;
+    const ddGood = ddStatus === "GOOD";
+    ddPill.className = `pill pill-clickable ${ddGood ? "badge-good" : "badge-warn"}`;
+    ddPill.title = (dd.recommended_tweaks || [])[0] || "Keyboard balance & rapid trigger check";
+    ddPill.innerHTML = `<span>Keyboard: <strong>${ddGood ? "Even" : "Check Tuning"}</strong></span>`;
   }
 
   async function fetchState(isPoll = false) {
@@ -1390,8 +1822,8 @@
       }
     } catch (err) {
       if (!isPoll) showToast(`Failed to reach coach server: ${esc(err.message)}`, "rose");
-      $("watchingPill").className = "pill pill-rose";
-      $("watchingLabel").textContent = "OFFLINE";
+      $("watchingPill").className = "pill badge-bad";
+      $("watchingLabel").textContent = "Offline";
     }
   }
 
@@ -1427,8 +1859,12 @@
     listEl.innerHTML = filtered.map((r) => {
       const sel = r.id === STATE.selectedReplayId ? " selected" : "";
       const proCls = r.is_pro_ref ? " pro" : "";
-      const urTxt = r.ur_overall !== null && r.ur_overall !== undefined ? `UR ${Math.round(r.ur_overall)}` : "UR —";
+      const urTxt = r.ur_overall !== null && r.ur_overall !== undefined ? `${Math.round(r.ur_overall)} UR` : "— UR";
       const srTxt = r.sr !== null && r.sr !== undefined ? `★${Number(r.sr).toFixed(2)}` : "";
+      const missCount = r.nmiss ?? 0;
+      const missColor = missCount === 0 ? "var(--good)" : (missCount <= 5 ? "var(--warn)" : "var(--bad)");
+      const accColor = Number(r.acc || 0) >= 97 ? "var(--good)" : (Number(r.acc || 0) >= 92 ? "var(--warn)" : "var(--bad)");
+      const urEval = r.ur_jump !== null && r.ur_jump !== undefined ? evalJumpUr(r.ur_jump) : evalJumpUr(r.ur_overall);
       return `
         <div class="replay-card${proCls}${sel}" data-rid="${esc(r.id)}">
           <div class="rc-title" title="${esc(r.title || r.file)}">${esc(r.title || r.file)}</div>
@@ -1438,9 +1874,9 @@
             <div class="mono" style="color:var(--text-muted);">${fmtShortDate(r.timestamp_utc)}</div>
           </div>
           <div class="rc-meta" style="margin-top:4px;">
-            <span class="mono" style="font-weight:700;color:var(--emerald);">${fmt(r.acc, 2, "%")}</span>
-            <span class="mono" style="color:${(r.nmiss || 0) > 0 ? "var(--rose)" : "var(--emerald)"};">${r.nmiss ?? 0}x</span>
-            <span class="mono" style="color:var(--cyan);">${esc(urTxt)}</span>
+            <span class="mono" style="font-weight:700;color:${accColor};">${fmt(r.acc, 2, "%")}</span>
+            <span class="mono" style="font-weight:700;color:${missColor};">${missCount} misses</span>
+            <span class="mono ${tlToneClass(urEval.tone)}">${esc(urTxt)}</span>
           </div>
         </div>
       `;
@@ -1492,16 +1928,154 @@
   function renderAutopsyContent(r) {
     const samePair = findSameMapProForReplay(r);
     const mb = r.miss_breakdown || {};
-    const trueAimCount = (mb.TRUE_AIM_CLOSE || 0) + (mb.TRUE_AIM_FAR || 0);
+    const leftEarlyCount = mb.AFTER_LEAVING || 0;
+    const tappedEarlyCount = (mb.BEFORE_ARRIVAL || 0) + (mb.EARLY_ON_CIRCLE || 0);
+    const missedAimCount = (mb.TRUE_AIM_CLOSE || 0) + (mb.TRUE_AIM_FAR || 0);
+    const noTapCount = mb.NO_TAP || 0;
+    const totalMisses = (mb.total !== undefined && mb.total !== null) ? mb.total : (r.misses || []).length;
+
     const dwellPct = r.tap_dwell_position_pct;
     const dd = r.drunkdeer_advice || {};
     const ddTweaks = dd.recommended_tweaks || [];
-    const verdict = r.verdict || [];
     const bins = r.timeline_bins || [];
     const clusters = r.choke_clusters || [];
     const misses = r.misses || [];
 
+    const fGap = fingerGapMs(r);
+    const hGap = holdGapMs(r);
+    const eJumpUr = evalJumpUr(r.ur_jump);
+    const eStreamUr = evalStreamUr(r.ur_stream);
+    const eFinger = evalFingerGap(fGap);
+    const eJumpGal = evalGallop(r.jump_gallop_ms);
+    const eStreamGal = evalGallop(r.stream_gallop_ms);
+    const eCenter = evalTapCentering(dwellPct);
+    const eMash = evalMash(r.double_tap_mash_pct);
+    const eBounce = evalBounce(r.switch_bounce_count, r.switch_bounce_pct);
+    const eHold = evalHoldAsym(hGap);
+    const eOverlap = evalOverlap(r.key_overlap_pct);
+
+    const cmp = !r.is_pro_ref ? computePlayComparison(r) : { recentAvg: { count: 0 }, prevSameMap: null };
+    const avg = cmp.recentAvg;
+    const prevMap = cmp.prevSameMap;
+
+    // Build "What You Did Well" (every GREEN metric)
+    const goodChips = [];
+    if (eFinger.tone === "good") goodChips.push(`Fingers dead even (${fmt(fGap, 1, "ms")} apart)`);
+    if (eMash.tone === "good" && eBounce.tone === "good") {
+      goodChips.push(`Clean tapping (${fmt(r.double_tap_mash_pct, 1, "%")} mash, ${r.switch_bounce_count ?? 0} bounces)`);
+    } else {
+      if (eMash.tone === "good") goodChips.push(`No mashing (${fmt(r.double_tap_mash_pct, 1, "%")})`);
+      if (eBounce.tone === "good") goodChips.push(`Clean key switches (${r.switch_bounce_count ?? 0} bounces)`);
+    }
+    if (eCenter.tone === "good") goodChips.push(`Tapping center of circle on hits (${fmt(dwellPct, 0, "%")})`);
+    if (eJumpUr.tone === "good") goodChips.push(`Locked-in jump timing (${fmt(r.ur_jump, 0)} UR)`);
+    if (eStreamUr.tone === "good") goodChips.push(`Clean stream timing (${fmt(r.ur_stream, 0)} UR)`);
+    if (eJumpGal.tone === "good" && eStreamGal.tone === "good") {
+      goodChips.push(`Smooth alternation — no galloping`);
+    } else {
+      if (eJumpGal.tone === "good") goodChips.push(`Even jump rhythm (${fmt(r.jump_gallop_ms, 1, "ms")} gallop)`);
+      if (eStreamGal.tone === "good") goodChips.push(`Even stream rhythm (${fmt(r.stream_gallop_ms, 1, "ms")} gallop)`);
+    }
+    if (eHold.tone === "good") goodChips.push(`Balanced key holds (${fmt(hGap, 1, "ms")} apart)`);
+    if (totalMisses === 0) goodChips.push(`Zero misses on this play!`);
+
+    // Build "What Cost You Misses" (worst RED/WARN metrics + miss causes)
+    const problemChips = [];
+    const missCauses = [
+      { count: leftEarlyCount, text: `Left circle early on ${leftEarlyCount} miss${leftEarlyCount === 1 ? "" : "es"}` },
+      { count: tappedEarlyCount, text: `Tapped too early on ${tappedEarlyCount} miss${tappedEarlyCount === 1 ? "" : "es"}` },
+      { count: missedAimCount, text: `Missed the circle with aim on ${missedAimCount} miss${missedAimCount === 1 ? "" : "es"}` },
+      { count: noTapCount, text: `Didn't tap on ${noTapCount} miss${noTapCount === 1 ? "" : "es"}` }
+    ].filter((x) => x.count > 0).sort((a, b) => b.count - a.count);
+
+    missCauses.slice(0, 2).forEach((mc) => {
+      problemChips.push({ tone: "bad", text: mc.text });
+    });
+
+    const metricIssues = [];
+    const maxGallop = Math.max(Number(r.jump_gallop_ms || 0), Number(r.stream_gallop_ms || 0));
+    const maxGallopEval = evalGallop(maxGallop > 0 ? maxGallop : null);
+    if (maxGallopEval.tone === "bad" || maxGallopEval.tone === "warn") {
+      metricIssues.push({ tone: maxGallopEval.tone, text: `Galloping (${fmt(maxGallop, 1, "ms")} — goal under 8ms)` });
+    }
+    if (eJumpUr.tone === "bad" || eJumpUr.tone === "warn") {
+      metricIssues.push({ tone: eJumpUr.tone, text: `${eJumpUr.tone === "bad" ? "Loose" : "Borderline"} jump timing (${fmt(r.ur_jump, 0)} UR — goal under 115)` });
+    }
+    if (eStreamUr.tone === "bad" || eStreamUr.tone === "warn") {
+      metricIssues.push({ tone: eStreamUr.tone, text: `${eStreamUr.tone === "bad" ? "Shaky" : "Borderline"} stream timing (${fmt(r.ur_stream, 0)} UR — goal under 140)` });
+    }
+    if (eMash.tone === "bad" || eMash.tone === "warn") {
+      metricIssues.push({ tone: eMash.tone, text: `Double-tap mashing (${fmt(r.double_tap_mash_pct, 1, "%")} — goal under 2%)` });
+    }
+    if (eFinger.tone === "bad" || eFinger.tone === "warn") {
+      metricIssues.push({ tone: eFinger.tone, text: `Uneven fingers (${fmt(fGap, 1, "ms")} gap — goal within 2.5ms)` });
+    }
+    if (eHold.tone === "bad" || eHold.tone === "warn") {
+      metricIssues.push({ tone: eHold.tone, text: `${eHold.tone === "bad" ? "Clamping one key" : "Slight hold split"} (${fmt(hGap, 1, "ms")} gap — goal within 10ms)` });
+    }
+    if (eBounce.tone === "bad" || eBounce.tone === "warn") {
+      metricIssues.push({ tone: eBounce.tone, text: `Switch chatter (${r.switch_bounce_count} bounces — goal 0–3)` });
+    }
+    if (eCenter.tone === "bad" || eCenter.tone === "warn") {
+      metricIssues.push({ tone: eCenter.tone, text: `Tap timing ${eCenter.label.toLowerCase()} (${fmt(dwellPct, 0, "%")} — goal 45–60%)` });
+    }
+    metricIssues.sort((a, b) => (a.tone === "bad" ? 0 : 1) - (b.tone === "bad" ? 0 : 1));
+    metricIssues.slice(0, 4 - problemChips.length).forEach((mi) => problemChips.push(mi));
+
+    // Plain-English Miss Card Headline
+    let missSummarySentence = "Zero misses on this play — aim and tapping stayed together.";
+    if (totalMisses > 0) {
+      const onCirclePct = Math.round(Number(r.cursor_on_circle_miss_pct || 0));
+      let mainReason = "a mix of timing and aim slips";
+      if (missCauses.length) {
+        if (missCauses[0].text.startsWith("Left circle early")) mainReason = "mainly leaving circles early";
+        else if (missCauses[0].text.startsWith("Tapped too early")) mainReason = "mainly tapping before your cursor settled";
+        else if (missCauses[0].text.startsWith("Didn't tap")) mainReason = "mainly missing taps";
+        else mainReason = "mainly aim misses";
+      }
+      missSummarySentence = `Your aim reached <strong class="tl-neutral">${onCirclePct}%</strong> of missed circles — ${mainReason}.`;
+    }
+
+    // "Getting Better or Worse?" comparisons vs 10-play average
+    const trendComparisons = [
+      { label: "Jump Timing (UR)", cur: r.ur_jump, avg: avg.ur_jump, unit: " UR", digits: 0, lowerIsBetter: true, flatEps: 3 },
+      { label: "Stream Timing (UR)", cur: r.ur_stream, avg: avg.ur_stream, unit: " UR", digits: 0, lowerIsBetter: true, flatEps: 4 },
+      { label: "Jump Gallop", cur: r.jump_gallop_ms, avg: avg.jump_gallop_ms, unit: "ms", digits: 1, lowerIsBetter: true, flatEps: 0.8 },
+      { label: "Finger Balance Gap", cur: fGap, avg: avg.finger_balance_ms, unit: "ms", digits: 1, lowerIsBetter: true, flatEps: 0.4 },
+      { label: "Double-Tap Mash", cur: r.double_tap_mash_pct, avg: avg.double_tap_mash_pct, unit: "%", digits: 1, lowerIsBetter: true, flatEps: 0.3 },
+      { label: "Hold Gap", cur: hGap, avg: avg.hold_asymmetry_ms, unit: "ms", digits: 1, lowerIsBetter: true, flatEps: 1.5 }
+    ];
+
+    // Previous same-map comparison strip
+    let sameMapHtml = "";
+    if (prevMap) {
+      const curHold = avgHoldMs(r);
+      const prevHold = avgHoldMs(prevMap);
+      const curGal = r.jump_gallop_ms;
+      const prevGal = prevMap.jump_gallop_ms;
+      sameMapHtml = `
+        <div class="same-map-strip">
+          <div style="font-weight:700;color:var(--text);">
+            Compared to your last run on this map <span style="color:var(--text-muted);font-weight:500;">(${fmtShortDate(prevMap.timestamp_utc)})</span>:
+          </div>
+          <div class="mono" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+            <span>Acc: <strong>${fmt(prevMap.acc, 1, "%")}</strong> → <strong class="${Number(r.acc) >= Number(prevMap.acc) ? "tl-good" : "tl-bad"}">${fmt(r.acc, 1, "%")}</strong></span>
+            <span>Misses: <strong>${prevMap.nmiss ?? 0}</strong> → <strong class="${(r.nmiss ?? 0) <= (prevMap.nmiss ?? 0) ? "tl-good" : "tl-bad"}">${r.nmiss ?? 0}</strong></span>
+            ${curHold !== null && prevHold !== null ? `<span>Hold: <strong>${fmt(prevHold, 0, "ms")}</strong> → <strong class="${curHold <= prevHold ? "tl-good" : "tl-bad"}">${fmt(curHold, 0, "ms")}</strong> ${renderDeltaPill(curHold, prevHold, { unit: "ms", digits: 0, lowerIsBetter: true, flatEps: 2, vsLabel: "last" })}</span>` : ""}
+            ${curGal !== null && curGal !== undefined && prevGal !== null && prevGal !== undefined ? `<span>Gallop: <strong>${fmt(prevGal, 1, "ms")}</strong> → <strong class="${curGal <= prevGal ? "tl-good" : "tl-bad"}">${fmt(curGal, 1, "ms")}</strong> ${renderDeltaPill(curGal, prevGal, { unit: "ms", digits: 1, lowerIsBetter: true, flatEps: 0.5, vsLabel: "last" })}</span>` : ""}
+          </div>
+        </div>
+      `;
+    }
+
+    // Only show Burst BPM comparison if actual_burst_bpm >= eff_bpm * 0.72
+    const showBurstBpm = r.actual_burst_bpm !== null && r.actual_burst_bpm !== undefined
+      && r.eff_bpm !== null && r.eff_bpm !== undefined
+      && Number(r.actual_burst_bpm) >= Number(r.eff_bpm) * 0.72;
+
     const maxBinObjects = Math.max(1, ...bins.map((b) => (b.hits || 0) + (b.misses || 0)));
+    const accColor = Number(r.acc || 0) >= 97 ? "var(--good)" : (Number(r.acc || 0) >= 92 ? "var(--warn)" : "var(--bad)");
+    const missColor = totalMisses === 0 ? "var(--good)" : (totalMisses <= 5 ? "var(--warn)" : "var(--bad)");
 
     $("autopsyContent").innerHTML = `
       <div class="replay-hero">
@@ -1519,122 +2093,295 @@
         <div class="hero-stats">
           <div class="hero-stat-box">
             <div class="hs-label">Accuracy</div>
-            <div class="hs-val mono" style="color:var(--emerald);">${fmt(r.acc, 2, "%")}</div>
+            <div class="hs-val mono" style="color:${accColor};">${fmt(r.acc, 2, "%")}</div>
           </div>
           <div class="hero-stat-box">
             <div class="hs-label">Misses</div>
-            <div class="hs-val mono" style="color:${(r.nmiss || 0) > 0 ? "var(--rose)" : "var(--emerald)"};">${r.nmiss ?? 0}</div>
+            <div class="hs-val mono" style="color:${missColor};">${r.nmiss ?? 0}</div>
           </div>
           <div class="hero-stat-box">
             <div class="hs-label">Max Combo</div>
             <div class="hs-val mono">${r.max_combo ?? 0}x</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${samePair ? `<button type="button" id="heroCompareProBtn" class="btn btn-gold">Compare with Pro (${esc(samePair.pro_player || "Ref")})</button>` : ""}
-            ${r.osu_path ? `<button type="button" id="heroPracticeDiffBtn" class="btn btn-primary">Make Practice Diff</button>` : ""}
+            ${samePair ? `<button type="button" id="heroCompareProBtn" class="btn btn-gold">Compare vs ${esc(samePair.pro_player || "Pro")}</button>` : ""}
+            ${r.osu_path ? `<button type="button" id="heroPracticeDiffBtn" class="btn btn-primary">Make Slower Practice</button>` : ""}
           </div>
         </div>
       </div>
 
-      <!-- 6-Card KPI Strip -->
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-head">
-            <span class="kpi-label">1. Aim-Tap Sync</span>
-            <span class="pill mono ${Number(r.cursor_on_circle_miss_pct || 0) >= 40 ? "pill-amber" : "pill-emerald"}">${mb.total ?? misses.length} misses</span>
-          </div>
-          <div class="kpi-big mono" style="color:var(--cyan);">${fmt(r.cursor_on_circle_miss_pct, 1, "%")} <span style="font-size:12px;color:var(--text-dim);font-weight:500;">on-circle desync</span></div>
-          <div class="kpi-rows mono">
-            <div class="kpi-kv"><span class="kpi-k">Before Arrival</span><span class="kpi-v" style="color:var(--rose);">${mb.BEFORE_ARRIVAL || 0}</span></div>
-            <div class="kpi-kv"><span class="kpi-k">After Leaving</span><span class="kpi-v" style="color:var(--amber);">${mb.AFTER_LEAVING || 0}</span></div>
-            <div class="kpi-kv"><span class="kpi-k">No Tap</span><span class="kpi-v" style="color:var(--magenta);">${mb.NO_TAP || 0}</span></div>
-            <div class="kpi-kv"><span class="kpi-k">True Aim</span><span class="kpi-v" style="color:var(--gold);">${trueAimCount}</span></div>
-          </div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-head">
-            <span class="kpi-label">2. Jump vs Stream UR</span>
-            <span class="pill mono">${fmt(r.actual_burst_bpm, 0, " BPM")} burst</span>
-          </div>
-          <div class="kpi-big mono">${fmt(r.ur_overall, 1)} <span style="font-size:12px;color:var(--text-dim);font-weight:500;">overall UR</span></div>
-          <div class="kpi-rows mono">
-            <div class="kpi-kv"><span class="kpi-k">Jump UR</span><span class="kpi-v" style="color:var(--cyan);">${fmt(r.ur_jump, 1)}</span></div>
-            <div class="kpi-kv"><span class="kpi-k">Stream UR</span><span class="kpi-v" style="color:var(--magenta);">${fmt(r.ur_stream, 1)}</span></div>
-            <div class="kpi-kv"><span class="kpi-k">Burst vs Map</span><span class="kpi-v">${fmt(r.actual_burst_bpm, 0)} / ${fmt(r.eff_bpm, 0)}</span></div>
-            <div class="kpi-kv"><span class="kpi-k">Mean Offset</span><span class="kpi-v">${fmtSigned(r.mean_err_ms, 1, "ms")}</span></div>
-          </div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-head">
-            <span class="kpi-label">3. Finger Balance &amp; Gallop</span>
-            <span class="pill mono">Alt ${fmt(r.alternation_pct, 0, "%")}</span>
-          </div>
-          <div class="kpi-big mono" style="font-size:18px;">
-            <span style="color:var(--cyan);">K1 ${fmtSigned(r.k1_mean_err_ms, 1, "ms")}</span>
-            <span style="color:var(--text-muted);margin:0 4px;">/</span>
-            <span style="color:var(--magenta);">K2 ${fmtSigned(r.k2_mean_err_ms, 1, "ms")}</span>
-          </div>
-          <div class="kpi-rows mono">
-            <div class="kpi-kv"><span class="kpi-k">Jump Gallop</span><span class="kpi-v" style="color:${(r.jump_gallop_ms || 0) > 10 ? "var(--amber)" : "var(--text)"};">${fmt(r.jump_gallop_ms, 1, "ms")}</span></div>
-            <div class="kpi-kv"><span class="kpi-k">Stream Gallop</span><span class="kpi-v" style="color:${(r.stream_gallop_ms || 0) > 10 ? "var(--amber)" : "var(--text)"};">${fmt(r.stream_gallop_ms, 1, "ms")}</span></div>
-            <div class="kpi-kv"><span class="kpi-k">K1 Taps</span><span class="kpi-v" style="color:var(--cyan);">${r.k1_taps ?? 0}</span></div>
-            <div class="kpi-kv"><span class="kpi-k">K2 Taps</span><span class="kpi-v" style="color:var(--magenta);">${r.k2_taps ?? 0}</span></div>
-          </div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-head">
-            <span class="kpi-label">4. Hold &amp; Cursor Dwell</span>
-            <span class="pill mono">Δ ${fmt(r.hold_asymmetry_ms, 1, "ms")}</span>
-          </div>
-          <div class="kpi-big mono" style="color:var(--emerald);">${fmt(r.cursor_dwell_median_ms, 1, "ms")} <span style="font-size:12px;color:var(--text-dim);font-weight:500;">dwell</span></div>
-          <div class="kpi-rows mono">
-            <div class="kpi-kv"><span class="kpi-k">K1 Hold</span><span class="kpi-v" style="color:var(--cyan);">${fmt(r.hold_ms_k1_median, 1, "ms")}</span></div>
-            <div class="kpi-kv"><span class="kpi-k">K2 Hold</span><span class="kpi-v" style="color:var(--magenta);">${fmt(r.hold_ms_k2_median, 1, "ms")}</span></div>
-          </div>
-          <div>
-            <div class="kpi-kv mono" style="font-size:11px;">
-              <span class="kpi-k">Tap Dwell Pos</span>
-              <span class="kpi-v" style="color:var(--gold);">${fmt(dwellPct, 0, "%")}</span>
+      <!-- BIG AT-A-GLANCE COACH VERDICT HERO -->
+      <div class="verdict-hero">
+        ${sameMapHtml}
+        <div class="verdict-cols">
+          <div class="verdict-col">
+            <div class="verdict-col-title tl-good">✓ What You Did Well</div>
+            <div class="chip-list">
+              ${goodChips.length
+                ? goodChips.map((txt) => `<div class="verdict-chip good"><span class="vc-icon">✓</span><span>${esc(txt)}</span></div>`).join("")
+                : `<div class="verdict-chip"><span style="color:var(--text-dim);">No metrics hit green targets on this play — focus on the items on the right.</span></div>`}
             </div>
-            <div class="dwell-bar">
-              <div class="dwell-fill" style="width:${Math.max(0, Math.min(100, Number(dwellPct || 0)))}%;"></div>
-              ${dwellPct !== null && dwellPct !== undefined ? `<div class="dwell-pin" style="left:${Math.max(0, Math.min(100, Number(dwellPct)))}%;"></div>` : ""}
+          </div>
+          <div class="verdict-col">
+            <div class="verdict-col-title tl-bad">✗ What Cost You Misses</div>
+            <div class="chip-list">
+              ${problemChips.length
+                ? problemChips.map((p) => `<div class="verdict-chip ${p.tone}"><span class="vc-icon">${p.tone === "bad" ? "✗" : "!"}</span><span>${esc(p.text)}</span></div>`).join("")
+                : `<div class="verdict-chip good"><span class="vc-icon">✓</span><span>Nothing major dragging this run down — clean control!</span></div>`}
             </div>
           </div>
         </div>
 
-        <div class="kpi-card">
-          <div class="kpi-head">
-            <span class="kpi-label">5. Mash &amp; Bounce</span>
-            <span class="pill mono ${(r.switch_bounce_count || 0) >= 5 ? "pill-amber" : ""}">${r.switch_bounce_count ?? 0} bounces</span>
+        <div class="trend-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div style="font-size:12.5px;font-weight:800;color:var(--text);">Getting Better or Worse?</div>
+            <span style="font-size:11px;color:var(--text-muted);">${avg.count ? `vs. your last ${avg.count} play${avg.count === 1 ? "" : "s"}` : "Need 2+ plays"}</span>
           </div>
-          <div class="kpi-big mono" style="color:${Number(r.double_tap_mash_pct || 0) > 3 ? "var(--rose)" : "var(--text)"};">${fmt(r.double_tap_mash_pct, 1, "%")} <span style="font-size:12px;color:var(--text-dim);font-weight:500;">mash</span></div>
-          <div class="kpi-rows mono">
-            <div class="kpi-kv"><span class="kpi-k">Key Overlap</span><span class="kpi-v" style="color:${Number(r.key_overlap_pct || 0) >= 25 ? "var(--amber)" : "var(--text)"};">${fmt(r.key_overlap_pct, 1, "%")}</span></div>
-            <div class="kpi-kv"><span class="kpi-k">Switch Bounce</span><span class="kpi-v">${r.switch_bounce_count ?? 0} (${fmt(r.switch_bounce_pct, 1, "%")})</span></div>
-          </div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-head">
-            <span class="kpi-label">6. Coaching Verdict &amp; DrunkDeer</span>
-            <span class="pill ${dd.status === "GOOD" ? "pill-emerald" : "pill-amber"}">${esc(dd.status || "GOOD")}</span>
-          </div>
-          <ul class="verdict-list">
-            ${verdict.slice(0, 3).map((b) => `<li>${esc(b)}</li>`).join("")}
-            ${ddTweaks.length ? `<li><strong>DrunkDeer:</strong> ${esc(ddTweaks[0])}</li>` : ""}
-          </ul>
+          ${r.is_pro_ref ? `<div style="font-size:12px;color:var(--text-dim);">This is a pro reference replay. Select one of your own plays to see your personal trend.</div>` : (
+            avg.count ? trendComparisons.map((tc) => `
+              <div class="trend-row">
+                <span style="color:var(--text-dim);">${esc(tc.label)}</span>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span class="mono" style="font-weight:700;">${fmt(tc.cur, tc.digits, tc.unit)}</span>
+                  ${renderDeltaPill(tc.cur, tc.avg, { unit: tc.unit, digits: tc.digits, lowerIsBetter: tc.lowerIsBetter, flatEps: tc.flatEps })}
+                </div>
+              </div>
+            `).join("") : `<div style="font-size:12px;color:var(--text-dim);">Play one more map to start seeing whether your timing and tapping are getting better or worse.</div>`
+          )}
         </div>
       </div>
 
-      <!-- Heatbar & Choke Clusters -->
+      <!-- 4 CLEAN, SPACIOUS, TRAFFIC-LIGHT CARDS -->
+      <div class="coach-grid">
+        <!-- Card 1: Why You Missed -->
+        <div class="coach-card">
+          <div class="coach-card-head">
+            <div class="coach-card-title">1. Why You Missed</div>
+            <span class="pill ${totalMisses === 0 ? "badge-good" : (Number(r.cursor_on_circle_miss_pct || 0) >= 50 ? "badge-warn" : "badge-bad")}">${totalMisses} miss${totalMisses === 1 ? "" : "es"}</span>
+          </div>
+          <div style="font-size:13px;color:var(--text-dim);">${missSummarySentence}</div>
+          ${totalMisses > 0 ? `
+            <div class="miss-stack-bar" title="Click a segment to filter Miss Replay">
+              ${leftEarlyCount > 0 ? `<div class="miss-stack-seg" data-filter="AFTER_LEAVING" style="width:${(leftEarlyCount / totalMisses) * 100}%;background:var(--warn);" title="Left Circle Early: ${leftEarlyCount}"></div>` : ""}
+              ${tappedEarlyCount > 0 ? `<div class="miss-stack-seg" data-filter="BEFORE_ARRIVAL" style="width:${(tappedEarlyCount / totalMisses) * 100}%;background:#fb7185;" title="Tapped Too Early: ${tappedEarlyCount}"></div>` : ""}
+              ${missedAimCount > 0 ? `<div class="miss-stack-seg" data-filter="TRUE_AIM" style="width:${(missedAimCount / totalMisses) * 100}%;background:#ef4444;" title="Missed Aim: ${missedAimCount}"></div>` : ""}
+              ${noTapCount > 0 ? `<div class="miss-stack-seg" data-filter="NO_TAP" style="width:${(noTapCount / totalMisses) * 100}%;background:#a855f7;" title="Didn't Tap: ${noTapCount}"></div>` : ""}
+            </div>
+          ` : ""}
+          <div class="metric-list">
+            <div class="metric-row clickable miss-bucket-btn" data-filter="AFTER_LEAVING">
+              <div class="metric-left">
+                <span class="metric-name">Left Circle Early</span>
+                <span class="metric-goal">Aim reached circle, cursor moved off before tap</span>
+              </div>
+              <div class="metric-right">
+                <span class="metric-val mono ${leftEarlyCount > 0 ? "tl-warn" : "tl-good"}">${leftEarlyCount}</span>
+              </div>
+            </div>
+            <div class="metric-row clickable miss-bucket-btn" data-filter="BEFORE_ARRIVAL">
+              <div class="metric-left">
+                <span class="metric-name">Tapped Too Early</span>
+                <span class="metric-goal">Key pressed before cursor arrived or settled</span>
+              </div>
+              <div class="metric-right">
+                <span class="metric-val mono ${tappedEarlyCount > 0 ? "tl-bad" : "tl-good"}">${tappedEarlyCount}</span>
+              </div>
+            </div>
+            <div class="metric-row clickable miss-bucket-btn" data-filter="TRUE_AIM">
+              <div class="metric-left">
+                <span class="metric-name">Missed Aim</span>
+                <span class="metric-goal">Cursor never reached the circle</span>
+              </div>
+              <div class="metric-right">
+                <span class="metric-val mono ${missedAimCount > 0 ? "tl-bad" : "tl-good"}">${missedAimCount}</span>
+              </div>
+            </div>
+            <div class="metric-row clickable miss-bucket-btn" data-filter="NO_TAP">
+              <div class="metric-left">
+                <span class="metric-name">Didn't Tap</span>
+                <span class="metric-goal">Aimed cleanly, forgot to click</span>
+              </div>
+              <div class="metric-right">
+                <span class="metric-val mono ${noTapCount > 0 ? "tl-bad" : "tl-good"}">${noTapCount}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card 2: Timing & Rhythm -->
+        <div class="coach-card">
+          <div class="coach-card-head">
+            <div class="coach-card-title">2. Timing &amp; Rhythm</div>
+            <span class="pill badge-neutral mono">Overall ${fmt(r.ur_overall, 0)} UR</span>
+          </div>
+          <div class="metric-list">
+            <div class="metric-row">
+              <div class="metric-left">
+                <span class="metric-name">Jump Timing (UR)</span>
+                <span class="metric-goal">Goal: under 115</span>
+              </div>
+              <div class="metric-right">
+                <span class="metric-val mono ${tlToneClass(eJumpUr.tone)}">${fmt(r.ur_jump, 0)}</span>
+                <span class="pill ${tlBadgeClass(eJumpUr.tone)}">${eJumpUr.label}</span>
+                ${!r.is_pro_ref ? renderDeltaPill(r.ur_jump, avg.ur_jump, { unit: "", digits: 0, lowerIsBetter: true, flatEps: 3 }) : ""}
+              </div>
+            </div>
+            <div class="metric-row">
+              <div class="metric-left">
+                <span class="metric-name">Stream / Burst Timing (UR)</span>
+                <span class="metric-goal">Goal: under 140</span>
+              </div>
+              <div class="metric-right">
+                <span class="metric-val mono ${tlToneClass(eStreamUr.tone)}">${fmt(r.ur_stream, 0)}</span>
+                <span class="pill ${tlBadgeClass(eStreamUr.tone)}">${eStreamUr.label}</span>
+                ${!r.is_pro_ref ? renderDeltaPill(r.ur_stream, avg.ur_stream, { unit: "", digits: 0, lowerIsBetter: true, flatEps: 4 }) : ""}
+              </div>
+            </div>
+            <div class="metric-row">
+              <div class="metric-left">
+                <span class="metric-name">Average Timing Bias</span>
+                <span class="metric-goal">Goal: near 0ms (not rushing or dragging)</span>
+              </div>
+              <div class="metric-right">
+                <span class="metric-val mono" style="font-size:14px;">${formatHumanOffset(r.mean_err_ms)}</span>
+              </div>
+            </div>
+            ${showBurstBpm ? `
+              <div class="metric-row">
+                <div class="metric-left">
+                  <span class="metric-name">Actual Burst Speed</span>
+                  <span class="metric-goal">Map speed is ${fmt(r.eff_bpm, 0)} BPM</span>
+                </div>
+                <div class="metric-right">
+                  <span class="metric-val mono">${fmt(r.actual_burst_bpm, 0, " BPM")}</span>
+                </div>
+              </div>
+            ` : ""}
+          </div>
+        </div>
+
+        <!-- Card 3: Left vs. Right Finger -->
+        <div class="coach-card">
+          <div class="coach-card-head">
+            <div class="coach-card-title">3. Left vs. Right Finger</div>
+            <span class="pill badge-neutral mono">Alternation ${fmt(r.alternation_pct, 0, "%")}</span>
+          </div>
+          <div class="metric-list">
+            <div class="metric-row">
+              <div class="metric-left">
+                <span class="metric-name">Finger Timing Gap</span>
+                <span class="metric-goal">Goal: within 2.5ms · Left ${formatHumanOffset(r.k1_mean_err_ms)} · Right ${formatHumanOffset(r.k2_mean_err_ms)}</span>
+              </div>
+              <div class="metric-right">
+                <span class="metric-val mono ${tlToneClass(eFinger.tone)}">${fmt(fGap, 1, "ms")}</span>
+                <span class="pill ${tlBadgeClass(eFinger.tone)}">${eFinger.label}</span>
+                ${!r.is_pro_ref ? renderDeltaPill(fGap, avg.finger_balance_ms, { unit: "ms", digits: 1, lowerIsBetter: true, flatEps: 0.4 }) : ""}
+              </div>
+            </div>
+            <div class="metric-row">
+              <div class="metric-left">
+                <span class="metric-name">Jump Gallop</span>
+                <span class="metric-goal">Goal: under 8ms</span>
+              </div>
+              <div class="metric-right">
+                <span class="metric-val mono ${tlToneClass(eJumpGal.tone)}">${fmt(r.jump_gallop_ms, 1, "ms")}</span>
+                <span class="pill ${tlBadgeClass(eJumpGal.tone)}">${eJumpGal.label}</span>
+                ${!r.is_pro_ref ? renderDeltaPill(r.jump_gallop_ms, avg.jump_gallop_ms, { unit: "ms", digits: 1, lowerIsBetter: true, flatEps: 0.8 }) : ""}
+              </div>
+            </div>
+            <div class="metric-row">
+              <div class="metric-left">
+                <span class="metric-name">Stream Gallop</span>
+                <span class="metric-goal">Goal: under 8ms</span>
+              </div>
+              <div class="metric-right">
+                <span class="metric-val mono ${tlToneClass(eStreamGal.tone)}">${fmt(r.stream_gallop_ms, 1, "ms")}</span>
+                <span class="pill ${tlBadgeClass(eStreamGal.tone)}">${eStreamGal.label}</span>
+                ${!r.is_pro_ref ? renderDeltaPill(r.stream_gallop_ms, avg.stream_gallop_ms, { unit: "ms", digits: 1, lowerIsBetter: true, flatEps: 0.8 }) : ""}
+              </div>
+            </div>
+            <div class="metric-row">
+              <div class="metric-left">
+                <span class="metric-name">Key Hold Balance</span>
+                <span class="metric-goal">Goal: within 10ms · Left ${fmt(r.hold_ms_k1_median, 0, "ms")} vs Right ${fmt(r.hold_ms_k2_median, 0, "ms")}</span>
+              </div>
+              <div class="metric-right">
+                <span class="metric-val mono ${tlToneClass(eHold.tone)}">${fmt(hGap, 1, "ms")}</span>
+                <span class="pill ${tlBadgeClass(eHold.tone)}">${eHold.label}</span>
+                ${!r.is_pro_ref ? renderDeltaPill(hGap, avg.hold_asymmetry_ms, { unit: "ms", digits: 1, lowerIsBetter: true, flatEps: 1.5 }) : ""}
+              </div>
+            </div>
+            ${ddTweaks.length ? `
+              <div style="font-size:12px;color:var(--text-dim);background:var(--card);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 10px;">
+                <strong style="color:var(--text);">Keyboard Advice:</strong> ${esc(ddTweaks[0])}
+              </div>
+            ` : ""}
+          </div>
+        </div>
+
+        <!-- Card 4: Cleanliness & Tension -->
+        <div class="coach-card">
+          <div class="coach-card-head">
+            <div class="coach-card-title">4. Cleanliness &amp; Tension</div>
+            <span class="pill badge-neutral mono">On Circle: ${fmt(r.cursor_dwell_median_ms, 0, "ms")}</span>
+          </div>
+          <div class="metric-list">
+            <div class="metric-row">
+              <div class="metric-left">
+                <span class="metric-name">Double-Tap Mashing</span>
+                <span class="metric-goal">Goal: under 2%</span>
+              </div>
+              <div class="metric-right">
+                <span class="metric-val mono ${tlToneClass(eMash.tone)}">${fmt(r.double_tap_mash_pct, 1, "%")}</span>
+                <span class="pill ${tlBadgeClass(eMash.tone)}">${eMash.label}</span>
+                ${!r.is_pro_ref ? renderDeltaPill(r.double_tap_mash_pct, avg.double_tap_mash_pct, { unit: "%", digits: 1, lowerIsBetter: true, flatEps: 0.3 }) : ""}
+              </div>
+            </div>
+            <div class="metric-row">
+              <div class="metric-left">
+                <span class="metric-name">Switch Bounce (Extra Clicks)</span>
+                <span class="metric-goal">Goal: 0–3</span>
+              </div>
+              <div class="metric-right">
+                <span class="metric-val mono ${tlToneClass(eBounce.tone)}">${r.switch_bounce_count ?? 0}</span>
+                <span class="pill ${tlBadgeClass(eBounce.tone)}">${eBounce.label}</span>
+              </div>
+            </div>
+            <div class="metric-row">
+              <div class="metric-left">
+                <span class="metric-name">Key Overlap (Holding Both)</span>
+                <span class="metric-goal">Goal: under 18%</span>
+              </div>
+              <div class="metric-right">
+                <span class="metric-val mono ${tlToneClass(eOverlap.tone)}">${fmt(r.key_overlap_pct, 1, "%")}</span>
+                <span class="pill ${tlBadgeClass(eOverlap.tone)}">${eOverlap.label}</span>
+              </div>
+            </div>
+            <div class="metric-row" style="flex-direction:column;align-items:stretch;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div class="metric-left">
+                  <span class="metric-name">Tap Centering</span>
+                  <span class="metric-goal">Goal: 45–60% (mrekk is 53%)</span>
+                </div>
+                <div class="metric-right">
+                  <span class="metric-val mono ${tlToneClass(eCenter.tone)}">${fmt(dwellPct, 0, "%")}</span>
+                  <span class="pill ${tlBadgeClass(eCenter.tone)}">${eCenter.label}</span>
+                </div>
+              </div>
+              <div class="dwell-bar" title="Green band = 42%–62% sweet spot">
+                <div class="dwell-target-zone"></div>
+                ${dwellPct !== null && dwellPct !== undefined ? `<div class="dwell-pin" style="left:${Math.max(2, Math.min(98, Number(dwellPct)))}%;"></div>` : ""}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Heatbar & Problem Sections -->
       <div class="panel heatbar-wrap">
         <div class="panel-header">
-          <div class="panel-title">Map Timeline Heatbar &amp; Choke Clusters</div>
-          <span style="font-size:11px;color:var(--text-muted);">Green = hits · Red = misses · Click any bin to inspect misses there</span>
+          <div class="panel-title">Where You Missed In The Map</div>
+          <span style="font-size:11px;color:var(--text-muted);">Green = hits · Red = misses · Click any bar to jump to misses there</span>
         </div>
         ${bins.length ? `
           <div class="heatbar" id="timelineHeatbar">
@@ -1643,7 +2390,7 @@
               const hPct = Math.max(12, Math.round((total / maxBinObjects) * 100));
               const mPct = total > 0 ? Math.round(((b.misses || 0) / total) * 100) : 0;
               const hitPct = 100 - mPct;
-              const tip = `${fmtTimeMs(b.start_ms)}–${fmtTimeMs(b.end_ms)} | ${b.hits} hits, ${b.misses} misses | UR ${fmt(b.ur, 0)} | Err ${fmtSigned(b.mean_err_ms, 1, "ms")}`;
+              const tip = `${fmtTimeMs(b.start_ms)}–${fmtTimeMs(b.end_ms)} | ${b.hits} hits, ${b.misses} misses | ${fmt(b.ur, 0)} UR`;
               return `
                 <div class="heat-bin" data-bin-idx="${i}" data-start="${b.start_ms}" data-end="${b.end_ms}" title="${esc(tip)}">
                   <div style="height:${hPct}%;display:flex;flex-direction:column;justify-content:flex-end;">
@@ -1654,7 +2401,7 @@
               `;
             }).join("")}
           </div>
-        ` : `<div style="font-size:12px;color:var(--text-muted);">Timeline unavailable (map not aligned locally).</div>`}
+        ` : `<div style="font-size:12px;color:var(--text-muted);">Map timeline unavailable (beatmap file not found locally).</div>`}
 
         ${clusters.length ? `
           <div class="cluster-grid">
@@ -1662,13 +2409,13 @@
               <div class="cluster-card">
                 <div>
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
-                    <span class="mono" style="font-weight:700;color:var(--rose);">${fmtTimeMs(c.start_ms)} – ${fmtTimeMs(c.end_ms)}</span>
-                    <span class="pill pill-rose mono">${c.miss_count} misses</span>
+                    <span class="mono" style="font-weight:700;color:var(--bad);">${fmtTimeMs(c.start_ms)} – ${fmtTimeMs(c.end_ms)}</span>
+                    <span class="pill badge-bad mono">${c.miss_count} misses</span>
                   </div>
-                  <div style="font-size:11.5px;color:var(--text-dim);">${esc(c.reason)} · UR ${fmt(c.ur, 0)}</div>
+                  <div style="font-size:11.5px;color:var(--text-dim);">${esc(c.reason)} · ${fmt(c.ur, 0)} UR</div>
                 </div>
                 <button type="button" class="btn btn-sm btn-primary slice-ladder-btn" data-cidx="${idx}" ${!(c.suggested_slice?.osu_path || r.osu_path) ? "disabled" : ""}>
-                  Slice Speed Ladder (0.88x → 1.00x)
+                  Practice This Part (0.88x → 1.00x)
                 </button>
               </div>
             `).join("")}
@@ -1676,10 +2423,10 @@
         ` : ""}
       </div>
 
-      <!-- Centerpiece: Slow-Mo X-Ray Miss Viewer -->
+      <!-- Centerpiece: Slow-Mo Miss Replay -->
       <div class="xray-section">
         <div class="panel-header">
-          <div class="panel-title">Slow-Mo X-Ray Miss Viewer</div>
+          <div class="panel-title">Slow-Mo Miss Replay</div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;" id="xrayGhostHeader"></div>
         </div>
         <div id="xrayBodyWrap"></div>
@@ -1708,6 +2455,19 @@
         });
       });
     }
+
+    document.querySelectorAll(".miss-stack-seg, .miss-bucket-btn").forEach((el) => {
+      el.addEventListener("click", () => {
+        const targetFilter = el.dataset.filter || "ALL";
+        STATE.missFilter = targetFilter;
+        renderXrayShell(r);
+        const filtered = getFilteredMisses(r);
+        if (filtered.length) {
+          loadMissXray(r.id, filtered[0].index);
+        }
+        $("xrayBodyWrap")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    });
 
     document.querySelectorAll(".heat-bin").forEach((el) => {
       el.addEventListener("click", () => {
@@ -1763,33 +2523,45 @@
     return misses.filter((m) => m.miss_class === STATE.missFilter);
   }
 
+  function formatHumanDt(dtMs) {
+    if (dtMs === null || dtMs === undefined || Number.isNaN(Number(dtMs))) return "—";
+    const n = Number(dtMs);
+    if (Math.abs(n) < 0.5) return "On time";
+    return n < 0 ? `${Math.abs(Math.round(n))}ms early` : `${Math.round(n)}ms late`;
+  }
+
   function renderXrayShell(r) {
     const wrap = $("xrayBodyWrap");
     const misses = r.misses || [];
     if (!r.aligned) {
-      wrap.innerHTML = `<div class="empty-state">Beatmap <code>.osu</code> file was not found in your Songs folder, so frame-by-frame X-Ray alignment is unavailable.</div>`;
+      wrap.innerHTML = `<div class="empty-state">Map file not found in your Songs folder, so frame-by-frame miss replay isn't available for this play.</div>`;
       return;
     }
     if (!misses.length) {
-      wrap.innerHTML = `<div class="empty-state" style="color:var(--emerald);border-color:rgba(52,211,153,0.35);">Zero detected misses on this replay! Clean aim &amp; tapping run.</div>`;
+      wrap.innerHTML = `<div class="empty-state" style="color:var(--good);border-color:var(--good-border);">Zero misses on this play! Clean aim and tapping.</div>`;
       return;
     }
 
-    const counts = {
-      ALL: misses.length,
-      BEFORE_ARRIVAL: misses.filter((m) => m.miss_class === "BEFORE_ARRIVAL").length,
-      AFTER_LEAVING: misses.filter((m) => m.miss_class === "AFTER_LEAVING").length,
-      NO_TAP: misses.filter((m) => m.miss_class === "NO_TAP").length,
-      EARLY_ON_CIRCLE: misses.filter((m) => m.miss_class === "EARLY_ON_CIRCLE").length,
-      TRUE_AIM: misses.filter((m) => m.miss_class === "TRUE_AIM_CLOSE" || m.miss_class === "TRUE_AIM_FAR").length
-    };
+    const filterDefs = [
+      { key: "ALL", label: "All", count: misses.length },
+      { key: "AFTER_LEAVING", label: "Left Circle Early", count: misses.filter((m) => m.miss_class === "AFTER_LEAVING").length },
+      { key: "BEFORE_ARRIVAL", label: "Tapped Too Early", count: misses.filter((m) => m.miss_class === "BEFORE_ARRIVAL").length },
+      { key: "EARLY_ON_CIRCLE", label: "Way Too Early", count: misses.filter((m) => m.miss_class === "EARLY_ON_CIRCLE").length },
+      { key: "NO_TAP", label: "Didn't Tap", count: misses.filter((m) => m.miss_class === "NO_TAP").length },
+      { key: "TRUE_AIM_CLOSE", label: "Missed Edge", count: misses.filter((m) => m.miss_class === "TRUE_AIM_CLOSE").length },
+      { key: "TRUE_AIM_FAR", label: "Missed Aim", count: misses.filter((m) => m.miss_class === "TRUE_AIM_FAR").length }
+    ];
+    if (STATE.missFilter === "TRUE_AIM") {
+      const aimTotal = misses.filter((m) => m.miss_class === "TRUE_AIM_CLOSE" || m.miss_class === "TRUE_AIM_FAR").length;
+      filterDefs.splice(1, 0, { key: "TRUE_AIM", label: "All Missed Aim", count: aimTotal });
+    }
     const filtered = getFilteredMisses(r);
 
     wrap.innerHTML = `
       <div class="filter-pills" id="missFilterPills">
-        ${Object.entries(counts).map(([k, cnt]) => `
-          <button type="button" class="filter-pill ${STATE.missFilter === k ? "active" : ""}" data-mf="${k}">
-            ${k.replace(/_/g, " ")} <span class="mono">(${cnt})</span>
+        ${filterDefs.map((fd) => `
+          <button type="button" class="filter-pill ${STATE.missFilter === fd.key ? "active" : ""}" data-mf="${fd.key}">
+            ${esc(fd.label)} <span class="mono">(${fd.count})</span>
           </button>
         `).join("")}
       </div>
@@ -1809,13 +2581,13 @@
               const active = m.index === STATE.selectedMissIdx ? " active" : "";
               return `
                 <div class="miss-item${active}" data-midx="${m.index}">
-                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                     <span class="mono" style="font-weight:700;">#${m.index + 1} · ${fmtTimeMsPrecise(m.time_real_ms ?? m.time_ms)}</span>
-                    <span class="pill ${meta.pill}" style="padding:1px 6px;font-size:10px;">${meta.label}</span>
+                    <span class="pill ${meta.pill}" style="padding:1px 6px;font-size:10px;">${esc(meta.shortLabel)}</span>
                   </div>
                   <div class="mono" style="font-size:11px;color:var(--text-dim);display:flex;justify-content:space-between;">
-                    <span>${esc(m.pattern || "object")}</span>
-                    <span>${m.tap_dt_ms !== null && m.tap_dt_ms !== undefined ? `tap ${fmtSigned(m.tap_dt_ms, 1, "ms")}` : "no tap"}</span>
+                    <span>${esc(m.pattern || "circle")}</span>
+                    <span>${m.tap_dt_ms !== null && m.tap_dt_ms !== undefined ? formatHumanDt(m.tap_dt_ms) : "didn't tap"}</span>
                   </div>
                 </div>
               `;
@@ -1827,17 +2599,19 @@
           <div class="xray-toolbar">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <button type="button" id="xrayZoomToggle" class="btn btn-sm ${STATE.autoZoom ? "btn-primary" : ""}">
-                ${STATE.autoZoom ? "Auto-Zoom on Circle: ON" : "Full Playfield (512×384)"}
+                ${STATE.autoZoom ? "Zoom: Close-Up" : "Zoom: Whole Map"}
               </button>
-              <span class="mono" id="xrayCircleMeta" style="font-size:11.5px;color:var(--text-dim);"></span>
             </div>
             <div class="xray-legend">
-              <span><span class="legend-dot" style="background:var(--cyan);"></span>Before Entry / K1</span>
-              <span><span class="legend-dot" style="background:var(--emerald);"></span>Inside Circle</span>
-              <span><span class="legend-dot" style="background:var(--amber);"></span>After Exit</span>
-              <span><span class="legend-dot" style="background:var(--magenta);"></span>K2 Tap</span>
-              <span><span class="legend-dot" style="background:var(--gold);"></span>Pro Ghost</span>
+              <span><span class="legend-dot" style="background:var(--cyan);"></span>Your Path</span>
+              <span><span class="legend-dot" style="border:2px solid var(--cyan);background:transparent;"></span>Where You Tapped</span>
+              <span><span class="legend-dot" style="background:var(--gold);"></span>Pro Path</span>
+              <span><span class="legend-dot" style="border:2px solid var(--gold);background:transparent;"></span>Where Pro Tapped</span>
             </div>
+          </div>
+
+          <div id="xrayExplainBanner" class="xray-explain-banner">
+            <div>Select a miss on the left to watch what happened in slow motion.</div>
           </div>
 
           <div class="canvas-box">
@@ -1847,10 +2621,10 @@
           <div class="scrubber-box">
             <div class="scrubber-controls">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <button type="button" id="xrayPlayBtn" class="btn btn-sm btn-primary">Play</button>
+                <button type="button" id="xrayPlayBtn" class="btn btn-sm btn-primary">${STATE.xrayPlaying ? "Pause" : "Play"}</button>
                 <button type="button" id="xrayLoopBtn" class="btn btn-sm ${STATE.xrayLoop ? "btn-emerald" : ""}">Loop: ${STATE.xrayLoop ? "ON" : "OFF"}</button>
-                <button type="button" id="xrayStepBackBtn" class="btn btn-sm mono">-1ms</button>
-                <button type="button" id="xrayStepFwdBtn" class="btn btn-sm mono">+1ms</button>
+                <button type="button" id="xrayStepBackBtn" class="btn btn-sm mono">-2ms</button>
+                <button type="button" id="xrayStepFwdBtn" class="btn btn-sm mono">+2ms</button>
                 <div style="display:inline-flex;gap:4px;margin-left:4px;">
                   ${[0.1, 0.2, 0.35, 0.5].map((sp) => `
                     <button type="button" class="btn btn-sm mono xray-speed-btn ${STATE.xraySpeed === sp ? "btn-primary" : ""}" data-speed="${sp}">${sp}x</button>
@@ -1858,7 +2632,7 @@
                 </div>
               </div>
               <div class="mono" style="font-size:14px;font-weight:800;">
-                dt = <span id="xrayDtLabel" style="color:var(--cyan);">+0.0 ms</span>
+                <span id="xrayDtLabel" style="color:var(--cyan);">${formatHumanDt(STATE.xrayDtMs)}</span>
               </div>
             </div>
 
@@ -1866,11 +2640,11 @@
               <div class="timeline-markers" id="xrayTimelineMarkers"></div>
               <input type="range" id="xrayScrubber" class="xray-range" min="-250" max="250" step="0.5" value="${STATE.xrayDtMs}">
               <div class="mono" style="display:flex;justify-content:space-between;font-size:10px;color:var(--text-muted);margin-top:2px;">
-                <span>-250 ms</span>
-                <span>-125 ms</span>
-                <span>0 ms (Object Time)</span>
-                <span>+125 ms</span>
-                <span>+250 ms</span>
+                <span>250ms early</span>
+                <span>125ms early</span>
+                <span>Hit Time</span>
+                <span>125ms late</span>
+                <span>250ms late</span>
               </div>
             </div>
           </div>
@@ -1901,7 +2675,7 @@
 
     $("xrayZoomToggle").addEventListener("click", () => {
       STATE.autoZoom = !STATE.autoZoom;
-      $("xrayZoomToggle").textContent = STATE.autoZoom ? "Auto-Zoom on Circle: ON" : "Full Playfield (512×384)";
+      $("xrayZoomToggle").textContent = STATE.autoZoom ? "Zoom: Close-Up" : "Zoom: Whole Map";
       $("xrayZoomToggle").classList.toggle("btn-primary", STATE.autoZoom);
       drawXrayCanvas();
     });
@@ -1912,8 +2686,14 @@
       $("xrayLoopBtn").textContent = `Loop: ${STATE.xrayLoop ? "ON" : "OFF"}`;
       $("xrayLoopBtn").classList.toggle("btn-emerald", STATE.xrayLoop);
     });
-    $("xrayStepBackBtn").addEventListener("click", () => setXrayDt(STATE.xrayDtMs - 1));
-    $("xrayStepFwdBtn").addEventListener("click", () => setXrayDt(STATE.xrayDtMs + 1));
+    $("xrayStepBackBtn").addEventListener("click", () => {
+      stopXrayPlayback();
+      setXrayDt(STATE.xrayDtMs - 2);
+    });
+    $("xrayStepFwdBtn").addEventListener("click", () => {
+      stopXrayPlayback();
+      setXrayDt(STATE.xrayDtMs + 2);
+    });
 
     wrap.querySelectorAll(".xray-speed-btn").forEach((b) => {
       b.addEventListener("click", () => {
@@ -1939,6 +2719,7 @@
   }
 
   async function loadMissXray(replayId, missIdx) {
+    stopXrayPlayback();
     STATE.selectedMissIdx = missIdx;
     document.querySelectorAll(".miss-item").forEach((el) => {
       el.classList.toggle("active", Number(el.dataset.midx) === missIdx);
@@ -1954,13 +2735,18 @@
     try {
       const data = await apiJson(url);
       STATE.missPayload = data;
-      const m = data.miss;
-      const initialDt = (m.tap_dt_ms !== null && m.tap_dt_ms !== undefined) ? Math.max(-200, Math.min(200, m.tap_dt_ms)) : 0;
-      setXrayDt(initialDt);
+      STATE.xraySpeed = STATE.xraySpeed || 0.2;
+      STATE.xrayLoop = true;
+      if ($("xrayLoopBtn")) {
+        $("xrayLoopBtn").textContent = "Loop: ON";
+        $("xrayLoopBtn").classList.add("btn-emerald");
+      }
+      setXrayDt(-200);
       renderXrayGhostControls(data);
       renderXrayTimelineMarkers(data);
       renderXrayReadout(data);
       drawXrayCanvas();
+      startXrayPlayback();
     } catch (err) {
       showToast(`Failed to load miss #${missIdx + 1}: ${esc(err.message)}`, "rose");
     }
@@ -1971,14 +2757,14 @@
     if (!box) return;
     const ghosts = data.available_ghosts || [];
     if (!ghosts.length) {
-      box.innerHTML = `<span class="pill" style="font-size:11px;">No same-map Pro Ghost available</span>`;
+      box.innerHTML = `<span class="pill" style="font-size:11px;">No pro replay for this map yet</span>`;
       return;
     }
     const activeGhostId = STATE.ghostId && STATE.ghostId !== "none" ? STATE.ghostId : (data.ghost?.id || ghosts[0].id);
     box.innerHTML = `
       <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;">
         <input type="checkbox" id="ghostToggleChk" ${STATE.ghostEnabled ? "checked" : ""}>
-        <span style="color:var(--gold);font-weight:700;">Pro Ghost Overlay</span>
+        <span style="color:var(--gold);font-weight:700;">Show Pro Ghost</span>
       </label>
       <select id="ghostSelect" class="select" ${!STATE.ghostEnabled ? "disabled" : ""}>
         ${ghosts.map((g) => `
@@ -2007,77 +2793,124 @@
     if (!box) return;
     const m = data.miss;
     const g = STATE.ghostEnabled ? data.ghost : null;
-    const markers = [{ dt: 0, color: "#94a3b8", label: "0" }];
+    const markers = [{ dt: 0, color: "#94a3b8", label: "Hit Time" }];
     if (m.cursor_entry_ms !== null && m.cursor_entry_ms !== undefined) {
-      markers.push({ dt: m.cursor_entry_ms, color: "var(--emerald)", label: "in" });
+      markers.push({ dt: m.cursor_entry_ms, color: "var(--good)", label: "Entered" });
     }
     if (m.cursor_exit_ms !== null && m.cursor_exit_ms !== undefined) {
-      markers.push({ dt: m.cursor_exit_ms, color: "var(--amber)", label: "out" });
+      markers.push({ dt: m.cursor_exit_ms, color: "var(--warn)", label: "Exited" });
     }
     if (m.tap_dt_ms !== null && m.tap_dt_ms !== undefined) {
       markers.push({
         dt: m.tap_dt_ms,
-        color: m.tap_key === 2 ? "var(--magenta)" : "var(--cyan)",
-        label: m.tap_key === 2 ? "K2" : "K1"
+        color: "var(--cyan)",
+        label: "You"
       });
     }
     if (g) {
       let proTapDt = g.hit_err_ms;
       if ((proTapDt === null || proTapDt === undefined) && g.taps_window && g.taps_window.length) {
-        const sorted = [...g.taps_window].sort((a, b) => Math.abs(a.dt_ms) - Math.abs(b.dt_ms));
-        proTapDt = sorted[0].dt_ms;
+        const near = g.taps_window.filter((tp) => Math.abs(tp.dt_ms) <= 90);
+        if (near.length) {
+          near.sort((a, b) => Math.abs(a.dt_ms) - Math.abs(b.dt_ms));
+          proTapDt = near[0].dt_ms;
+        }
       }
-      if (proTapDt !== null && proTapDt !== undefined) {
-        markers.push({ dt: proTapDt, color: "var(--gold)", label: "PRO" });
+      if (proTapDt !== null && proTapDt !== undefined && Math.abs(proTapDt) <= 90) {
+        markers.push({ dt: proTapDt, color: "var(--gold)", label: "Pro" });
       }
     }
 
-    box.innerHTML = markers
-      .filter((mk) => mk.dt >= -250 && mk.dt <= 250)
-      .map((mk) => {
-        const leftPct = ((mk.dt + 250) / 500) * 100;
-        return `
-          <div class="tm-tick" style="left:${leftPct}%;background:${mk.color};" title="${mk.label}: ${fmtSigned(mk.dt, 1, "ms")}">
-            <span class="tm-tick-label" style="color:${mk.color};">${mk.label}</span>
-          </div>
-        `;
-      }).join("");
+    const visible = markers.filter((mk) => mk.dt >= -250 && mk.dt <= 250).sort((a, b) => a.dt - b.dt);
+    let lastPlacedDt = -999;
+    let rowIdx = 0;
+    box.innerHTML = visible.map((mk) => {
+      if (mk.dt - lastPlacedDt < 38) rowIdx = (rowIdx + 1) % 2;
+      else rowIdx = 0;
+      lastPlacedDt = mk.dt;
+      const leftPct = ((mk.dt + 250) / 500) * 100;
+      const labelTop = rowIdx === 0 ? "-14px" : "-25px";
+      return `
+        <div class="tm-tick" style="left:${leftPct}%;background:${mk.color};" title="${esc(mk.label)}: ${esc(formatHumanDt(mk.dt))}">
+          <span class="tm-tick-label" style="color:${mk.color};top:${labelTop};">${esc(mk.label)}</span>
+        </div>
+      `;
+    }).join("");
   }
 
   function renderXrayReadout(data) {
     const box = $("xrayCompareReadout");
+    const banner = $("xrayExplainBanner");
     if (!box) return;
     const m = data.miss;
     const g = STATE.ghostEnabled ? data.ghost : null;
     const meta = missClassMeta(m.miss_class);
 
-    if ($("xrayCircleMeta")) {
-      $("xrayCircleMeta").textContent = `Circle (${m.obj_x}, ${m.obj_y}) · R=${m.radius}px · ±${m.hit50_ms}ms`;
+    const keyName = m.tap_key === 1 ? "Left Key" : (m.tap_key === 2 ? "Right Key" : "Key");
+    let explainMain = "";
+    let bannerTone = "bad";
+
+    if (m.miss_class === "AFTER_LEAVING") {
+      bannerTone = "warn";
+      const gap = (m.tap_dt_ms !== null && m.cursor_exit_ms !== null)
+        ? `${Math.max(1, Math.round(m.tap_dt_ms - m.cursor_exit_ms))}ms later`
+        : formatHumanDt(m.tap_dt_ms);
+      explainMain = `<strong>Left Circle Early</strong> — Your cursor moved off the circle, then your ${keyName} tapped <strong>${esc(gap)}</strong>.`;
+    } else if (m.miss_class === "BEFORE_ARRIVAL") {
+      const gap = (m.tap_dt_ms !== null && m.cursor_entry_ms !== null)
+        ? `${Math.max(1, Math.round(m.cursor_entry_ms - m.tap_dt_ms))}ms before your cursor reached the circle`
+        : `${esc(formatHumanDt(m.tap_dt_ms))} before arriving`;
+      explainMain = `<strong>Tapped Too Early</strong> — Your ${keyName} tapped <strong>${gap}</strong>.`;
+    } else if (m.miss_class === "EARLY_ON_CIRCLE") {
+      bannerTone = "warn";
+      explainMain = `<strong>Way Too Early</strong> — Your cursor was on the circle, but your ${keyName} tapped <strong>${m.tap_dt_ms !== null ? `${Math.abs(Math.round(m.tap_dt_ms))}ms too early` : "too early"}</strong>.`;
+    } else if (m.miss_class === "NO_TAP") {
+      explainMain = `<strong>Didn't Tap</strong> — Your cursor ${m.cursor_entered ? "reached the circle" : "passed near the circle"}, but neither key tapped.`;
+    } else if (m.miss_class === "TRUE_AIM_CLOSE") {
+      bannerTone = "warn";
+      const edgePx = m.min_dist_px !== null && m.min_dist_px !== undefined ? `${Math.max(1, Math.round(m.min_dist_px - m.radius))}px outside` : "just outside";
+      explainMain = `<strong>Missed Edge</strong> — Your cursor stopped <strong>${edgePx}</strong> the circle when your ${keyName} tapped.`;
+    } else {
+      const awayPx = m.min_dist_px !== null && m.min_dist_px !== undefined ? `${Math.max(1, Math.round(m.min_dist_px - m.radius))}px away` : "off target";
+      explainMain = `<strong>Missed Aim</strong> — Your cursor missed the circle (${awayPx}) when you tapped.`;
+    }
+
+    let proLine = "";
+    if (g) {
+      if (g.hit_err_ms !== null && g.hit_err_ms !== undefined) {
+        proLine = `<div style="color:var(--gold);font-size:12.5px;"><strong>${esc(g.player)}</strong> ${g.cursor_entered ? "stayed inside the circle and " : ""}tapped <strong>${esc(formatHumanDt(g.hit_err_ms))}</strong> (Hit).</div>`;
+      } else if (g.cursor_entered) {
+        proLine = `<div style="color:var(--gold);font-size:12.5px;"><strong>${esc(g.player)}</strong> aimed cleanly across the circle (${esc(formatHumanDt(g.cursor_entry_ms))} to ${esc(formatHumanDt(g.cursor_exit_ms))}).</div>`;
+      }
+    }
+
+    if (banner) {
+      banner.className = `xray-explain-banner ${bannerTone}`;
+      banner.innerHTML = `<div>${explainMain}</div>${proLine}`;
     }
 
     const dwellWindow = m.cursor_entered
-      ? `${fmtSigned(m.cursor_entry_ms, 1)} .. ${fmtSigned(m.cursor_exit_ms, 1, "ms")}`
+      ? `${formatHumanDt(m.cursor_entry_ms)} → ${formatHumanDt(m.cursor_exit_ms)}`
       : "Never entered circle";
 
     let proHtml = `
       <div class="readout-card">
-        <div style="font-size:11px;font-weight:700;color:var(--gold);text-transform:uppercase;margin-bottom:4px;">Pro Ghost Overlay</div>
-        <div style="color:var(--text-muted);font-size:12px;">${g ? "" : (STATE.ghostEnabled ? "No same-map pro replay loaded." : "Pro Ghost overlay toggled OFF.")}</div>
+        <div style="font-size:11px;font-weight:700;color:var(--gold);text-transform:uppercase;margin-bottom:4px;">Pro Ghost</div>
+        <div style="color:var(--text-muted);font-size:12px;">${g ? "" : (STATE.ghostEnabled ? "No pro replay for this map yet." : "Pro Ghost is turned off.")}</div>
       </div>
     `;
     if (g) {
       const proDwell = g.cursor_entered
-        ? `${fmtSigned(g.cursor_entry_ms, 1)} .. ${fmtSigned(g.cursor_exit_ms, 1, "ms")}`
+        ? `${formatHumanDt(g.cursor_entry_ms)} → ${formatHumanDt(g.cursor_exit_ms)}`
         : "Outside";
       proHtml = `
         <div class="readout-card" style="border-color:rgba(251,191,36,0.35);">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
             <span style="font-size:11px;font-weight:700;color:var(--gold);text-transform:uppercase;">Pro: ${esc(g.player)} (${esc(g.mods_str || "NM")})</span>
-            <span class="pill pill-gold mono">${g.hit_err_ms !== null && g.hit_err_ms !== undefined ? `Hit ${fmtSigned(g.hit_err_ms, 1, "ms")}` : "Window"}</span>
+            <span class="pill pill-gold mono">${g.hit_err_ms !== null && g.hit_err_ms !== undefined ? `Hit ${formatHumanDt(g.hit_err_ms)}` : "Passed"}</span>
           </div>
-          <div class="mono" style="font-size:11.5px;color:var(--text-dim);display:grid;grid-template-columns:1fr 1fr;gap:4px;">
-            <span>Dwell: <strong style="color:var(--text);">${proDwell}</strong></span>
-            <span>Taps in win: <strong style="color:var(--gold);">${(g.taps_window || []).length}</strong></span>
+          <div style="font-size:12px;color:var(--text-dim);">
+            <span>On circle: <strong style="color:var(--text);">${esc(proDwell)}</strong></span>
           </div>
         </div>
       `;
@@ -2087,12 +2920,11 @@
       <div class="readout-card" style="border-color:rgba(56,189,248,0.35);">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
           <span style="font-size:11px;font-weight:700;color:var(--cyan);text-transform:uppercase;">You (Miss #${m.index + 1})</span>
-          <span class="pill ${meta.pill}" style="padding:1px 6px;font-size:10px;">${meta.label}</span>
+          <span class="pill ${meta.pill}" style="padding:1px 6px;font-size:10px;">${esc(meta.label)}</span>
         </div>
-        <div class="mono" style="font-size:11.5px;color:var(--text-dim);display:grid;grid-template-columns:1fr 1fr;gap:4px;">
-          <span>Tap: <strong style="color:var(--text);">${m.tap_dt_ms !== null && m.tap_dt_ms !== undefined ? `K${m.tap_key || "?"} @ ${fmtSigned(m.tap_dt_ms, 1, "ms")}` : "No tap"}</strong></span>
-          <span>Min Dist: <strong style="color:var(--text);">${fmt(m.min_dist_px, 1, "px")}</strong></span>
-          <span style="grid-column:span 2;">Dwell: <strong style="color:var(--text);">${dwellWindow}</strong></span>
+        <div style="font-size:12px;color:var(--text-dim);display:grid;grid-template-columns:1fr;gap:3px;">
+          <span>Your tap: <strong style="color:var(--text);">${m.tap_dt_ms !== null && m.tap_dt_ms !== undefined ? `${keyName} · ${formatHumanDt(m.tap_dt_ms)}` : "Didn't tap"}</strong></span>
+          <span>On circle: <strong style="color:var(--text);">${esc(dwellWindow)}</strong></span>
         </div>
       </div>
       ${proHtml}
@@ -2104,39 +2936,43 @@
     STATE.xrayDtMs = Math.round(clamped * 2) / 2;
     if ($("xrayScrubber")) $("xrayScrubber").value = STATE.xrayDtMs;
     if ($("xrayDtLabel")) {
-      const s = STATE.xrayDtMs > 0 ? "+" : "";
-      $("xrayDtLabel").textContent = `${s}${STATE.xrayDtMs.toFixed(1)} ms`;
+      $("xrayDtLabel").textContent = formatHumanDt(STATE.xrayDtMs);
     }
     drawXrayCanvas();
+  }
+
+  function startXrayPlayback() {
+    stopXrayPlayback();
+    STATE.xrayPlaying = true;
+    STATE.xrayLastTs = null;
+    if (STATE.xrayDtMs >= 249) setXrayDt(-200);
+    if ($("xrayPlayBtn")) $("xrayPlayBtn").textContent = "Pause";
+    const step = (ts) => {
+      if (!STATE.xrayPlaying) return;
+      if (STATE.xrayLastTs !== null) {
+        const dtWallMs = Math.min(64, ts - STATE.xrayLastTs);
+        let nextDt = STATE.xrayDtMs + dtWallMs * STATE.xraySpeed;
+        if (nextDt >= 220) {
+          if (STATE.xrayLoop) nextDt = -200;
+          else {
+            setXrayDt(220);
+            stopXrayPlayback();
+            return;
+          }
+        }
+        setXrayDt(nextDt);
+      }
+      STATE.xrayLastTs = ts;
+      STATE.xrayRafId = requestAnimationFrame(step);
+    };
+    STATE.xrayRafId = requestAnimationFrame(step);
   }
 
   function toggleXrayPlayback() {
     if (STATE.xrayPlaying) {
       stopXrayPlayback();
     } else {
-      STATE.xrayPlaying = true;
-      STATE.xrayLastTs = null;
-      if (STATE.xrayDtMs >= 249) setXrayDt(-250);
-      if ($("xrayPlayBtn")) $("xrayPlayBtn").textContent = "Pause";
-      const step = (ts) => {
-        if (!STATE.xrayPlaying) return;
-        if (STATE.xrayLastTs !== null) {
-          const dtWallMs = ts - STATE.xrayLastTs;
-          let nextDt = STATE.xrayDtMs + dtWallMs * STATE.xraySpeed;
-          if (nextDt >= 250) {
-            if (STATE.xrayLoop) nextDt = -250;
-            else {
-              setXrayDt(250);
-              stopXrayPlayback();
-              return;
-            }
-          }
-          setXrayDt(nextDt);
-        }
-        STATE.xrayLastTs = ts;
-        STATE.xrayRafId = requestAnimationFrame(step);
-      };
-      STATE.xrayRafId = requestAnimationFrame(step);
+      startXrayPlayback();
     }
   }
 
@@ -2173,6 +3009,107 @@
     };
   }
 
+  function drawTapStarburst(ctx, x, y, color, radius = 11) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    for (let a = 0; a < 8; a++) {
+      const ang = (a * Math.PI) / 4;
+      const r1 = radius * 0.55;
+      const r2 = radius * 1.45;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(ang) * r1, y + Math.sin(ang) * r1);
+      ctx.lineTo(x + Math.cos(ang) * r2, y + Math.sin(ang) * r2);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawPillCallout(ctx, boxX, boxY, boxW, boxH, anchorX, anchorY, text, fgColor, bgColor, borderColor) {
+    ctx.save();
+    // Leader line from tap starburst to pill center
+    const cx = boxX + boxW / 2;
+    const cy = boxY + boxH / 2;
+    ctx.beginPath();
+    ctx.moveTo(anchorX, anchorY);
+    ctx.lineTo(cx, cy);
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    const r = 6;
+    ctx.beginPath();
+    ctx.moveTo(boxX + r, boxY);
+    ctx.lineTo(boxX + boxW - r, boxY);
+    ctx.quadraticCurveTo(boxX + boxW, boxY, boxX + boxW, boxY + r);
+    ctx.lineTo(boxX + boxW, boxY + boxH - r);
+    ctx.quadraticCurveTo(boxX + boxW, boxY + boxH, boxX + boxW - r, boxY + boxH);
+    ctx.lineTo(boxX + r, boxY + boxH);
+    ctx.quadraticCurveTo(boxX, boxY + boxH, boxX, boxY + boxH - r);
+    ctx.lineTo(boxX, boxY + r);
+    ctx.quadraticCurveTo(boxX, boxY, boxX + r, boxY);
+    ctx.closePath();
+
+    ctx.fillStyle = bgColor;
+    ctx.fill();
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.fillStyle = fgColor;
+    ctx.font = "800 10.5px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, cx, cy + 0.5);
+    ctx.restore();
+  }
+
+  function drawCometTrail(ctx, frames, dt, tx, ty, colorFn, maxTailMs = 115) {
+    if (!frames || frames.length < 2) return;
+    const startDt = dt - maxTailMs;
+    const pts = [];
+    for (let i = 0; i < frames.length; i++) {
+      const f = frames[i];
+      if (f.dt_ms >= startDt && f.dt_ms <= dt) {
+        pts.push(f);
+      }
+    }
+    const head = interpolateCursorAtDt(frames, dt);
+    const tailStart = interpolateCursorAtDt(frames, startDt);
+    if (tailStart && (!pts.length || pts[0].dt_ms > startDt + 0.5)) {
+      pts.unshift(tailStart);
+    }
+    if (head && (!pts.length || pts[pts.length - 1].dt_ms < dt - 0.1)) {
+      pts.push(head);
+    }
+    if (pts.length < 2) return;
+
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      const midDt = (a.dt_ms + b.dt_ms) * 0.5;
+      const ageFrac = Math.max(0, Math.min(1, 1 - (dt - midDt) / maxTailMs));
+      const alpha = 0.12 + 0.85 * Math.pow(ageFrac, 1.35);
+      const width = 1.5 + 3.4 * ageFrac;
+      ctx.beginPath();
+      ctx.moveTo(tx(a.x), ty(a.y));
+      ctx.lineTo(tx(b.x), ty(b.y));
+      ctx.strokeStyle = colorFn(a, b, midDt, alpha);
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawXrayCanvas() {
     const canvas = $("xrayCanvas");
     const data = STATE.missPayload;
@@ -2200,10 +3137,10 @@
     const g = STATE.ghostEnabled ? data.ghost : null;
     const dt = STATE.xrayDtMs;
 
-    // Compute camera mapping (Auto-Zoom vs Full Playfield 512x384)
+    // Compute camera mapping (Close-Up vs Whole Map 512x384)
     let viewX = 0, viewY = 0, viewW = 512, viewH = 384;
     if (STATE.autoZoom) {
-      const spanH = Math.max(150, m.radius * 5.2);
+      const spanH = Math.max(155, m.radius * 5.4);
       const spanW = spanH * (4 / 3);
       viewW = Math.min(512, spanW);
       viewH = viewW * (3 / 4);
@@ -2222,7 +3159,7 @@
     const tr = (r) => r * scale;
 
     // Subtle playfield grid & bounds
-    ctx.strokeStyle = "rgba(36, 45, 64, 0.55)";
+    ctx.strokeStyle = "rgba(36, 45, 64, 0.45)";
     ctx.lineWidth = 1;
     for (let gx = 0; gx <= 512; gx += 64) {
       const sx = tx(gx);
@@ -2242,16 +3179,16 @@
         ctx.stroke();
       }
     }
-    ctx.strokeStyle = "rgba(71, 85, 105, 0.7)";
+    ctx.strokeStyle = "rgba(71, 85, 105, 0.55)";
     ctx.lineWidth = 1.5;
     ctx.strokeRect(tx(0), ty(0), tr(512), tr(384));
 
-    // Previous object + dashed connector
+    // Previous circle + faint dashed guide
     if (m.prev_obj_x !== null && m.prev_obj_x !== undefined && m.prev_obj_y !== null && m.prev_obj_y !== undefined) {
       ctx.save();
       ctx.setLineDash([5, 5]);
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.32)";
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(tx(m.prev_obj_x), ty(m.prev_obj_y));
       ctx.lineTo(tx(m.obj_x), ty(m.obj_y));
@@ -2260,16 +3197,11 @@
 
       ctx.beginPath();
       ctx.arc(tx(m.prev_obj_x), ty(m.prev_obj_y), tr(m.radius), 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(148, 163, 184, 0.05)";
+      ctx.fillStyle = "rgba(148, 163, 184, 0.04)";
       ctx.fill();
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+      ctx.lineWidth = 1.2;
       ctx.stroke();
-
-      ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
-      ctx.font = "600 10px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("PREV", tx(m.prev_obj_x), ty(m.prev_obj_y) + 3);
     }
 
     // Target missed circle
@@ -2279,10 +3211,10 @@
 
     ctx.beginPath();
     ctx.arc(cx, cy, cr, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(251, 113, 133, 0.09)";
+    ctx.fillStyle = "rgba(251, 113, 133, 0.08)";
     ctx.fill();
     ctx.strokeStyle = "#f1f5f9";
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.4;
     ctx.stroke();
 
     // Target center dot
@@ -2294,20 +3226,20 @@
     // Pulsing approach circle converging to radius at dt = 0
     if (dt <= 40) {
       const arMult = dt < 0 ? 1 + (Math.min(250, -dt) / 250) * 2.2 : 1;
-      const alpha = dt <= 0 ? 0.78 : Math.max(0, 0.78 * (1 - dt / 40));
+      const alpha = dt <= 0 ? 0.65 : Math.max(0, 0.65 * (1 - dt / 40));
       ctx.beginPath();
       ctx.arc(cx, cy, cr * arMult, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(56, 189, 248, ${alpha.toFixed(2)})`;
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = `rgba(241, 245, 249, ${alpha.toFixed(2)})`;
+      ctx.lineWidth = 1.6;
       ctx.stroke();
     }
 
-    // Pro Ghost Trail (drawn underneath user dot, gold dashed)
+    // Subtle faint dotted guide for full Pro Ghost path
     if (g && g.frames && g.frames.length > 1) {
       ctx.save();
-      ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = "rgba(251, 191, 36, 0.65)";
-      ctx.lineWidth = 2.2;
+      ctx.setLineDash([3, 5]);
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.14)";
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       g.frames.forEach((fr, idx) => {
         if (idx === 0) ctx.moveTo(tx(fr.x), ty(fr.y));
@@ -2317,75 +3249,61 @@
       ctx.restore();
     }
 
-    // User Cursor Trail color-coded by entry..exit window
+    // Subtle faint dotted guide for full User path
     const frames = m.frames || [];
     if (frames.length > 1) {
-      const entryMs = m.cursor_entry_ms;
-      const exitMs = m.cursor_exit_ms;
-      for (let i = 1; i < frames.length; i++) {
-        const a = frames[i - 1];
-        const b = frames[i];
-        const midDt = (a.dt_ms + b.dt_ms) * 0.5;
-        let segColor = "#38bdf8"; // cyan approaching
+      ctx.save();
+      ctx.setLineDash([3, 5]);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      frames.forEach((fr, idx) => {
+        if (idx === 0) ctx.moveTo(tx(fr.x), ty(fr.y));
+        else ctx.lineTo(tx(fr.x), ty(fr.y));
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Smooth animated Gold comet tail for Pro Ghost
+    if (g && g.frames && g.frames.length > 1) {
+      drawCometTrail(ctx, g.frames, dt, tx, ty, (_a, _b, _midDt, alpha) => `rgba(251, 191, 36, ${alpha.toFixed(2)})`, 115);
+    }
+
+    // Smooth animated User comet tail colored by cursor state (Cyan -> Green inside -> Orange after exit)
+    const entryMs = m.cursor_entry_ms;
+    const exitMs = m.cursor_exit_ms;
+    if (frames.length > 1) {
+      drawCometTrail(ctx, frames, dt, tx, ty, (a, b, midDt, alpha) => {
         if (m.cursor_entered && entryMs !== null && exitMs !== null) {
-          if (midDt >= entryMs && midDt <= exitMs) segColor = "#34d399"; // emerald inside
-          else if (midDt > exitMs) segColor = "#f59e0b"; // amber exiting
-        } else {
-          const dCenter = Math.hypot((a.x + b.x) * 0.5 - m.obj_x, (a.y + b.y) * 0.5 - m.obj_y);
-          if (dCenter <= m.radius) segColor = "#34d399";
-          else if (midDt > 0) segColor = "#f59e0b";
+          if (midDt >= entryMs && midDt <= exitMs) return `rgba(52, 211, 153, ${alpha.toFixed(2)})`;
+          if (midDt > exitMs) return `rgba(245, 158, 11, ${alpha.toFixed(2)})`;
+          return `rgba(56, 189, 248, ${alpha.toFixed(2)})`;
         }
-        ctx.beginPath();
-        ctx.moveTo(tx(a.x), ty(a.y));
-        ctx.lineTo(tx(b.x), ty(b.y));
-        ctx.strokeStyle = segColor;
-        ctx.lineWidth = 2.6;
-        ctx.lineCap = "round";
-        ctx.stroke();
+        const dCenter = Math.hypot((a.x + b.x) * 0.5 - m.obj_x, (a.y + b.y) * 0.5 - m.obj_y);
+        if (dCenter <= m.radius) return `rgba(52, 211, 153, ${alpha.toFixed(2)})`;
+        if (midDt > 0) return `rgba(245, 158, 11, ${alpha.toFixed(2)})`;
+        return `rgba(56, 189, 248, ${alpha.toFixed(2)})`;
+      }, 115);
+    }
+
+    // Determine visible Pro Tap (strictly within ±90ms of missed circle) & User Tap
+    let proTapVisible = null;
+    if (g && g.taps_window && g.taps_window.length) {
+      const nearTaps = g.taps_window.filter((tp) => Math.abs(tp.dt_ms) <= 90 && dt >= tp.dt_ms);
+      if (nearTaps.length) {
+        const refDt = (g.hit_err_ms !== null && g.hit_err_ms !== undefined) ? g.hit_err_ms : 0;
+        nearTaps.sort((a, b) => Math.abs(a.dt_ms - refDt) - Math.abs(b.dt_ms - refDt));
+        const chosen = nearTaps[0];
+        proTapVisible = { x: tx(chosen.x), y: ty(chosen.y), dt_ms: chosen.dt_ms };
+        drawTapStarburst(ctx, proTapVisible.x, proTapVisible.y, "#fbbf24", 10);
       }
     }
 
-    // Pro Ghost Tap Markers when dt >= tap.dt_ms
-    if (g && g.taps_window && g.taps_window.length) {
-      g.taps_window.forEach((tp) => {
-        if (dt >= tp.dt_ms) {
-          const px = tx(tp.x), py = ty(tp.y);
-          ctx.beginPath();
-          ctx.arc(px, py, 9, 0, Math.PI * 2);
-          ctx.strokeStyle = "#fbbf24";
-          ctx.lineWidth = 2;
-          ctx.stroke();
-
-          ctx.fillStyle = "#fbbf24";
-          ctx.font = "700 10px monospace";
-          ctx.textAlign = "left";
-          ctx.fillText(`PRO K${tp.key} ${fmtSigned(tp.dt_ms, 0, "ms")}`, px + 11, py - 4);
-        }
-      });
-    }
-
-    // User Tap Marker when dt >= tap_dt_ms
+    let userTapVisible = null;
     if (m.tap_dt_ms !== null && m.tap_dt_ms !== undefined && m.tap_x !== null && m.tap_y !== null && dt >= m.tap_dt_ms) {
-      const ux = tx(m.tap_x), uy = ty(m.tap_y);
-      const tapCol = m.tap_key === 2 ? "#f472b6" : "#38bdf8";
-
-      ctx.beginPath();
-      ctx.arc(ux, uy, 11, 0, Math.PI * 2);
-      ctx.strokeStyle = tapCol;
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(ux - 6, uy); ctx.lineTo(ux + 6, uy);
-      ctx.moveTo(ux, uy - 6); ctx.lineTo(ux, uy + 6);
-      ctx.strokeStyle = tapCol;
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-
-      ctx.fillStyle = tapCol;
-      ctx.font = "700 11px monospace";
-      ctx.textAlign = "left";
-      ctx.fillText(`YOU K${m.tap_key || "?"} ${fmtSigned(m.tap_dt_ms, 1, "ms")}`, ux + 13, uy + 4);
+      userTapVisible = { x: tx(m.tap_x), y: ty(m.tap_y), dt_ms: m.tap_dt_ms };
+      drawTapStarburst(ctx, userTapVisible.x, userTapVisible.y, "#38bdf8", 11);
     }
 
     // Animated Pro Ghost Cursor Dot at dt
@@ -2395,38 +3313,76 @@
         const px = tx(pPos.x), py = ty(pPos.y);
         ctx.beginPath();
         ctx.arc(px, py, 7, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(251, 191, 36, 0.9)";
+        ctx.fillStyle = "#fbbf24";
         ctx.fill();
         ctx.strokeStyle = "#070a0f";
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.8;
         ctx.stroke();
-        ctx.fillStyle = "#fbbf24";
-        ctx.font = "700 10px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("PRO", px, py - 10);
       }
     }
 
-    // Animated User Cursor Dot at dt
+    // Animated User Cursor Dot at dt (Cyan approaching, Bright Green inside circle, Orange after leaving)
     if (frames.length) {
       const uPos = interpolateCursorAtDt(frames, dt);
       if (uPos) {
         const ux = tx(uPos.x), uy = ty(uPos.y);
+        const distNow = Math.hypot(uPos.x - m.obj_x, uPos.y - m.obj_y);
+        let dotColor = "#38bdf8";
+        if (distNow <= m.radius) dotColor = "#34d399";
+        else if (m.cursor_entered && exitMs !== null && exitMs !== undefined && dt > exitMs) dotColor = "#f59e0b";
+
         if (uPos.k1 || uPos.k2) {
           ctx.beginPath();
           ctx.arc(ux, uy, 13, 0, Math.PI * 2);
-          ctx.strokeStyle = uPos.k2 ? "rgba(244, 114, 182, 0.7)" : "rgba(56, 189, 248, 0.7)";
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
           ctx.lineWidth = 2;
           ctx.stroke();
         }
         ctx.beginPath();
-        ctx.arc(ux, uy, 6.5, 0, Math.PI * 2);
-        ctx.fillStyle = "#f8fafc";
+        ctx.arc(ux, uy, 7, 0, Math.PI * 2);
+        ctx.fillStyle = dotColor;
         ctx.fill();
-        ctx.strokeStyle = "#38bdf8";
-        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#070a0f";
+        ctx.lineWidth = 2;
         ctx.stroke();
       }
+    }
+
+    // Draw Tap Pill Callouts with automatic collision separation (never overlap!)
+    const pillW = 86;
+    const pillH = 22;
+    const clampBox = (bx, by) => ({
+      x: Math.max(8, Math.min(cw - pillW - 8, bx)),
+      y: Math.max(8, Math.min(ch - pillH - 8, by))
+    });
+
+    if (userTapVisible && proTapVisible) {
+      let uBox = clampBox(userTapVisible.x + 16, userTapVisible.y - pillH - 12);
+      let pBox = clampBox(proTapVisible.x + 16, proTapVisible.y + 12);
+      const distBoxes = Math.hypot((uBox.x - pBox.x), (uBox.y - pBox.y));
+      if (distBoxes < 64 || (Math.abs(uBox.x - pBox.x) < pillW + 8 && Math.abs(uBox.y - pBox.y) < pillH + 8)) {
+        // Push apart cleanly based on relative positions
+        if (userTapVisible.y <= proTapVisible.y) {
+          uBox = clampBox(userTapVisible.x - pillW - 14, userTapVisible.y - pillH - 16);
+          pBox = clampBox(proTapVisible.x + 16, proTapVisible.y + 16);
+        } else {
+          pBox = clampBox(proTapVisible.x - pillW - 14, proTapVisible.y - pillH - 16);
+          uBox = clampBox(userTapVisible.x + 16, userTapVisible.y + 16);
+        }
+        // Final vertical separation guard if clamped at top/bottom edge
+        if (Math.abs(uBox.x - pBox.x) < pillW + 6 && Math.abs(uBox.y - pBox.y) < pillH + 6) {
+          if (uBox.y < ch / 2) pBox.y = Math.min(ch - pillH - 8, uBox.y + pillH + 10);
+          else uBox.y = Math.max(8, pBox.y - pillH - 10);
+        }
+      }
+      drawPillCallout(ctx, pBox.x, pBox.y, pillW, pillH, proTapVisible.x, proTapVisible.y, "PRO TAPPED", "#0b0e14", "#fbbf24", "#fbbf24");
+      drawPillCallout(ctx, uBox.x, uBox.y, pillW, pillH, userTapVisible.x, userTapVisible.y, "YOU TAPPED", "#0b0e14", "#38bdf8", "#38bdf8");
+    } else if (userTapVisible) {
+      const uBox = clampBox(userTapVisible.x + 16, userTapVisible.y - pillH - 10);
+      drawPillCallout(ctx, uBox.x, uBox.y, pillW, pillH, userTapVisible.x, userTapVisible.y, "YOU TAPPED", "#0b0e14", "#38bdf8", "#38bdf8");
+    } else if (proTapVisible) {
+      const pBox = clampBox(proTapVisible.x + 16, proTapVisible.y - pillH - 10);
+      drawPillCallout(ctx, pBox.x, pBox.y, pillW, pillH, proTapVisible.x, proTapVisible.y, "PRO TAPPED", "#0b0e14", "#fbbf24", "#fbbf24");
     }
 
     ctx.restore();
@@ -2491,6 +3447,27 @@
     }
   }
 
+  const COMPARE_LABELS = {
+    acc: "Accuracy",
+    nmiss: "Misses",
+    ur_overall: "Overall Timing (UR)",
+    ur_jump: "Jump Timing (UR)",
+    ur_stream: "Stream Timing (UR)",
+    hold_ms_k1_median: "Left Key Hold Time",
+    hold_ms_k2_median: "Right Key Hold Time",
+    hold_asymmetry_ms: "Left vs Right Hold Gap",
+    key_overlap_pct: "Key Overlap",
+    double_tap_mash_pct: "Double-Tap Mashing",
+    k1_mean_err_ms: "Left Key Timing Bias",
+    k2_mean_err_ms: "Right Key Timing Bias",
+    jump_gallop_ms: "Jump Rhythm Gap (Gallop)",
+    stream_gallop_ms: "Stream Rhythm Gap (Gallop)",
+    actual_burst_bpm: "Burst Speed",
+    cursor_dwell_median_ms: "Time Spent On Circle",
+    tap_dwell_position_pct: "Tap Centering",
+    cursor_on_circle_miss_pct: "Aim Reached Missed Circles"
+  };
+
   function renderCompareResult(res) {
     const wrap = $("compareResultWrap");
     const u = res.user || {};
@@ -2508,16 +3485,16 @@
               <span style="color:var(--gold);">${esc(p.player || "Pro")}</span>
             </div>
             <div style="font-size:12px;color:var(--text-dim);">
-              ${esc(u.title || "")} [${esc(u.difficulty || "")}] ${res.same_map ? `<span class="pill pill-emerald" style="margin-left:6px;">SAME MAP</span>` : ""}
+              ${esc(u.title || "")} [${esc(u.difficulty || "")}] ${res.same_map ? `<span class="pill badge-good" style="margin-left:6px;">SAME MAP</span>` : ""}
             </div>
           </div>
-          ${res.same_map ? `<button type="button" id="openXrayGhostBtn" class="btn btn-gold">Open in X-Ray With Ghost Overlay</button>` : ""}
+          ${res.same_map ? `<button type="button" id="openXrayGhostBtn" class="btn btn-gold">Watch Their Cursor Over Mine</button>` : ""}
         </div>
 
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:8px;">
           ${takeaways.map((t, i) => `
-            <div class="subcard" style="border-left:3px solid ${i === 0 ? "var(--cyan)" : "var(--gold)"};">
-              <div style="font-size:10.5px;text-transform:uppercase;color:var(--text-muted);font-weight:700;">Takeaway #${i + 1}</div>
+            <div class="subcard" style="border-left:3px solid ${i === 0 ? "var(--good)" : (i === 1 ? "var(--warn)" : "var(--gold)")};">
+              <div style="font-size:10.5px;text-transform:uppercase;color:var(--text-muted);font-weight:700;">Key Difference #${i + 1}</div>
               <div style="font-size:12.5px;color:var(--text);">${esc(t)}</div>
             </div>
           `).join("")}
@@ -2528,28 +3505,29 @@
         <table class="metrics-table">
           <thead>
             <tr>
-              <th>Metric</th>
+              <th>What We Measured</th>
               <th style="color:var(--cyan);">You (${esc(u.mods_str || "NM")})</th>
-              <th style="color:var(--gold);">Pro (${esc(p.mods_str || "NM")})</th>
-              <th>Delta (You − Pro)</th>
-              <th>Edge</th>
+              <th style="color:var(--gold);">${esc(p.player || "Pro")} (${esc(p.mods_str || "NM")})</th>
+              <th>Difference</th>
+              <th>Who's Ahead</th>
             </tr>
           </thead>
           <tbody>
             ${metrics.map((row) => {
               const unit = row.unit ? ` ${row.unit}` : "";
-              const digits = row.key === "nmiss" ? 0 : 2;
+              const digits = row.key === "nmiss" ? 0 : 1;
               const uTxt = row.user !== null && row.user !== undefined ? `${Number(row.user).toFixed(digits)}${unit}` : "—";
               const pTxt = row.pro !== null && row.pro !== undefined ? `${Number(row.pro).toFixed(digits)}${unit}` : "—";
               const dTxt = row.delta !== null && row.delta !== undefined ? `${fmtSigned(row.delta, digits)}${unit}` : "—";
+              const label = COMPARE_LABELS[row.key] || row.label;
               let edgeBadge = `<span style="color:var(--text-muted);">—</span>`;
-              if (row.better === "user") edgeBadge = `<span class="pill pill-emerald" style="padding:1px 7px;">YOU</span>`;
-              else if (row.better === "pro") edgeBadge = `<span class="pill pill-gold" style="padding:1px 7px;">PRO</span>`;
-              else if (row.better === "tie") edgeBadge = `<span class="pill" style="padding:1px 7px;">TIE</span>`;
+              if (row.better === "user") edgeBadge = `<span class="pill badge-good" style="padding:1px 8px;">YOU</span>`;
+              else if (row.better === "pro") edgeBadge = `<span class="pill badge-warn" style="padding:1px 8px;">PRO</span>`;
+              else if (row.better === "tie") edgeBadge = `<span class="pill badge-neutral" style="padding:1px 8px;">TIE</span>`;
               return `
                 <tr>
-                  <td style="font-weight:600;">${esc(row.label)}</td>
-                  <td class="mono ${row.better === "user" ? "win-user" : ""}">${esc(uTxt)}</td>
+                  <td style="font-weight:600;">${esc(label)}</td>
+                  <td class="mono ${row.better === "user" ? "tl-good" : ""}">${esc(uTxt)}</td>
                   <td class="mono ${row.better === "pro" ? "win-pro" : ""}">${esc(pTxt)}</td>
                   <td class="mono" style="color:var(--text-dim);">${esc(dTxt)}</td>
                   <td>${edgeBadge}</td>
@@ -2584,8 +3562,8 @@
   }
 
   function renderTrainingPlan(plan) {
-    $("trainingProgressPill").textContent = `${plan.completed_phases ?? 0} / ${(plan.phases || []).length} Phases Cleared`;
-    $("trainingSubtitle").textContent = `Calibrated to rank #${Number(plan.player_rank_ref || 7619).toLocaleString()} — auto-updates as new plays arrive`;
+    $("trainingProgressPill").textContent = `${plan.completed_phases ?? 0} / ${(plan.phases || []).length} Steps Done`;
+    $("trainingSubtitle").textContent = `Calibrated to rank #${Number(plan.player_rank_ref || 7619).toLocaleString()} — checks off automatically as you play`;
 
     const wrap = $("trainingPhasesWrap");
     const phases = plan.phases || [];
@@ -2599,8 +3577,8 @@
         <div class="panel">
           <div class="panel-header">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <span class="pill ${ph.passed ? "pill-emerald" : "pill-amber"}">${ph.passed ? "CLEARED" : "PENDING"}</span>
-              <span style="font-size:15px;font-weight:800;">Phase ${ph.phase}: ${esc(ph.name)}</span>
+              <span class="pill ${ph.passed ? "badge-good" : "badge-warn"}">${ph.passed ? "DONE" : "TO DO"}</span>
+              <span style="font-size:15px;font-weight:800;">Step ${ph.phase}: ${esc(ph.name)}</span>
               <span class="pill mono">${srTxt}</span>
               <span class="pill mono">${bpmTxt}</span>
             </div>
@@ -2608,25 +3586,25 @@
           </div>
 
           <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px;">
-            <strong>Pass Criteria:</strong> <span class="mono">${esc(ph.pass_criteria)}</span>
+            <strong>Goal:</strong> <span class="mono">${esc(ph.pass_criteria)}</span>
           </div>
 
           ${best ? `
-            <div class="subcard" style="margin-bottom:12px;border-left:3px solid ${best.passed ? "var(--emerald)" : "var(--amber)"};">
+            <div class="subcard" style="margin-bottom:12px;border-left:3px solid ${best.passed ? "var(--good)" : "var(--warn)"};">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
                 <div>
                   <span style="font-size:11px;text-transform:uppercase;color:var(--text-muted);font-weight:700;">Best Attempt:</span>
                   <strong>${esc(best.title || "?")} [${esc(best.difficulty || "?")}]</strong> ${modPillsHtml(best.mods_str)}
                 </div>
                 <div class="mono" style="font-size:12px;">
-                  <span style="color:var(--emerald);font-weight:700;">${fmt(best.acc, 2, "%")}</span> ·
-                  <span style="color:var(--rose);">${best.nmiss ?? 0}x</span> ·
-                  <span style="color:var(--cyan);">UR ${fmt(best.ur_overall, 0)}</span>
+                  <span class="${best.passed ? "tl-good" : "tl-warn"}" style="font-weight:700;">${fmt(best.acc, 2, "%")}</span> ·
+                  <span class="${(best.nmiss ?? 0) === 0 ? "tl-good" : "tl-bad"}">${best.nmiss ?? 0} misses</span> ·
+                  <span>${fmt(best.ur_overall, 0)} UR</span>
                 </div>
               </div>
-              ${best.fail_reasons && best.fail_reasons.length ? `<div style="font-size:11px;color:var(--amber);">Missing: ${esc(best.fail_reasons.join(" · "))}</div>` : ""}
+              ${best.fail_reasons && best.fail_reasons.length ? `<div style="font-size:11px;color:var(--warn);">Still needed: ${esc(best.fail_reasons.join(" · "))}</div>` : ""}
             </div>
-          ` : `<div style="font-size:11.5px;color:var(--text-muted);margin-bottom:10px;">No attempts matching this phase yet.</div>`}
+          ` : `<div style="font-size:11.5px;color:var(--text-muted);margin-bottom:10px;">No attempts on this step yet.</div>`}
 
           <div class="card-grid">
             ${maps.map((m, idx) => `
@@ -2643,8 +3621,8 @@
                   <span>AR${fmt(m.ar, 1)} CS${fmt(m.cs, 1)} OD${fmt(m.od, 1)}</span>
                 </div>
                 <div style="display:flex;gap:6px;margin-top:2px;">
-                  <button type="button" class="btn btn-sm copy-search-btn" data-copy="${esc(`${m.title} ${m.difficulty}`)}">Copy Search</button>
-                  <button type="button" class="btn btn-sm btn-primary make-rate-btn" data-ph="${ph.phase}" data-idx="${idx}" ${!m.osu_path ? "disabled" : ""}>Make Rate Diff</button>
+                  <button type="button" class="btn btn-sm copy-search-btn" data-copy="${esc(`${m.title} ${m.difficulty}`)}">Copy Name</button>
+                  <button type="button" class="btn btn-sm btn-primary make-rate-btn" data-ph="${ph.phase}" data-idx="${idx}" ${!m.osu_path ? "disabled" : ""}>Make Slower/Faster</button>
                 </div>
               </div>
             `).join("")}
@@ -2931,6 +3909,10 @@
 
     let minY = opts.minY !== undefined ? opts.minY : Math.min(...allVals);
     let maxY = opts.maxY !== undefined ? opts.maxY : Math.max(...allVals);
+    if (opts.goalLine && Number.isFinite(opts.goalLine.value)) {
+      minY = Math.min(minY, opts.goalLine.value);
+      maxY = Math.max(maxY, opts.goalLine.value);
+    }
     if (opts.zeroLine) {
       minY = Math.min(minY, -10);
       maxY = Math.max(maxY, 10);
@@ -2940,8 +3922,8 @@
       maxY += 5;
     } else {
       const span = maxY - minY;
-      minY -= span * 0.1;
-      maxY += span * 0.1;
+      minY -= span * 0.12;
+      maxY += span * 0.12;
     }
 
     const xFor = (i) => replays.length === 1 ? padL + pw / 2 : padL + (i / (replays.length - 1)) * pw;
@@ -2964,16 +3946,23 @@
       ctx.fillText(val.toFixed(0), padL - 6, gy + 3);
     }
 
-    if (opts.zeroLine && minY <= 0 && maxY >= 0) {
-      const zy = yFor(0);
+    if (opts.goalLine && Number.isFinite(opts.goalLine.value) && opts.goalLine.value >= minY && opts.goalLine.value <= maxY) {
+      const gy = yFor(opts.goalLine.value);
       ctx.save();
-      ctx.setLineDash([5, 4]);
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.65)";
-      ctx.lineWidth = 1.3;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 1.7;
       ctx.beginPath();
-      ctx.moveTo(padL, zy);
-      ctx.lineTo(padL + pw, zy);
+      ctx.moveTo(padL, gy);
+      ctx.lineTo(padL + pw, gy);
       ctx.stroke();
+      if (opts.goalLine.label) {
+        ctx.fillStyle = "#34d399";
+        ctx.font = "700 10px sans-serif";
+        ctx.textAlign = "right";
+        const labelY = gy > padT + 14 ? gy - 4 : gy + 11;
+        ctx.fillText(opts.goalLine.label, padL + pw - 4, labelY);
+      }
       ctx.restore();
     }
 
@@ -3032,76 +4021,120 @@
     ctx.restore();
   }
 
+  function setTrendBadge(elId, chrono, getter, { lowerIsBetter = true, flatEps = 1.0 } = {}) {
+    const el = $(elId);
+    if (!el) return;
+    const vals = chrono.map(getter).filter((v) => v !== null && v !== undefined && Number.isFinite(Number(v))).map(Number);
+    if (vals.length < 2) {
+      el.className = "pill badge-neutral";
+      el.textContent = "● Need more plays";
+      return;
+    }
+    const split = vals.length >= 6 ? vals.length - 5 : Math.floor(vals.length / 2);
+    const earlier = vals.slice(0, split);
+    const latest = vals.slice(split);
+    const avg = (arr) => arr.reduce((a, b) => a + b, 0) / arr.length;
+    const diff = avg(latest) - avg(earlier);
+    if (Math.abs(diff) <= flatEps) {
+      el.className = "pill badge-neutral";
+      el.textContent = "● Steady";
+      return;
+    }
+    const improving = lowerIsBetter ? diff < 0 : diff > 0;
+    if (improving) {
+      el.className = "pill badge-good";
+      el.textContent = "▲ Improving";
+    } else {
+      el.className = "pill badge-bad";
+      el.textContent = "▼ Slipping";
+    }
+  }
+
   function renderTrendsTab() {
     const state = STATE.data;
     if (!state) return;
     const chrono = [...(state.replays || [])].reverse();
 
     drawLineChart("chartUr", chrono, [
-      { key: "ur_jump", label: "Jump UR", color: "#38bdf8" },
-      { key: "ur_stream", label: "Stream UR", color: "#f472b6" },
-      { key: "ur_overall", label: "Overall UR", color: "#94a3b8", dashed: true }
-    ], { minY: 0 });
+      { key: "ur_jump", label: "Jump Timing (UR)", color: "#60a5fa" },
+      { key: "ur_stream", label: "Stream Timing (UR)", color: "#c084fc" }
+    ], { minY: 0, goalLine: { value: 115, label: "115 UR goal" } });
+    setTrendBadge("trendBadgeUr", chrono, (r) => r.ur_jump ?? r.ur_overall, { lowerIsBetter: true, flatEps: 3 });
 
     drawLineChart("chartKeys", chrono, [
-      { key: "k1_mean_err_ms", label: "K1 Err (ms)", color: "#38bdf8" },
-      { key: "k2_mean_err_ms", label: "K2 Err (ms)", color: "#f472b6" }
-    ], { zeroLine: true });
+      { key: "k1_mean_err_ms", label: "Left Key (K1) ms", color: "#60a5fa" },
+      { key: "k2_mean_err_ms", label: "Right Key (K2) ms", color: "#c084fc" }
+    ], { zeroLine: true, goalLine: { value: 0, label: "0ms balance" } });
+    setTrendBadge("trendBadgeKeys", chrono, fingerGapMs, { lowerIsBetter: true, flatEps: 0.4 });
 
     drawLineChart("chartFatigue", chrono, [
-      { key: "hold_ms_k1_median", label: "K1 Hold (ms)", color: "#38bdf8" },
-      { key: "hold_ms_k2_median", label: "K2 Hold (ms)", color: "#f472b6" },
-      { key: "key_overlap_pct", label: "Overlap (%)", color: "#f59e0b" }
-    ], { minY: 0 });
+      { key: "jump_gallop_ms", label: "Jump Gallop (ms)", color: "#60a5fa" },
+      { key: "stream_gallop_ms", label: "Stream Gallop (ms)", color: "#c084fc" }
+    ], { minY: 0, goalLine: { value: 8, label: "8ms gallop goal" } });
+    setTrendBadge("trendBadgeGallop", chrono, (r) => r.jump_gallop_ms ?? r.stream_gallop_ms, { lowerIsBetter: true, flatEps: 0.8 });
 
     drawLineChart("chartDesync", chrono, [
-      { key: "cursor_on_circle_miss_pct", label: "On-Circle Miss (%)", color: "#fb7185" }
-    ], { minY: 0, maxY: 100 });
+      { key: "double_tap_mash_pct", label: "Double-Tap Mash (%)", color: "#f59e0b" }
+    ], { minY: 0, goalLine: { value: 2, label: "2% mash goal" } });
+    setTrendBadge("trendBadgeMash", chrono, (r) => r.double_tap_mash_pct, { lowerIsBetter: true, flatEps: 0.3 });
 
-    // DrunkDeer Panel
+    // Keyboard Tuning Panel
     const dd = state.rolling_drunkdeer || {};
     const snap = dd.metrics_snapshot || {};
+    const ddGood = (dd.status || "GOOD") === "GOOD";
+    const hAsymSnap = (snap.hold_ms_k1_median != null && snap.hold_ms_k2_median != null)
+      ? Math.abs(Number(snap.hold_ms_k1_median) - Number(snap.hold_ms_k2_median))
+      : null;
+    const eSnapHold = evalHoldAsym(hAsymSnap);
+    const eSnapOverlap = evalOverlap(snap.key_overlap_pct);
+    const eSnapMash = evalMash(snap.double_tap_mash_pct);
+    const eSnapBounce = evalBounce(snap.switch_bounce_count, snap.switch_bounce_pct);
+    const eSnapFinger = evalFingerGap(snap.k1_k2_err_delta_ms !== null && snap.k1_k2_err_delta_ms !== undefined ? Math.abs(Number(snap.k1_k2_err_delta_ms)) : null);
+
     $("drunkdeerPanel").innerHTML = `
       <div class="panel-header">
-        <div class="panel-title">DrunkDeer Rapid Trigger Calibration</div>
-        <span class="pill ${dd.status === "GOOD" ? "pill-emerald" : "pill-amber"}">${esc(dd.status || "GOOD")}</span>
+        <div class="panel-title">Keyboard Tuning &amp; Finger Balance</div>
+        <span class="pill ${ddGood ? "badge-good" : "badge-warn"}">${ddGood ? "Even" : "Check Tuning"}</span>
       </div>
       <div style="margin-bottom:10px;">
-        <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;margin-bottom:4px;">Findings</div>
+        <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;margin-bottom:4px;">What We Notice</div>
         <ul class="verdict-list">
           ${(dd.findings || []).map((f) => `<li>${esc(f)}</li>`).join("")}
         </ul>
       </div>
       <div style="margin-bottom:12px;">
-        <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;margin-bottom:4px;">Recommended Tweaks</div>
+        <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;margin-bottom:4px;">Suggested Adjustments</div>
         <ul class="verdict-list">
-          ${(dd.recommended_tweaks || []).map((t) => `<li style="color:var(--cyan);">${esc(t)}</li>`).join("")}
+          ${(dd.recommended_tweaks || []).map((t) => `<li style="color:var(--text);">${esc(t)}</li>`).join("")}
         </ul>
       </div>
       <div class="kpi-rows mono" style="background:var(--card);padding:10px;border-radius:var(--radius-sm);border:1px solid var(--border);">
-        <div class="kpi-kv"><span class="kpi-k">K1 Hold Median</span><span class="kpi-v" style="color:var(--cyan);">${fmt(snap.hold_ms_k1_median, 1, "ms")}</span></div>
-        <div class="kpi-kv"><span class="kpi-k">K2 Hold Median</span><span class="kpi-v" style="color:var(--magenta);">${fmt(snap.hold_ms_k2_median, 1, "ms")}</span></div>
-        <div class="kpi-kv"><span class="kpi-k">Key Overlap</span><span class="kpi-v">${fmt(snap.key_overlap_pct, 1, "%")}</span></div>
-        <div class="kpi-kv"><span class="kpi-k">Double-Tap Mash</span><span class="kpi-v">${fmt(snap.double_tap_mash_pct, 1, "%")}</span></div>
-        <div class="kpi-kv"><span class="kpi-k">Switch Bounce</span><span class="kpi-v">${snap.switch_bounce_count ?? 0} (${fmt(snap.switch_bounce_pct, 1, "%")})</span></div>
-        <div class="kpi-kv"><span class="kpi-k">K1 − K2 Offset</span><span class="kpi-v">${fmtSigned(snap.k1_k2_err_delta_ms, 1, "ms")}</span></div>
+        <div class="kpi-kv"><span class="kpi-k">Left Hold (K1)</span><span class="kpi-v">${fmt(snap.hold_ms_k1_median, 1, "ms")}</span></div>
+        <div class="kpi-kv"><span class="kpi-k">Right Hold (K2)</span><span class="kpi-v">${fmt(snap.hold_ms_k2_median, 1, "ms")}</span></div>
+        <div class="kpi-kv"><span class="kpi-k">Hold Gap</span><span class="kpi-v ${tlToneClass(eSnapHold.tone)}">${fmt(hAsymSnap, 1, "ms")}</span></div>
+        <div class="kpi-kv"><span class="kpi-k">Key Overlap</span><span class="kpi-v ${tlToneClass(eSnapOverlap.tone)}">${fmt(snap.key_overlap_pct, 1, "%")}</span></div>
+        <div class="kpi-kv"><span class="kpi-k">Double-Tap Mash</span><span class="kpi-v ${tlToneClass(eSnapMash.tone)}">${fmt(snap.double_tap_mash_pct, 1, "%")}</span></div>
+        <div class="kpi-kv"><span class="kpi-k">Switch Bounce</span><span class="kpi-v ${tlToneClass(eSnapBounce.tone)}">${snap.switch_bounce_count ?? 0}</span></div>
+        <div class="kpi-kv"><span class="kpi-k">Finger Timing Gap</span><span class="kpi-v ${tlToneClass(eSnapFinger.tone)}">${fmt(snap.k1_k2_err_delta_ms !== null && snap.k1_k2_err_delta_ms !== undefined ? Math.abs(Number(snap.k1_k2_err_delta_ms)) : null, 1, "ms")}</span></div>
       </div>
     `;
 
-    // Fatigue Panel
+    // Arm Check Panel
     const fat = state.fatigue || {};
     const base = fat.baseline || {};
     const rec = fat.recent || {};
     const del = fat.deltas || {};
-    let fColor = "var(--emerald)";
-    let fPill = "pill-emerald";
-    if (fat.level === "WARMING" || fat.level === "FATIGUING") { fColor = "var(--amber)"; fPill = "pill-amber"; }
-    else if (fat.level === "REST_NOW") { fColor = "var(--rose)"; fPill = "pill-rose"; }
+    let fColor = "var(--good)";
+    let fPill = "badge-good";
+    let fLabel = "Fresh";
+    if (fat.level === "WARMING") { fColor = "var(--warn)"; fPill = "badge-warn"; fLabel = "Warming"; }
+    else if (fat.level === "FATIGUING") { fColor = "var(--warn)"; fPill = "badge-warn"; fLabel = "Getting Tired"; }
+    else if (fat.level === "REST_NOW") { fColor = "var(--bad)"; fPill = "badge-bad"; fLabel = "Take a Break"; }
 
     $("fatiguePanel").innerHTML = `
       <div class="panel-header">
-        <div class="panel-title">Session Arm-Safety &amp; Fatigue</div>
-        <span class="pill ${fPill} mono">${esc(fat.level || "FRESH")} (${fat.score ?? 0}/100)</span>
+        <div class="panel-title">Arm Check &amp; Session Load</div>
+        <span class="pill ${fPill}">${esc(fLabel)} (${fat.score ?? 0}/100)</span>
       </div>
       <div style="margin-bottom:10px;">
         <div style="height:8px;background:var(--bg);border:1px solid var(--border);border-radius:999px;overflow:hidden;margin-bottom:8px;">
@@ -3109,31 +4142,31 @@
         </div>
         <div style="font-size:12.5px;color:var(--text);">${esc(fat.warning || "")}</div>
         <div class="mono" style="font-size:11px;color:var(--text-dim);margin-top:4px;">
-          Session plays: ${fat.replay_count ?? 0} · Total taps: ${Number(fat.total_session_taps || 0).toLocaleString()}
+          Plays this session: ${fat.replay_count ?? 0} · Total taps: ${Number(fat.total_session_taps || 0).toLocaleString()}
         </div>
       </div>
       <table class="metrics-table">
         <thead>
-          <tr><th>Metric</th><th>Baseline</th><th>Recent</th><th>Delta</th></tr>
+          <tr><th>Habit</th><th>Start of Session</th><th>Recent</th><th>Change</th></tr>
         </thead>
         <tbody class="mono">
           <tr>
-            <td>Avg Hold Time</td>
+            <td>Hold Time</td>
             <td>${fmt(base.hold_ms, 1, "ms")}</td>
             <td>${fmt(rec.hold_ms, 1, "ms")}</td>
-            <td style="color:${(del.hold_ms_delta || 0) > 10 ? "var(--amber)" : "var(--text)"};">${fmtSigned(del.hold_ms_delta, 1, "ms")}</td>
+            <td style="color:${(del.hold_ms_delta || 0) > 10 ? "var(--warn)" : "var(--text)"};">${fmtSigned(del.hold_ms_delta, 1, "ms")}</td>
           </tr>
           <tr>
             <td>Key Overlap</td>
             <td>${fmt(base.overlap_pct, 1, "%")}</td>
             <td>${fmt(rec.overlap_pct, 1, "%")}</td>
-            <td style="color:${(del.overlap_pct_delta || 0) > 8 ? "var(--amber)" : "var(--text)"};">${fmtSigned(del.overlap_pct_delta, 1, "%")}</td>
+            <td style="color:${(del.overlap_pct_delta || 0) > 8 ? "var(--warn)" : "var(--text)"};">${fmtSigned(del.overlap_pct_delta, 1, "%")}</td>
           </tr>
           <tr>
-            <td>Overall UR</td>
+            <td>Timing (UR)</td>
             <td>${fmt(base.ur, 1)}</td>
             <td>${fmt(rec.ur, 1)}</td>
-            <td style="color:${(del.ur_delta || 0) > 12 ? "var(--amber)" : "var(--text)"};">${fmtSigned(del.ur_delta, 1)}</td>
+            <td style="color:${(del.ur_delta || 0) > 12 ? "var(--warn)" : "var(--text)"};">${fmtSigned(del.ur_delta, 1)}</td>
           </tr>
         </tbody>
       </table>
@@ -3255,16 +4288,16 @@
     $("rescanBtn").addEventListener("click", async () => {
       const btn = $("rescanBtn");
       btn.disabled = true;
-      btn.textContent = "Scanning...";
+      btn.textContent = "Refreshing...";
       try {
         const res = await apiJson("/api/rescan", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-        showToast(`Rescan complete: ${res.replays_count} replays, ${res.total_maps} beatmaps.`, "emerald");
+        showToast(`Refreshed: ${res.replays_count} replays, ${res.total_maps} maps.`, "emerald");
         await fetchState(false);
       } catch (err) {
-        showToast(`Rescan failed: ${esc(err.message)}`, "rose");
+        showToast(`Refresh failed: ${esc(err.message)}`, "rose");
       } finally {
         btn.disabled = false;
-        btn.textContent = "Rescan";
+        btn.textContent = "Refresh";
       }
     });
 
