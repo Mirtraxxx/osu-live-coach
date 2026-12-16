@@ -4,5 +4,10 @@ report.json
 coach_cache.json
 coach_created_files.json
 *.log
+*.osr
+*.exe
+*.pdb
+*.dll
 
 coach_uploaded_replays/
+neosu_client/

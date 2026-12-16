@@ -1,0 +1,115 @@
+#pragma once
+#include "types.h"
+
+#include <array>
+#include <string>
+#include <vector>
+
+class DatabaseBeatmap;
+struct FinishedScore;
+
+enum class CoachStatus : u8 {
+    GREEN,
+    YELLOW,
+    RED,
+};
+
+struct CoachLiveSnapshot {
+    f32 k1SharePct{50.f};
+    f32 k2SharePct{50.f};
+    f32 medianHoldK1Ms{0.f};
+    f32 medianHoldK2Ms{0.f};
+    f32 overlapPct{0.f};
+    f32 mashPct{0.f};
+    f32 ur{0.f};
+    CoachStatus status{CoachStatus::GREEN};
+};
+
+// Lock-free, zero-allocation live telemetry tracker safe to call from BeatmapInterface::onKey().
+struct CoachLiveTelemetry {
+    std::array<f32, 32> holdK1Ms{};
+    std::array<f32, 32> holdK2Ms{};
+    u8 holdK1Head{0};
+    u8 holdK1Count{0};
+    u8 holdK2Head{0};
+    u8 holdK2Count{0};
+
+    u64 k1DownNS{0};
+    u64 k2DownNS{0};
+    u64 lastK1PressNS{0};
+    u64 lastK2PressNS{0};
+    u64 lastK1UpNS{0};
+    u64 lastK2UpNS{0};
+
+    u32 taps{0};
+    u32 overlapTaps{0};
+    u32 mashTaps{0};
+    u32 bounceCount{0};
+
+    bool k1Down{false};
+    bool k2Down{false};
+
+    void reset() noexcept;
+    void onKey(u8 keyFlag, bool down, u64 timestampNS) noexcept;
+    [[nodiscard]] CoachLiveSnapshot snapshot(u32 k1Count, u32 k2Count, f32 ur) const noexcept;
+};
+
+
+struct CoachChokeSpot {
+    u32 startMS{0};
+    u32 endMS{0};
+    u32 seekMS{0};
+    u32 missCount{0};
+};
+struct CoachReport {
+    bool valid{false};
+    bool hasReplayData{false};
+
+    // Timing & unstable rate (real-time ms, rate-adjusted)
+    f32 urOverall{0.f};
+    f32 urJump{0.f};
+    f32 urStream{0.f};
+    u32 jumpSampleCount{0};
+    u32 streamSampleCount{0};
+    f32 meanErrorMs{0.f};
+    f32 k1MeanErrMs{0.f};
+    f32 k2MeanErrMs{0.f};
+    u32 k1HitCount{0};
+    u32 k2HitCount{0};
+    f32 fingerBalanceGapMs{0.f};
+
+    // Finger mechanics
+    f32 medianHoldK1Ms{0.f};
+    f32 medianHoldK2Ms{0.f};
+    f32 k1SharePct{50.f};
+    f32 k2SharePct{50.f};
+    f32 keyOverlapPct{0.f};
+    f32 doubleTapMashPct{0.f};
+    u32 switchBounceCount{0};
+    f32 switchBouncePct{0.f};
+
+    // Miss breakdown
+    u32 totalMisses{0};
+    u32 leftEarlyCount{0};    // AFTER_LEAVING
+    u32 tappedEarlyCount{0};  // BEFORE_ARRIVAL
+    u32 missedAimCount{0};    // TRUE_AIM
+    u32 noTapCount{0};        // NO_TAP
+    f32 cursorOnCircleMissPct{0.f};
+
+    // Choke cluster detection (top 3 non-overlapping 10-25s high-density miss clusters)
+    std::vector<CoachChokeSpot> chokeSpots;
+    bool hasWorstChoke{false};
+    u32 chokeStartMS{0};
+    u32 chokeEndMS{0};
+    u32 chokeMissCount{0};
+    u32 chokeSeekMS{0};
+
+    // Plain-English coaching summary (no technical enums)
+    std::string whyMissedHeadline;
+    std::string nextActionHeadline;
+    CoachStatus overallStatus{CoachStatus::GREEN};
+};
+
+namespace CoachAnalyzer {
+[[nodiscard]] CoachReport analyzeReplay(const FinishedScore &score, const DatabaseBeatmap *map);
+}

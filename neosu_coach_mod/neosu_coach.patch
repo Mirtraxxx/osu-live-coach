@@ -1,0 +1,896 @@
+diff --git a/src/App/Neomod/BeatmapInterface.cpp b/src/App/Neomod/BeatmapInterface.cpp
+index e8ac795..e0e47a8 100644
+--- a/src/App/Neomod/BeatmapInterface.cpp
++++ b/src/App/Neomod/BeatmapInterface.cpp
+@@ -377,6 +377,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
+ 
+         // key overlay & counter
+         ui->getHUD()->animateInputOverlay(key_flag, true);
++        ui->getHUD()->coachOnKey(key_flag, true, timestamp);
+ 
+         if(this->judge && this->judge->hasFailed()) return;
+ 
+@@ -392,6 +393,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
+ 
+         // always allow released key to animate
+         ui->getHUD()->animateInputOverlay(key_flag, false);
++        ui->getHUD()->coachOnKey(key_flag, false, timestamp);
+         this->current_keys &= ~key_flag;
+         if(osu->isInPlayMode()) {
+             this->key_events.push_back(
+@@ -474,6 +476,18 @@ bool BeatmapInterface::play() {
+     return false;
+ }
+ 
++bool BeatmapInterface::playAtTimestamp(u32 seek_ms, f32 speed_override) {
++    if(speed_override > 0.f) {
++        cv::speed_override.setValue(speed_override);
++    }
++    this->pendingDrillSeekMS = seek_ms;
++    if(!this->play()) {
++        this->pendingDrillSeekMS.reset();
++        return false;
++    }
++    return true;
++}
++
+ bool BeatmapInterface::watch(const FinishedScore &score, u32 start_ms) {
+     if(score.replay.size() < 3) {
+         // Replay is invalid
+@@ -972,6 +986,7 @@ void BeatmapInterface::pause(bool quitIfWaiting) {
+ }
+ 
+ void BeatmapInterface::stop(bool quit) {
++    this->pendingDrillSeekMS.reset();
+     osu->bIsPlayingASelectedBeatmap = false;
+     this->music.setVirtualTime(false);
+ 
+@@ -2020,6 +2035,12 @@ void BeatmapInterface::update() {
+         return;
+     }
+ 
++    if(this->pendingDrillSeekMS.has_value()) {
++        const u32 seekTarget = *this->pendingDrillSeekMS;
++        this->pendingDrillSeekMS.reset();
++        this->seekMS(seekTarget);
++    }
++
+     // @PPV3: also calculate live ppv3
+     if(ui->getHUD()->getScoringMetric() == WinCondition::PP || cv::draw_statistics_pp.getBool() ||
+        cv::draw_statistics_livestars.getBool()) {
+diff --git a/src/App/Neomod/BeatmapInterface.h b/src/App/Neomod/BeatmapInterface.h
+index 126038b..18d673f 100644
+--- a/src/App/Neomod/BeatmapInterface.h
++++ b/src/App/Neomod/BeatmapInterface.h
+@@ -155,6 +155,7 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
+     };
+ 
+     bool play();
++    bool playAtTimestamp(u32 seek_ms, f32 speed_override);
+     // the replay of score from start_ms, in map time like seekMS()
+     bool watch(const FinishedScore &score, u32 start_ms);
+     bool spectate();
+@@ -410,6 +411,7 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
+     PlayKind kind{PlayKind::PLAY};
+     i32 iTestStartMS{0};
+     i32 iTestEndMS{0};
++    std::optional<u32> pendingDrillSeekMS;
+ 
+     // playfield
+     f32 fScaleFactor;
+diff --git a/src/App/Neomod/HUD.cpp b/src/App/Neomod/HUD.cpp
+index e634875..5b1175c 100644
+--- a/src/App/Neomod/HUD.cpp
++++ b/src/App/Neomod/HUD.cpp
+@@ -300,6 +300,10 @@ void HUD::draw() {
+         if(cv::draw_accuracy.getBool()) this->drawAccuracy(score->getAccuracy() * 100.0f);
+ 
+         if(osu->getModTarget() && cv::draw_target_heatmap.getBool()) this->drawTargetHeatmap(pf->fHitcircleDiameter);
++
++        if(cv::coach_hud_enable.getBool() && !pf->isWatching() && !osu->getModAuto() && !osu->getModRelax()) {
++            this->drawCoachMiniHUD();
++        }
+     } else if(!cv::hud_shift_tab_toggles_everything.getBool()) {
+         if(cv::draw_inputoverlay.getBool()) {
+             const bool isAutoClicking = (osu->getModAuto() || osu->getModRelax());
+@@ -2659,6 +2663,67 @@ void HUD::resetHitErrorBar() { this->hiterrors.clear(); }
+ 
+ void HUD::resetInputOverlayTrail() {
+     for(auto &blocks : this->inputOverlayTrails) blocks.clear();
++    this->coachTelemetry.reset();
++}
++
++void HUD::coachOnKey(GameplayKeys key_flag, bool down, u64 timestampNS) noexcept {
++    this->coachTelemetry.onKey(static_cast<u8>(key_flag), down, timestampNS);
++}
++
++void HUD::drawCoachMiniHUD() {
++    McFont *font = this->tempFont;
++    if(!font) return;
++
++    const auto *score = osu->getScore();
++    const u32 k1Count = (u32)(score->getKeyCount(GameplayKeys::K1) + score->getKeyCount(GameplayKeys::M1));
++    const u32 k2Count = (u32)(score->getKeyCount(GameplayKeys::K2) + score->getKeyCount(GameplayKeys::M2));
++    const CoachLiveSnapshot snap = this->coachTelemetry.snapshot(k1Count, k2Count, score->getUnstableRate());
++
++    const std::string line1 =
++        fmt::format("L/R: {:.0f}/{:.0f}% · UR: {:.0f}", snap.k1SharePct, snap.k2SharePct, snap.ur);
++    const std::string line2 =
++        fmt::format("Hold: {:.0f}/{:.0f}ms · Overlap: {:.0f}%", snap.medianHoldK1Ms, snap.medianHoldK2Ms,
++                    snap.overlapPct);
++
++    const f32 s = Osu::getUIScale();
++    const f32 margin = 12.f * s;
++    const f32 padX = 10.f * s;
++    const f32 padY = 7.f * s;
++    const f32 dotSize = 8.f * s;
++    const f32 dotGap = 7.f * s;
++    const f32 lineH = font->getHeight();
++    const f32 lineGap = 4.f * s;
++    const f32 textW = Mc::max(font->getStringWidth(line1), font->getStringWidth(line2));
++    const f32 boxW = padX * 2.f + dotSize + dotGap + textW;
++    const f32 boxH = padY * 2.f + lineH * 2.f + lineGap;
++
++    const f32 boxX = margin;
++    const f32 boxY = osu->getVirtScreenHeight() - margin - boxH;
++
++    Color dotColor = rgb(0x34d399);
++    if(snap.status == CoachStatus::YELLOW) dotColor = rgb(0xf59e0b);
++    else if(snap.status == CoachStatus::RED) dotColor = rgb(0xfb7185);
++
++    g->setColor(rgba(14, 18, 26, 175));
++    g->fillRoundedRect(vec2{boxX, boxY}, vec2{boxW, boxH}, (int)std::round(6.f * s));
++    g->setColor(rgba(255, 255, 255, 28));
++    g->drawRoundedRect(vec2{boxX, boxY}, vec2{boxW, boxH}, (int)std::round(6.f * s));
++
++    // Traffic-light dot next to line 1
++    g->setColor(dotColor);
++    g->fillRoundedRect(vec2{boxX + padX, boxY + padY + (lineH - dotSize) * 0.5f}, vec2{dotSize, dotSize},
++                       (int)std::round(dotSize * 0.5f));
++
++    const f32 textX = boxX + padX + dotSize + dotGap;
++    g->pushTransform();
++    g->translate((i32)std::round(textX), (i32)std::round(boxY + padY + lineH));
++    g->drawString(font, line1, TextFX{.col_text = rgb(0xf1f5f9), .offs_px = 1.f});
++    g->popTransform();
++
++    g->pushTransform();
++    g->translate((i32)std::round(textX), (i32)std::round(boxY + padY + lineH * 2.f + lineGap));
++    g->drawString(font, line2, TextFX{.col_text = rgb(0x94a3b8), .offs_px = 1.f});
++    g->popTransform();
+ }
+ 
+ McRect HUD::getSkipClickRect() {
+diff --git a/src/App/Neomod/HUD.h b/src/App/Neomod/HUD.h
+index 49f0e7c..346be73 100644
+--- a/src/App/Neomod/HUD.h
++++ b/src/App/Neomod/HUD.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ // Copyright (c) 2016, PG, All rights reserved.
+ #include "AnimationHandler.h"
++#include "CoachAnalyzer.h"
+ #include "Graphics_fwd.h"
+ #include "UIScreen.h"
+ #include "StrainGraph.h"
+@@ -107,6 +108,7 @@ class HUD final : public UIScreen {
+     void addHitError(i32 delta, bool miss = false, bool misaim = false);
+     void addTarget(f32 delta, f32 angle);
+     void animateInputOverlay(GameplayKeys key_flag, bool down, std::optional<i32> musicPos = std::nullopt);
++    void coachOnKey(GameplayKeys key_flag, bool down, u64 timestampNS) noexcept;
+ 
+     void addCursorRipple(vec2 pos);
+     void animateCursorExpand();
+@@ -234,6 +236,7 @@ class HUD final : public UIScreen {
+                                f32 beatmapPercentFinishedPlayable, const std::vector<BREAK> &breaks);
+     void drawInputOverlay(i32 numK1, i32 numK2, i32 numM1, i32 numM2);
+     void drawInputOverlayTrail(f32 xStart, f32 yStart, f32 oScale, f32 scale);
++    void drawCoachMiniHUD();
+     void updateInputOverlayDemo();
+ 
+     static bool shouldDrawRuntimeInfo();
+@@ -325,4 +328,6 @@ class HUD final : public UIScreen {
+     double fHealth;
+     AnimFloat fScoreBarBreakAnim;
+     AnimFloat fKiScaleAnim;
++
++    CoachLiveTelemetry coachTelemetry;
+ };
+diff --git a/src/App/Neomod/OptionsOverlay.cpp b/src/App/Neomod/OptionsOverlay.cpp
+index ff072b2..b968d8f 100644
+--- a/src/App/Neomod/OptionsOverlay.cpp
++++ b/src/App/Neomod/OptionsOverlay.cpp
+@@ -161,6 +161,7 @@ struct OptionsOverlayImpl final {
+     void onLanguageSelect();
+     void onLanguageSelected(std::string_view newLanguage, int id = -1);
+     void onFullscreenChange(CBaseUICheckbox *checkbox);
++    void onBorderlessFullscreenChange(CBaseUICheckbox *checkbox);
+     void onDPIScalingChange(CBaseUICheckbox *checkbox);
+     void openCurrentSkinFolder();
+     void onSkinSelect2(std::string_view skinName, int id = -1);
+@@ -1132,6 +1133,11 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+     if constexpr(Env::cfg(OS::WASM)) resolutionSelect->render_condition = {[]() { return !cv::fullscreen.getBool(); }};
+     this->fullscreenCheckbox = this->addCheckbox(_("Fullscreen"), &cv::fullscreen);
+     this->fullscreenCheckbox->setChangeCallback(SA::MakeDelegate<&OptionsOverlayImpl::onFullscreenChange>(this));
++    auto *borderlessCheckbox = this->addCheckbox(_("Borderless Windowed Fullscreen"),
++                                                _("Fullscreen window without borders (easy Alt+Tab across monitors)"),
++                                                &cv::fullscreen_windowed_borderless);
++    borderlessCheckbox->setChangeCallback(
++        SA::MakeDelegate<&OptionsOverlayImpl::onBorderlessFullscreenChange>(this));
+     {
+         auto *minimizeOnAltTabCbx =
+             this->addCheckbox(_("Minimize on ALT+TAB"), &cv::minimize_on_focus_lost_if_fullscreen);
+@@ -3247,6 +3253,30 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
+     }
+ }
+ 
++void OptionsOverlayImpl::onBorderlessFullscreenChange(CBaseUICheckbox *checkbox) {
++    this->onCheckboxChange(checkbox);
++
++    if(checkbox->isChecked()) {
++        if(cv::fullscreen.getBool() || env->winFullscreened()) {
++            // refresh fullscreen so the borderless state applies cleanly
++            env->disableFullscreen();
++            env->enableFullscreen();
++        } else {
++            env->enableFullscreen();
++            if(this->fullscreenCheckbox != nullptr) this->fullscreenCheckbox->setChecked(true, false);
++        }
++    } else if(env->winFullscreened() && !cv::fullscreen.getBool()) {
++        env->disableFullscreen();
++    }
++
++    // and update reset button as usual
++    OptionsElement *element = nullptr;
++    if(const auto &it = this->uiToOptElemMap.find(checkbox);
++       it != this->uiToOptElemMap.end() && (element = it->second)) {
++        this->onResetUpdate(element->resetButton.get());
++    }
++}
++
+ void OptionsOverlayImpl::onDPIScalingChange(CBaseUICheckbox *checkbox) {
+     OptionsElement *element = nullptr;
+     if(const auto &it = this->uiToOptElemMap.find(checkbox);
+diff --git a/src/App/Neomod/OsuConVars/OsuConVarDefs.h b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
+index ac12391..f0ff2d9 100644
+--- a/src/App/Neomod/OsuConVars/OsuConVarDefs.h
++++ b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
+@@ -1004,6 +1004,13 @@ CONVAR(draw_video, true, CLIENT | SERVER);
+ CONVAR(draw_storyboard, true, CLIENT | SERVER | GAMEPLAY);
+ CONVAR(save_failed_scores, false, CLIENT | HIDDEN, "save scores locally, even if there was a fail");
+ 
++// Live Coach
++CONVAR(coach_hud_enable, true, CLIENT, "show live finger-balance and timing mini-HUD during gameplay");
++CONVAR(coach_panel_enable, true, CLIENT, "show Live Coach analysis card on the results screen");
++CONVAR(coach_drill_speed, 0.88f, CLIENT, "playback speed multiplier used when drilling a rough spot", Range{0.5, 1.5});
++CONVAR(coach_sync_replays_to_osu_folder, true, CLIENT,
++       "copy saved replays into <osu_folder>/Replays/ for external X-Ray & Pro Ghost analysis");
++
+ // NOLINTEND(misc-definitions-in-headers)
+ 
+ }  // namespace cv
+diff --git a/src/App/Neomod/RankingScreen.cpp b/src/App/Neomod/RankingScreen.cpp
+index ab7ef24..0f78059 100644
+--- a/src/App/Neomod/RankingScreen.cpp
++++ b/src/App/Neomod/RankingScreen.cpp
+@@ -18,6 +18,7 @@
+ #include "CBaseUILabel.h"
+ #include "CBaseUIScrollView.h"
+ #include "Chat.h"
++#include "CoachAnalyzer.h"
+ #include "OsuConVars.h"
+ #include "Graphics.h"
+ #include "Database.h"
+@@ -51,6 +52,7 @@
+ #include "UI.h"
+ #include "UIButton.h"
+ #include "UIBackButton.h"
++#include "UICoachPanel.h"
+ #include "UIRankingScreenInfoLabel.h"
+ #include "UIRankingScreenRankingPanel.h"
+ #include "URLHistory.h"
+@@ -59,6 +61,11 @@
+ namespace {
+ constexpr vec2 RANKING_PANEL_STATS_SIZE{622, 505};
+ 
++[[nodiscard]] std::string formatMSMMSS(u32 ms) {
++    const u32 totalSec = ms / 1000;
++    return fmt::format("{}:{:02d}", totalSec / 60, totalSec % 60);
++}
++
+ class RankingScreenIndexLabel final : public CBaseUILabel {
+    public:
+     RankingScreenIndexLabel() : CBaseUILabel(-1, 0, 0, 0, "", _("You achieved the #1 score on local rankings!")) {
+@@ -238,6 +245,28 @@ struct RankingScreen::RankingScreenImpl {
+         this->watch_btn->setClickCallback(SA::MakeDelegate<&RankingScreen::onWatchClicked>(parent));
+         this->rankings->container.addBaseUIElement(this->watch_btn);
+ 
++        this->coachPanel = new UICoachPanel();
++        this->rankings->container.addBaseUIElement(this->coachPanel);
++
++        constexpr f32 pillSpeeds[4] = {0.85f, 0.90f, 0.95f, 1.00f};
++        for(u32 i = 0; i < 4; i++) {
++            this->speedBtns[i] = new UIButton(0, 0, 0, 0, "", fmt::format("{:.2f}x", pillSpeeds[i]));
++            this->speedBtns[i]->setClickCallback(
++                [parent, speed = pillSpeeds[i]] { parent->onSpeedPillClicked(speed); });
++            this->speedBtns[i]->bVisible2 = false;
++            this->speedBtns[i]->setVisible(false);
++            this->rankings->container.addBaseUIElement(this->speedBtns[i]);
++        }
++
++        for(u32 i = 0; i < 3; i++) {
++            this->spotBtns[i] = new UIButton(0, 0, 0, 0, "", "");
++            this->spotBtns[i]->setColor(rgb(0x1f8b6d));
++            this->spotBtns[i]->setClickCallback([parent, i] { parent->onDrillSpotClicked(i); });
++            this->spotBtns[i]->bVisible2 = false;
++            this->spotBtns[i]->setVisible(false);
++            this->rankings->container.addBaseUIElement(this->spotBtns[i]);
++        }
++
+         this->onlinePanel = new RankingScreenOnlinePanel();
+         this->rankings->container.addBaseUIElement(this->onlinePanel);
+ 
+@@ -268,6 +297,9 @@ struct RankingScreen::RankingScreenImpl {
+ 
+     UIButton *retry_btn;
+     UIButton *watch_btn;
++    UICoachPanel *coachPanel{nullptr};
++    std::array<UIButton *, 4> speedBtns{};
++    std::array<UIButton *, 3> spotBtns{};
+ 
+     RankingScreenOnlinePanel *onlinePanel;
+     UIButton *like_btn;
+@@ -503,6 +535,46 @@ void RankingScreen::onRetryClicked() {
+ 
+ void RankingScreen::onWatchClicked() { Replay::load_and_watch(m_impl->storedScore); }
+ 
++void RankingScreen::onSpeedPillClicked(f32 speed) {
++    cv::coach_drill_speed.setValue(speed);
++    this->refreshSpeedPills();
++}
++
++void RankingScreen::refreshSpeedPills() {
++    constexpr f32 pillSpeeds[4] = {0.85f, 0.90f, 0.95f, 1.00f};
++    const f32 cur = cv::coach_drill_speed.getFloat();
++    u32 best = 0;
++    f32 bestDist = std::fabs(pillSpeeds[0] - cur);
++    for(u32 i = 1; i < 4; i++) {
++        const f32 d = std::fabs(pillSpeeds[i] - cur);
++        if(d < bestDist) {
++            bestDist = d;
++            best = i;
++        }
++    }
++    for(u32 i = 0; i < 4; i++) {
++        const bool sel = (i == best);
++        m_impl->speedBtns[i]->setColor(sel ? rgb(0x1f8b6d) : rgb(0x33333d));
++        m_impl->speedBtns[i]->setTextColor(sel ? argb(255, 255, 255, 255) : rgb(0x999999));
++    }
++}
++
++void RankingScreen::onDrillSpotClicked(u32 spotIndex) {
++    const auto &rep = m_impl->coachPanel->getReport();
++    if(spotIndex >= rep.chokeSpots.size()) return;
++    const auto &spot = rep.chokeSpots[spotIndex];
++
++    DatabaseBeatmap *map = db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash);
++    if(map == nullptr) return;
++
++    if(osu->getMapInterface()->getBeatmap() != map) {
++        ui->getSongBrowser()->onDifficultySelected(map, false);
++        ui->getSongBrowser()->selectSelectedBeatmapSongButton();
++    }
++    ui->setScreen(ui->getSongBrowser());
++    osu->getMapInterface()->playAtTimestamp(spot.seekMS, cv::coach_drill_speed.getFloat());
++}
++
+ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+     m_impl->storedScore = newscore;
+     auto &sc = m_impl->storedScore;
+@@ -547,6 +619,32 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+     this->setGrade(sc.calculate_grade());
+     this->setIndex(-1);
+ 
++    if(sc.replay.empty() && sc.has_possible_replay()) {
++        Replay::load_from_disk(sc, false);
++    }
++    CoachReport coachReport = CoachAnalyzer::analyzeReplay(sc, map);
++    const bool showCoach = cv::coach_panel_enable.getBool() && coachReport.valid;
++    const bool showDrill =
++        showCoach && !coachReport.chokeSpots.empty() && map != nullptr && !BanchoState::is_in_a_multi_room();
++    m_impl->coachPanel->setReport(std::move(coachReport));
++    m_impl->coachPanel->setVisible(showCoach);
++
++    for(u32 i = 0; i < 4; i++) {
++        m_impl->speedBtns[i]->bVisible2 = showCoach;
++        m_impl->speedBtns[i]->setVisible(showCoach);
++    }
++    this->refreshSpeedPills();
++
++    const auto &spots = m_impl->coachPanel->getReport().chokeSpots;
++    for(u32 i = 0; i < 3; i++) {
++        const bool show = showDrill && i < spots.size();
++        m_impl->spotBtns[i]->bVisible2 = show;
++        m_impl->spotBtns[i]->setVisible(show);
++        if(show)
++            m_impl->spotBtns[i]->setText(
++                fmt::format("Drill {:s} ({:d}x)", formatMSMMSS(spots[i].startMS), spots[i].missCount));
++    }
++
+     m_impl->fUnstableRate = sc.unstableRate;
+     m_impl->fHitErrorAvgMin = sc.hitErrorAvgMin;
+     m_impl->fHitErrorAvgMax = sc.hitErrorAvgMax;
+@@ -757,6 +855,63 @@ void RankingScreen::updateLayout() {
+ 
+     this->setGrade(m_impl->grade);
+ 
++    {
++        const f32 gap = 20.f * dpiScale;
++        const f32 panelRight = m_impl->rankingPanel->getRelPos().x + m_impl->rankingPanel->getSize().x;
++        const f32 panelBottom = m_impl->rankingPanel->getRelPos().y + m_impl->rankingPanel->getSize().y;
++        const f32 rightBound = Mc::min(m_impl->rankingGrade->getRelPos().x, m_impl->retry_btn->getRelPos().x) - gap;
++        const f32 leftBound = panelRight + gap;
++        const f32 availRightW = rightBound - leftBound;
++        const f32 drillH = 38.f * dpiScale;
++        const f32 pillH = 30.f * dpiScale;
++        const f32 drillGap = 8.f * dpiScale;
++        const f32 maxCardW = 460.f * dpiScale;
++        const f32 minSideCardW = 320.f * dpiScale;
++
++        const bool showPills = m_impl->speedBtns[0]->isVisible();
++        const bool showSpots = m_impl->spotBtns[0]->isVisible();
++        const f32 rowsH = (showPills ? pillH + drillGap : 0.f) + (showSpots ? drillH + drillGap : 0.f);
++
++        f32 cardX = 0.f;
++        f32 cardY = 0.f;
++        f32 cardW = 0.f;
++        f32 cardH = 0.f;
++
++        if(availRightW >= minSideCardW) {
++            cardW = Mc::min(availRightW, maxCardW);
++            cardX = leftBound;
++            cardY = 14.f * dpiScale;
++            const f32 maxAvailH =
++                Mc::max(240.f * dpiScale, m_impl->rankings->getSize().y - cardY - 16.f * dpiScale - rowsH);
++            cardH = Mc::clamp(310.f * dpiScale, 240.f * dpiScale, maxAvailH);
++        } else {
++            cardW = Mc::min(m_impl->rankings->getSize().x - 24.f * dpiScale, maxCardW);
++            cardX = 12.f * dpiScale;
++            cardY = panelBottom + 14.f * dpiScale;
++            cardH = 300.f * dpiScale;
++        }
++
++        m_impl->coachPanel->setRelPos(cardX, cardY);
++        m_impl->coachPanel->setSize(cardW, cardH);
++
++        f32 rowY = cardY + cardH + drillGap;
++        if(showPills) {
++            const f32 pillW = (cardW - 3.f * drillGap) / 4.f;
++            for(u32 i = 0; i < 4; i++) {
++                m_impl->speedBtns[i]->setRelPos(cardX + (f32)i * (pillW + drillGap), rowY);
++                m_impl->speedBtns[i]->setSize(pillW, pillH);
++            }
++            rowY += pillH + drillGap;
++        }
++        if(showSpots) {
++            const f32 spotW = (cardW - 2.f * drillGap) / 3.f;
++            for(u32 i = 0; i < 3; i++) {
++                m_impl->spotBtns[i]->setRelPos(cardX + (f32)i * (spotW + drillGap), rowY);
++                m_impl->spotBtns[i]->setSize(spotW, drillH);
++            }
++        }
++    }
++
+     this->update_pos();
+     m_impl->rankings->container.update_pos();
+     m_impl->rankings->setScrollSizeToContent(0);
+diff --git a/src/App/Neomod/RankingScreen.h b/src/App/Neomod/RankingScreen.h
+index 8bdfd7d..da40a08 100644
+--- a/src/App/Neomod/RankingScreen.h
++++ b/src/App/Neomod/RankingScreen.h
+@@ -31,6 +31,9 @@ class RankingScreen final : public ScreenBackable {
+ 
+     void onRetryClicked();
+     void onWatchClicked();
++    void onSpeedPillClicked(f32 speed);
++    void onDrillSpotClicked(u32 spotIndex);
++    void refreshSpeedPills();
+ 
+     // just_played: the score is from a play of the player that just ended, so it can be retried
+     void setScore(const FinishedScore &score, bool just_played = false);
+@@ -56,5 +59,5 @@ class RankingScreen final : public ScreenBackable {
+     [[nodiscard]] std::string getPPString() const;
+ 
+     struct RankingScreenImpl;
+-    StaticPImpl<RankingScreenImpl, 1280> m_impl;
++    StaticPImpl<RankingScreenImpl, 1664> m_impl;
+ };
+diff --git a/src/App/Neomod/ReplayFile.cpp b/src/App/Neomod/ReplayFile.cpp
+index d013f9d..5e2366f 100644
+--- a/src/App/Neomod/ReplayFile.cpp
++++ b/src/App/Neomod/ReplayFile.cpp
+@@ -16,6 +16,7 @@
+ #include "Bancho.h"
+ #include "BanchoApi.h"
+ #include "File.h"
++#include "FsPath.h"
+ #include "BeatmapInterface.h"
+ #include "Database.h"
+ #include "Engine.h"
+@@ -36,6 +37,7 @@
+ 
+ #include <array>
+ #include <cmath>
++#include <filesystem>
+ #include <limits>
+ #include <memory>
+ #include <string>
+@@ -532,6 +534,19 @@ bool save_osr(const FinishedScore& score, std::span<const std::string> additiona
+         if(ui) ui->getNotificationOverlay()->addToast(_("Couldn't save the replay."), ToastClr::ERROR);
+         return false;
+     }
++
++    if(cv::coach_sync_replays_to_osu_folder.getBool() && !cv::osu_folder.getString().empty()) {
++        std::error_code ec;
++        const std::filesystem::path osuReplaysDir = Mc::getFsPath(cv::osu_folder.getString()) / "Replays";
++        std::filesystem::create_directories(osuReplaysDir, ec);
++        if(!ec) {
++            const std::string dstName = fmt::format("neomod_{}_{}.osr", score.player_id, score.unix_timestamp);
++            const std::filesystem::path dstPath = osuReplaysDir / dstName;
++            std::filesystem::copy_file(Mc::getFsPath(osr_path), dstPath,
++                                       std::filesystem::copy_options::overwrite_existing, ec);
++        }
++    }
++
+     return true;
+ }
+ 
+diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
+index d6d1ea9..a4686b5 100644
+--- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
++++ b/src/App/Neomod/SongBrowser/SongBrowser.cpp
+@@ -106,7 +106,19 @@ enum type : i8 { ARTIST, BPM, CREATOR, DATEADDED, DIFFICULTY, LENGTH, TITLE, RAN
+ };
+ 
+ namespace GroupTypes {
+-enum type : i8 { ARTIST, BPM, CREATOR, DATEADDED, DIFFICULTY, LENGTH, TITLE, COLLECTIONS, NO_GROUPING, MAX };
++enum type : i8 {
++    ARTIST,
++    BPM,
++    CREATOR,
++    DATEADDED,
++    DIFFICULTY,
++    LENGTH,
++    TITLE,
++    COLLECTIONS,
++    NO_GROUPING,
++    RECENTLY_PLAYED,
++    MAX
++};
+ };
+ 
+ struct GlobalSongBrowserCtorDtor {
+@@ -262,6 +274,7 @@ struct SongBrowserImpl final {
+     void onWebClicked(CBaseUIButton *button);
+ 
+     void onQuickGroupClicked(CBaseUIButton *button, MouseButtonFlags buttons = MouseButtonFlags::MF_LEFT);
++    void updateQuickGroupButtonStyles(GroupType activeGroup);
+     void onGroupClicked(CBaseUIButton *button);
+     void onGroupChange(std::string_view text, int id = -1);
+     void onSortClicked(CBaseUIButton *button);
+@@ -333,6 +346,7 @@ struct SongBrowserImpl final {
+     UIContextMenu *contextMenu;
+ 
+     CBaseUIButton *groupByCollectionBtn;
++    CBaseUIButton *groupByRecentlyPlayedBtn;
+     CBaseUIButton *groupByArtistBtn;
+     CBaseUIButton *groupByDifficultyBtn;
+     CBaseUIButton *groupByNothingBtn;
+@@ -387,6 +401,7 @@ struct SongBrowserImpl final {
+     GroupList creatorCollectionButtons;
+ 
+     GroupList dateaddedCollectionButtons;
++    GroupList recentlyplayedCollectionButtons;
+     GroupList difficultyCollectionButtons;
+     GroupList bpmCollectionButtons;
+     GroupList lengthCollectionButtons;
+@@ -504,11 +519,6 @@ bool SongBrowser::isCarouselBuilt() const { return !pImpl->diffOrder.empty(); }
+ SongBrowser::ScoreComparator SongBrowser::getScoreComparator() const { return pImpl->getScoreComparator(); }
+ void SongBrowser::onFilterScoresChange(std::string_view text, int id) { return pImpl->onFilterScoresChange(text, id); }
+ 
+-namespace {
+-constexpr const Color highlightColor = argb(255, 0, 255, 0);
+-constexpr const Color defaultColor = argb(255, 255, 255, 255);
+-}  // namespace
+-
+ // XXX: remove this
+ // a skin image pixel (at 1x) is 0.625 osu px, so it follows the screen height like the rest of the game
+ f32 SongBrowser::getUIScale() { return Osu::getUIScale(0.625f); }
+@@ -743,8 +753,16 @@ size_t alphanum_group(std::string_view name) {
+     return 27;
+ }
+ 
+-// the start of each date added group except the oldest: today, the past week, month and 6 months, at local midnight
+-std::array<i64, 4> date_group_starts() {
++struct DateGroupStarts {
++    i64 today;
++    i64 yesterday;
++    i64 week;
++    i64 month;
++    i64 sixMonths;
++};
++
++// the start of each date group except the oldest, at local midnight
++DateGroupStarts date_group_starts() {
+     const std::time_t now = Timing::getUnixTime();
+     struct tm today{};
+     localtime_x(&now, &today);
+@@ -756,11 +774,17 @@ std::array<i64, 4> date_group_starts() {
+         date.tm_mon -= months;
+         return std::mktime(&date);
+     };
+-    return {start(0, 0), start(7, 0), start(0, 1), start(0, 6)};
++    return {
++        .today = start(0, 0),
++        .yesterday = start(1, 0),
++        .week = start(7, 0),
++        .month = start(0, 1),
++        .sixMonths = start(0, 6),
++    };
+ }
+ 
+ // which group of a grouping a difficulty goes into (see initializeGroupingButtons())
+-size_t group_index(GroupTypes::type grouping, const DatabaseBeatmap &diff, const std::array<i64, 4> &dateStarts) {
++size_t group_index(GroupTypes::type grouping, const DatabaseBeatmap &diff, const DateGroupStarts &dateStarts) {
+     switch(grouping) {
+         using enum GroupTypes::type;
+         case ARTIST:
+@@ -784,7 +808,18 @@ size_t group_index(GroupTypes::type grouping, const DatabaseBeatmap &diff, const
+         case DATEADDED: {
+             // the set as a whole, like the date added sort
+             const i64 added = diff.getParentSet()->last_modification_time;
+-            return (size_t)Mc::ranges::count_if(dateStarts, [added](i64 start) { return added < start; });
++            const std::array<i64, 4> addedStarts{dateStarts.today, dateStarts.week, dateStarts.month,
++                                                 dateStarts.sixMonths};
++            return (size_t)Mc::ranges::count_if(addedStarts, [added](i64 start) { return added < start; });
++        }
++        case RECENTLY_PLAYED: {
++            // the set's most recent play timestamp across all difficulties
++            const BeatmapSet *set = diff.getParentSet();
++            const i64 lastPlayed = set ? set->getLastPlayTime() : diff.getLastPlayTime();
++            if(lastPlayed <= 0) return 5;
++            const std::array<i64, 4> playedStarts{dateStarts.today, dateStarts.yesterday, dateStarts.week,
++                                                  dateStarts.month};
++            return (size_t)Mc::ranges::count_if(playedStarts, [lastPlayed](i64 start) { return lastPlayed < start; });
+         }
+         case COLLECTIONS:
+         case NO_GROUPING:
+@@ -805,15 +840,16 @@ SongBrowserImpl::SongBrowserImpl(SongBrowser *parent) : global_songbrowser_(pare
+                                   {_("By Title")},          //
+                                   {_("By Rank Achieved")},  //
+                                   {_("By Date Played")}}};
+-    this->GROUP_NAMES = {{_("By Artist"),      //
+-                          _("By BPM"),         //
+-                          _("By Creator"),     //
+-                          _("By Date Added"),  //
+-                          _("By Difficulty"),  //
+-                          _("By Length"),      //
+-                          _("By Title"),       //
+-                          _("Collections"),    //
+-                          _("No Grouping")}};  //
++    this->GROUP_NAMES = {{_("By Artist"),        //
++                          _("By BPM"),           //
++                          _("By Creator"),       //
++                          _("By Date Added"),    //
++                          _("By Difficulty"),    //
++                          _("By Length"),        //
++                          _("By Title"),         //
++                          _("Collections"),      //
++                          _("No Grouping"),      //
++                          _("Recently Played")}};
+     this->SCORE_SORTING_METHODS = {{{_("By accuracy"), Database::sortScoreByAccuracy},
+                                     {_("By combo"), Database::sortScoreByCombo},
+                                     {_("By date"), Database::sortScoreByDate},
+@@ -917,30 +953,21 @@ SongBrowserImpl::SongBrowserImpl(SongBrowser *parent) : global_songbrowser_(pare
+         this->topbarRight->addBaseUIElement(this->sortButton);
+ 
+         // "hardcoded" grouping tabs
+-        this->groupByCollectionBtn = new UIButtonRounded(0, 0, 0, 0, "", _("Collections"), 5);
+-        this->groupByCollectionBtn->setDrawShadow(true)->setDrawBackground(false);
+-        this->groupByCollectionBtn->setHandleRightMouse(true);
+-        this->groupByCollectionBtn->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onQuickGroupClicked>(this));
+-        this->groupByCollectionBtn->setDrawsOnTop(true);
+-        this->topbarRight->addBaseUIElement(this->groupByCollectionBtn);
+-        this->groupByArtistBtn = new UIButtonRounded(0, 0, 0, 0, "", _("By Artist"), 5);
+-        this->groupByArtistBtn->setDrawShadow(true)->setDrawBackground(false);
+-        this->groupByArtistBtn->setHandleRightMouse(true);
+-        this->groupByArtistBtn->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onQuickGroupClicked>(this));
+-        this->groupByArtistBtn->setDrawsOnTop(true);
+-        this->topbarRight->addBaseUIElement(this->groupByArtistBtn);
+-        this->groupByDifficultyBtn = new UIButtonRounded(0, 0, 0, 0, "", _("By Difficulty"), 5);
+-        this->groupByDifficultyBtn->setDrawShadow(true)->setDrawBackground(false);
+-        this->groupByDifficultyBtn->setHandleRightMouse(true);
+-        this->groupByDifficultyBtn->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onQuickGroupClicked>(this));
+-        this->groupByDifficultyBtn->setDrawsOnTop(true);
+-        this->topbarRight->addBaseUIElement(this->groupByDifficultyBtn);
+-        this->groupByNothingBtn = new UIButtonRounded(0, 0, 0, 0, "", _("No Grouping"), 5);
+-        this->groupByNothingBtn->setDrawShadow(true)->setDrawBackground(false);
+-        this->groupByNothingBtn->setHandleRightMouse(true);
+-        this->groupByNothingBtn->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onQuickGroupClicked>(this));
+-        this->groupByNothingBtn->setDrawsOnTop(true);
+-        this->topbarRight->addBaseUIElement(this->groupByNothingBtn);
++        const auto makeQuickGroupBtn = [this](std::string text) -> CBaseUIButton * {
++            auto *btn = new UIButtonRounded(0, 0, 0, 0, "", std::move(text), 5);
++            btn->setDrawShadow(true)->setDrawBackground(true);
++            btn->setHandleRightMouse(true);
++            btn->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onQuickGroupClicked>(this));
++            btn->setDrawsOnTop(true);
++            this->topbarRight->addBaseUIElement(btn);
++            return btn;
++        };
++        this->groupByCollectionBtn = makeQuickGroupBtn(_("Collections"));
++        this->groupByRecentlyPlayedBtn = makeQuickGroupBtn(_("Recently Played"));
++        this->groupByArtistBtn = makeQuickGroupBtn(_("By Artist"));
++        this->groupByDifficultyBtn = makeQuickGroupBtn(_("By Difficulty"));
++        this->groupByNothingBtn = makeQuickGroupBtn(_("No Grouping"));
++        this->updateQuickGroupButtonStyles(this->curGroup);
+     }
+ 
+     this->bottombar = new BottomBar(parent, {SA::MakeDelegate<&SongBrowserImpl::onSelectionMode>(this),
+@@ -1958,8 +1985,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
+             // update last play time (TODO: should this only be stored if a certain amount of playtime is reached?)
+             map->setLastPlayTime(Timing::getUnixTime());
+             db->update_overrides(map);  // save peppy overrides
+-            if(this->curSortMethod == SortType::DATEPLAYED) {
+-                // force resort
++            if(this->curSortMethod == SortType::DATEPLAYED || this->curGroup == GroupType::RECENTLY_PLAYED) {
++                // force resort / regroup
+                 // XXX: slow!
+                 this->bSongButtonsNeedSorting = true;
+             }
+@@ -2311,6 +2338,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
+             return &this->bpmCollectionButtons;
+         case GroupType::DATEADDED:
+             return &this->dateaddedCollectionButtons;
++        case GroupType::RECENTLY_PLAYED:
++            return &this->recentlyplayedCollectionButtons;
+         case GroupType::COLLECTIONS:
+             return &this->collectionButtons;
+         default:
+@@ -2495,9 +2524,20 @@ void SongBrowserImpl::updateLayout() {
+     const f32 topbar_button_height = 30.f * dpiScale;
+     const f32 group_margin = 10.f * dpiScale;
+     const f32 label_gap = group_margin / 2;
+-    this->topbarRight->setPosX((f32)osu->getVirtScreenWidth() / 2);
++    const std::array group_btns{this->groupByCollectionBtn, this->groupByRecentlyPlayedBtn, this->groupByArtistBtn,
++                                this->groupByDifficultyBtn, this->groupByNothingBtn};
++    f32 needed_btn_width = 0.f;
++    for(auto *btn : group_btns) {
++        needed_btn_width = Mc::max(needed_btn_width, btn->getFont()->getStringWidth(btn->getText()) + 2 * label_gap + 1);
++    }
++    const f32 virt_w = (f32)osu->getVirtScreenWidth();
++    const f32 default_topbar_x = virt_w / 2.f;
++    const f32 min_topbar_x = this->topbarLeft->getPos().x + this->topbarLeft->getSize().x + group_margin;
++    const f32 needed_topbar_width = (f32)group_btns.size() * needed_btn_width + 2.f * group_margin;
++    const f32 topbar_x = Mc::clamp(virt_w - needed_topbar_width, min_topbar_x, default_topbar_x);
++    this->topbarRight->setPosX(topbar_x);
+     this->topbarRight->setSize(
+-        (f32)osu->getVirtScreenWidth() - this->topbarRight->getPos().x,
++        virt_w - topbar_x,
+         Mc::max((f32)SongBrowser::getUIScale(80.f), 2 * topbar_button_height + group_margin + label_gap));
+     const f32 topbar_width = this->topbarRight->getSize().x;
+     const f32 topbar_height = this->topbarRight->getSize().y;
+@@ -2525,9 +2565,7 @@ void SongBrowserImpl::updateLayout() {
+     const bool labels_fit_inline = topbar_width - labelled_spacing >= 2 * dropdown_min_width;
+ 
+     // group buttons below that row need room for their text
+-    const std::array group_btns{this->groupByCollectionBtn, this->groupByArtistBtn, this->groupByDifficultyBtn,
+-                                this->groupByNothingBtn};
+-    const f32 group_btn_width = Mc::min((topbar_width - 2 * group_margin) / 4, 200 * dpiScale);
++    const f32 group_btn_width = Mc::min((topbar_width - 2 * group_margin) / 5, 200 * dpiScale);
+     bool group_btns_fit = true;
+     for(auto *btn : group_btns) {
+         group_btns_fit &= btn->getFont()->getStringWidth(btn->getText()) + 2 * label_gap <= group_btn_width - 1;
+@@ -2564,9 +2602,10 @@ void SongBrowserImpl::updateLayout() {
+     }
+ 
+     // "hardcoded" group buttons
+-    for(f32 x = topbar_width - group_margin - 4 * group_btn_width; auto *btn : group_btns) {
++    for(f32 x = topbar_width - group_margin - 5 * group_btn_width; auto *btn : group_btns) {
+         btn->setVisible(show_group_btns);
+         btn->setSize(group_btn_width - 1, topbar_button_height);
++        btn->onResized();
+         btn->setRelPos(x, topbar_height - topbar_button_height);
+         x += group_btn_width;
+     }
+@@ -2936,6 +2975,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
+         datebtns[4] = mkcbtn(_("Over 6 months ago"));
+     }
+ 
++    // recently played (see date_group_starts() and group_index())
++    if(auto &playedbtns = this->recentlyplayedCollectionButtons; playedbtns.size() != 6) {
++        playedbtns.resize(6);
++        // TRANSLATORS: song browser groups of beatmaps by when they were last played
++        playedbtns[0] = mkcbtn(_("Today"));
++        playedbtns[1] = mkcbtn(_("Yesterday"));
++        playedbtns[2] = mkcbtn(_("Last Week"));
++        playedbtns[3] = mkcbtn(_("Last Month"));
++        playedbtns[4] = mkcbtn(_("Older"));
++        playedbtns[5] = mkcbtn(_("Never Played"));
++    }
++
+     // length
+     if(auto &lenbtns = this->lengthCollectionButtons; lenbtns.size() != 7) {
+         lenbtns.resize(7);
+@@ -3298,34 +3349,49 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
+     this->contextMenu->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onGroupChange>(this));
+ }
+ 
++void SongBrowserImpl::updateQuickGroupButtonStyles(GroupType activeGroup) {
++    // osu! stable style: subtle dark crimson-slate inactive tabs, bright highlighted active tab
++    constexpr Color inactiveBg = argb(210, 44, 22, 35);
++    constexpr Color inactiveFrame = argb(175, 138, 74, 105);
++    constexpr Color inactiveText = argb(255, 238, 234, 240);
++    constexpr Color inactiveShadow = argb(180, 0, 0, 0);
++
++    constexpr Color activeBg = argb(245, 245, 246, 250);
++    constexpr Color activeFrame = argb(255, 255, 255, 255);
++    constexpr Color activeText = argb(255, 24, 16, 24);
++
++    const std::array tabs{
++        std::pair{this->groupByCollectionBtn, GroupType::COLLECTIONS},
++        std::pair{this->groupByRecentlyPlayedBtn, GroupType::RECENTLY_PLAYED},
++        std::pair{this->groupByArtistBtn, GroupType::ARTIST},
++        std::pair{this->groupByDifficultyBtn, GroupType::DIFFICULTY},
++        std::pair{this->groupByNothingBtn, GroupType::NO_GROUPING},
++    };
++    for(const auto &[btn, type] : tabs) {
++        const bool active = (type == activeGroup);
++        btn->setDrawBackground(true);
++        if(active) {
++            btn->setBackgroundColor(activeBg);
++            btn->setFrameColor(activeFrame);
++            btn->setTextBrightColor(activeText);
++            btn->setDrawShadow(false);
++        } else {
++            btn->setBackgroundColor(inactiveBg);
++            btn->setFrameColor(inactiveFrame);
++            btn->setTextBrightColor(inactiveText);
++            btn->setTextDarkColor(inactiveShadow);
++            btn->setDrawShadow(true);
++        }
++    }
++}
++
+ void SongBrowserImpl::onGroupChange(std::string_view /*text*/, int id) {
+     auto group_id = this->curGroup;
+     if(id >= 0 && id < GroupType::MAX) group_id = (GroupType)id;
+ 
+     // update group combobox button text
+     this->groupButton->setText(std::string{GROUP_NAMES[group_id]});
+-
+-    // set highlighted colour
+-    this->groupByCollectionBtn->setTextBrightColor(defaultColor);
+-    this->groupByArtistBtn->setTextBrightColor(defaultColor);
+-    this->groupByDifficultyBtn->setTextBrightColor(defaultColor);
+-    this->groupByNothingBtn->setTextBrightColor(defaultColor);
+-
+-    switch(group_id) {
+-        case GroupType::ARTIST:
+-            this->groupByArtistBtn->setTextBrightColor(highlightColor);
+-            break;
+-        case GroupType::DIFFICULTY:
+-            this->groupByDifficultyBtn->setTextBrightColor(highlightColor);
+-            break;
+-        case GroupType::COLLECTIONS:
+-            this->groupByCollectionBtn->setTextBrightColor(highlightColor);
+-            break;
+-        case GroupType::NO_GROUPING:
+-        default:
+-            this->groupByNothingBtn->setTextBrightColor(highlightColor);
+-            break;
+-    }
++    this->updateQuickGroupButtonStyles(group_id);
+ 
+     rebuildAfterGroupOrSortChange(group_id);
+ }
