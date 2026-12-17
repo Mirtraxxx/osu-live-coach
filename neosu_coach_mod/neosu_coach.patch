@@ -644,7 +644,7 @@ index 49f0e7c..7fd6220 100644
 +    CoachLiveTelemetry coachTelemetry;
  };
 diff --git a/src/App/Neomod/Lobby.cpp b/src/App/Neomod/Lobby.cpp
-index 7a8ac2d..1d99a80 100644
+index 7a8ac2d..dff4bc1 100644
 --- a/src/App/Neomod/Lobby.cpp
 +++ b/src/App/Neomod/Lobby.cpp
 @@ -31,6 +31,8 @@
@@ -693,6 +693,25 @@ index 7a8ac2d..1d99a80 100644
  void RoomUIElement::onRoomJoinButtonClick(CBaseUIButton* /*btn*/) {
      if(this->has_password) {
          this->multi->room_to_join = this->room_id;
+@@ -93,12 +107,12 @@ void RoomUIElement::onRoomJoinButtonClick(CBaseUIButton* /*btn*/) {
+ }
+ 
+ Lobby::Lobby() : UIScreen() {
+-    auto* heading = new CBaseUILabel(50.f, 30.f, 300.f, 40.f, {}, _("Multiplayer rooms"));
+-    heading->setFont(osu->getTitleFont());
+-    heading->setSizeToContent(0, 0);
+-    heading->setDrawFrame(false);
+-    heading->setDrawBackground(false);
+-    this->addBaseUIElement(heading);
++    this->heading = new CBaseUILabel(50.f, 30.f, 300.f, 40.f, {}, _("Multiplayer rooms"));
++    this->heading->setFont(osu->getTitleFont());
++    this->heading->setSizeToContent(0, 0);
++    this->heading->setDrawFrame(false);
++    this->heading->setDrawBackground(false);
++    this->addBaseUIElement(this->heading);
+ 
+     this->create_room_btn = new UIButton(0.f, 0.f, 200.f, 50.f, {}, _("Create new room"));
+     this->create_room_btn->setUseDefaultSkin();
 @@ -116,6 +130,14 @@ Lobby::Lobby() : UIScreen() {
      this->updateLayout(osu->getVirtScreenSize());
  }
@@ -738,10 +757,18 @@ index 7a8ac2d..1d99a80 100644
      const f32 room_margin = 20.f * Osu::getUIScale();
      f32 y = room_margin / 2.f;
 diff --git a/src/App/Neomod/Lobby.h b/src/App/Neomod/Lobby.h
-index af56e20..5264d56 100644
+index af56e20..07b5ded 100644
 --- a/src/App/Neomod/Lobby.h
 +++ b/src/App/Neomod/Lobby.h
-@@ -29,12 +29,14 @@ struct RoomUIElement : CBaseUIScrollView {
+@@ -14,6 +14,7 @@
+ #include <memory>
+ 
+ class CBaseUIButton;
++class CBaseUILabel;
+ class Lobby;
+ class UIButton;
+ class Room;
+@@ -29,12 +30,14 @@ struct RoomUIElement : CBaseUIScrollView {
      bool has_password;
  
      void onRoomJoinButtonClick(CBaseUIButton* btn);
@@ -756,6 +783,14 @@ index af56e20..5264d56 100644
      void onKeyDown(KeyboardEvent& e) override;
      void onKeyUp(KeyboardEvent& e) override;
      void onResolutionChange(vec2 newResolution) override;
+@@ -53,6 +56,7 @@ class Lobby final : public UIScreen {
+     void on_room_join_failed();
+ 
+     std::vector<std::unique_ptr<Room>> rooms;
++    CBaseUILabel* heading{nullptr};
+     UIButton* create_room_btn;
+     CBaseUIScrollView* list;
+     i32 room_to_join{0};
 diff --git a/src/App/Neomod/MainMenu.cpp b/src/App/Neomod/MainMenu.cpp
 index 6a65d7d..8eebd5b 100644
 --- a/src/App/Neomod/MainMenu.cpp
@@ -1455,6 +1490,56 @@ index 67802b1..5896806 100644
      UIIconButton *nextButton;
      PinButton *pinButton;
      SeekBar *seekBar;
+diff --git a/src/App/Neomod/ModSelector.cpp b/src/App/Neomod/ModSelector.cpp
+index 03715cb..5248a3e 100644
+--- a/src/App/Neomod/ModSelector.cpp
++++ b/src/App/Neomod/ModSelector.cpp
+@@ -1,6 +1,8 @@
+ // Copyright (c) 2015, PG, All rights reserved.
+ #include "ModSelector.h"
+ #include "Algorithms.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerModSelectStyle.h"
+ 
+ #include <memory>
+ #include <utility>
+@@ -525,8 +527,34 @@ void ModSelector::draw() {
+ 
+     // outside of play mode the base screen stays visible beneath us, so dim it osu-style
+     if(!this->isInCompactMode()) {
+-        g->setColor(Color(backgroundColor).setA(backgroundColor.Af() * this->fAnimation));
+-        g->fillRect(0, 0, osu->getVirtScreenWidth(), osu->getVirtScreenHeight());
++        if(ThemeManager::isLazer()) {
++            const float sw = (float)osu->getVirtScreenWidth();
++            const float sh = (float)osu->getVirtScreenHeight();
++            Lazer::ModSelectStyle::drawOverlayBackdrop(sw, sh, this->fAnimation);
++            Lazer::ModSelectStyle::drawHeader(engine->getDefaultFont(), sw, osu->getScoreMultiplier(),
++                                              this->fAnimation);
++
++            // Category backdrop columns behind mod grid
++            const float colTop = LazerToolbar::HEIGHT + Lazer::ModSelectStyle::HEADER_HEIGHT + 16.0f;
++            const float colH = sh - colTop - 24.0f;
++            const float gridW = sw * 0.62f;
++            const float colW = (gridW - 48.0f) / 4.0f;
++            for(int c = 0; c < 4; ++c) {
++                Lazer::ModSelectStyle::drawCategoryColumnBackdrop(
++                    engine->getDefaultFont(), c, 24.0f + c * (colW + 8.0f), colTop, colW, colH, this->fAnimation);
++            }
++
++            // Right-side ModCustomisationPanel card
++            const float panelX = 24.0f + gridW + 12.0f;
++            const float panelW = sw - panelX - 24.0f;
++            if(panelW > 120.0f) {
++                Lazer::ModSelectStyle::drawCustomisationPanel(engine->getDefaultFont(), panelX, colTop, panelW, colH,
++                                                              this->fAnimation);
++            }
++        } else {
++            g->setColor(Color(backgroundColor).setA(backgroundColor.Af() * this->fAnimation));
++            g->fillRect(0, 0, osu->getVirtScreenWidth(), osu->getVirtScreenHeight());
++        }
+     }
+ 
+     if(this->showsGridOnly()) {
 diff --git a/src/App/Neomod/MusicTrack.cpp b/src/App/Neomod/MusicTrack.cpp
 index 2e86cb0..72eb51a 100644
 --- a/src/App/Neomod/MusicTrack.cpp
@@ -2370,11 +2455,200 @@ index f9aa6c9..d33b859 100644
      this->slotlist->freeElements();
      i32 y_total = 10.f * dpiScale;
      u32 nb_shown = 0;
+diff --git a/src/App/Neomod/SongBrowser/BottomBar.cpp b/src/App/Neomod/SongBrowser/BottomBar.cpp
+index 9b8623c..39fde45 100644
+--- a/src/App/Neomod/SongBrowser/BottomBar.cpp
++++ b/src/App/Neomod/SongBrowser/BottomBar.cpp
+@@ -20,6 +20,8 @@
+ #include "SyncMutex.h"
+ #include "Graphics.h"
+ #include "Algorithms.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerSongSelectStyle.h"
+ 
+ #include <atomic>
+ #include <cassert>
+@@ -158,16 +160,20 @@ void BottomBar::draw() {
+     const auto *skin = osu->getSkin();
+     const vec2 screen_size = osu->getVirtScreenSize();
+ 
+-    g->pushTransform();
+-    {
+-        const f32 bar_height = get_min_height();
+-        const Image *img = skin->i_songselect_bot;
+-        g->setColor(Colors::WHITE);
+-        g->scale((f32)screen_size.x / (f32)img->getWidth(), bar_height / (f32)img->getHeight());
+-        g->translate(0, screen_size.y - bar_height);
+-        g->drawImage(img, AnchorPoint::TOP_LEFT);
++    if(ThemeManager::isLazer()) {
++        Lazer::SongSelectStyle::drawFooterBar((f32)screen_size.x, (f32)screen_size.y);
++    } else {
++        g->pushTransform();
++        {
++            const f32 bar_height = get_min_height();
++            const Image *img = skin->i_songselect_bot;
++            g->setColor(Colors::WHITE);
++            g->scale((f32)screen_size.x / (f32)img->getWidth(), bar_height / (f32)img->getHeight());
++            g->translate(0, screen_size.y - bar_height);
++            g->drawImage(img, AnchorPoint::TOP_LEFT);
++        }
++        g->popTransform();
+     }
+-    g->popTransform();
+ 
+     // don't double-draw the back button
+     if(this->screen->backable && !ui->getOptionsOverlay()->isVisible()) {
+@@ -180,23 +186,39 @@ void BottomBar::draw() {
+ 
+     // Careful, these buttons are often used as overlays
+     // eg. selection-mode usually covers the whole screen, drawing topbar, bottom right osu cookie etc
+-    g->setColor(Colors::WHITE);
+-    for(const auto *btn : this->btns) btn->drawImage(btn->image);
+-
+-    // Ok, and now for the hover images... which are drawn in a weird order, see the constructor
+-    CBaseUIContainer::draw();
+-
+-    // mode-osu-small (often used as overlay)
+-    const SkinImage &mos_img = skin->i_mode_osu_small;
+-    if(!mos_img.isMissingTexture()) {
+-        const f32 mode_x = this->btns[MODE]->getPos().x;
+-        const f32 mods_x = this->btns[MODS]->getPos().x;
+-        f32 mos_scale = SongBrowser::getSkinScale(mos_img);
+-        g->setBlendMode(DrawBlendMode::ADDITIVE);
++    if(ThemeManager::isLazer()) {
++        McFont *footerFont = engine->getDefaultFont();
++        static constexpr std::array<const char *, 4> kLabels = {"Mode", "Mods", "Random", "Options"};
++        static constexpr std::array<Color, 4> kColors = {rgb(0xEE3399), rgb(0x6644CC), rgb(0x00AA88), rgb(0x555555)};
++        const f32 footerY = (f32)screen_size.y - Lazer::SongSelectStyle::FOOTER_HEIGHT;
++        for(size_t i = 0; i < this->btns.size(); ++i) {
++            const auto *btn = this->btns[i];
++            if(btn == nullptr || !btn->isVisible()) continue;
++            const char *lbl = i < kLabels.size() ? kLabels[i] : "Action";
++            const Color col = i < kColors.size() ? kColors[i] : rgb(0xFF66AB);
++            Lazer::SongSelectStyle::drawFooterButton(footerFont, lbl, btn->getPos().x, footerY,
++                                                     std::max(btn->getSize().x, 96.0f),
++                                                     Lazer::SongSelectStyle::FOOTER_HEIGHT, col, btn->isMouseInside());
++        }
++    } else {
+         g->setColor(Colors::WHITE);
+-        mos_img.drawRaw(vec2(mode_x + (mods_x - mode_x) / 2.f, screen_size.y - SongBrowser::getUIScale(56.f)),
+-                        mos_scale, AnchorPoint::CENTER);
+-        g->setBlendMode(DrawBlendMode::ALPHA);
++        for(const auto *btn : this->btns) btn->drawImage(btn->image);
++
++        // Ok, and now for the hover images... which are drawn in a weird order, see the constructor
++        CBaseUIContainer::draw();
++
++        // mode-osu-small (often used as overlay)
++        const SkinImage &mos_img = skin->i_mode_osu_small;
++        if(!mos_img.isMissingTexture()) {
++            const f32 mode_x = this->btns[MODE]->getPos().x;
++            const f32 mods_x = this->btns[MODS]->getPos().x;
++            f32 mos_scale = SongBrowser::getSkinScale(mos_img);
++            g->setBlendMode(DrawBlendMode::ADDITIVE);
++            g->setColor(Colors::WHITE);
++            mos_img.drawRaw(vec2(mode_x + (mods_x - mode_x) / 2.f, screen_size.y - SongBrowser::getUIScale(56.f)),
++                            mos_scale, AnchorPoint::CENTER);
++            g->setBlendMode(DrawBlendMode::ALPHA);
++        }
+     }
+ 
+     // background task busy notification
+diff --git a/src/App/Neomod/SongBrowser/InfoLabel.cpp b/src/App/Neomod/SongBrowser/InfoLabel.cpp
+index 9fee510..2b8b5af 100644
+--- a/src/App/Neomod/SongBrowser/InfoLabel.cpp
++++ b/src/App/Neomod/SongBrowser/InfoLabel.cpp
+@@ -1,5 +1,7 @@
+ // Copyright (c) 2016, PG, All rights reserved.
+ #include "InfoLabel.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerSongSelectStyle.h"
+ #include "Algorithms.h"
+ 
+ #include <utility>
+@@ -67,6 +69,20 @@ void InfoLabel::draw() {
+                     this->getPos().y + this->getSize().y);
+     }
+ 
++    if(ThemeManager::isLazer()) {
++        const auto *pf = osu->getMapInterface();
++        const auto *bm = pf ? pf->getBeatmap() : nullptr;
++        const double stars = bm ? static_cast<double>(bm->getStarsNomod()) : 0.0;
++        const float cs = pf ? pf->getCS() : (bm ? bm->getCS() : 0.0f);
++        const float ar = pf ? pf->getAR() : (bm ? bm->getAR() : 0.0f);
++        const float od = pf ? pf->getOD() : (bm ? bm->getOD() : 0.0f);
++        const float hp = pf ? pf->getHP() : (bm ? bm->getHP() : 0.0f);
++        Lazer::SongSelectStyle::drawTitleWedge(osu->getSubTitleFont(), this->sTitle, this->sArtist, this->sMapper,
++                                               stars, cs, ar, od, hp, this->getPos().x, this->getPos().y,
++                                               this->getSize().x, this->getSize().y);
++        return;
++    }
++
+     // build strings
+     const std::string titleText{fmt::format("{:s} - {:s} [{:s}]", this->sArtist, this->sTitle, this->sDiff)};
+     const std::string subTitleText{tformat("Mapped by {:s}", this->sMapper)};
+diff --git a/src/App/Neomod/SongBrowser/ScoreButton.cpp b/src/App/Neomod/SongBrowser/ScoreButton.cpp
+index 09473a6..bbfbc3e 100644
+--- a/src/App/Neomod/SongBrowser/ScoreButton.cpp
++++ b/src/App/Neomod/SongBrowser/ScoreButton.cpp
+@@ -1,5 +1,7 @@
+ // Copyright (c) 2018, PG, All rights reserved.
+ #include "ScoreButton.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerSongSelectStyle.h"
+ 
+ #include "OptionsOverlay.h"
+ #include "SongBrowser.h"
+@@ -70,19 +72,24 @@ void ScoreButton::draw() {
+ 
+     // background
+     if(this->style == STYLE::SONG_BROWSER) {
+-        // XXX: Make it flash with song BPM
+-        g->setColor(rgba(0x000000, 0.59f * (0.5f + 0.5f * this->fIndexNumberAnim)));
++        if(ThemeManager::isLazer()) {
++            Lazer::SongSelectStyle::drawScoreCard(engine->getDefaultFont(), this->getPos().x, this->getPos().y,
++                                                  this->getSize().x, this->getSize().y, this->isMouseInside(), "");
++        } else {
++            // XXX: Make it flash with song BPM
++            g->setColor(rgba(0x000000, 0.59f * (0.5f + 0.5f * this->fIndexNumberAnim)));
+ 
+-        const auto &backgroundImage = osu->getSkin()->i_menu_button_bg;
+-        g->pushTransform();
+-        {
+-            // TODO/FIXME: this is bullshit?
+-            const f32 scale = (SongBrowser::getUIScale() * 0.548f) / backgroundImage.scale();
+-            g->scale(scale, scale);
+-            g->translate(this->getPos().x + 2, (this->getPos().y + this->getSize().y / 2));
+-            g->drawImage(backgroundImage, AnchorPoint::LEFT);
++            const auto &backgroundImage = osu->getSkin()->i_menu_button_bg;
++            g->pushTransform();
++            {
++                // TODO/FIXME: this is bullshit?
++                const f32 scale = (SongBrowser::getUIScale() * 0.548f) / backgroundImage.scale();
++                g->scale(scale, scale);
++                g->translate(this->getPos().x + 2, (this->getPos().y + this->getSize().y / 2));
++                g->drawImage(backgroundImage, AnchorPoint::LEFT);
++            }
++            g->popTransform();
+         }
+-        g->popTransform();
+     } else if(this->style == STYLE::TOP_RANKS) {
+         g->setColor(rgba(0x666666, 0.59f * (0.5f + 0.5f * this->fIndexNumberAnim)));  // from 33413c to 4e7466
+ 
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-index d6d1ea9..8403f19 100644
+index d6d1ea9..ae17080 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
 +++ b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-@@ -106,7 +106,19 @@ enum type : i8 { ARTIST, BPM, CREATOR, DATEADDED, DIFFICULTY, LENGTH, TITLE, RAN
+@@ -25,6 +25,8 @@
+ #include "SoundEngine.h"
+ #include "Sound.h"
+ #include "Graphics.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerSongSelectStyle.h"
+ 
+ #include "Osu.h"
+ #include "MusicTrack.h"
+@@ -106,7 +108,19 @@ enum type : i8 { ARTIST, BPM, CREATOR, DATEADDED, DIFFICULTY, LENGTH, TITLE, RAN
  };
  
  namespace GroupTypes {
@@ -2395,7 +2669,7 @@ index d6d1ea9..8403f19 100644
  };
  
  struct GlobalSongBrowserCtorDtor {
-@@ -216,6 +228,7 @@ struct SongBrowserImpl final {
+@@ -216,6 +230,7 @@ struct SongBrowserImpl final {
      void playPreviewMusic(DatabaseBeatmap *map);
  
      void refreshBeatmaps(UIScreen *next_screen, bool full_rescan = false);
@@ -2403,7 +2677,7 @@ index d6d1ea9..8403f19 100644
      void onDatabaseLoadingFinished(bool isNextScreenSongBrowser);
      void applyReconcile(const ReconcileResult &r);
      void addBeatmapSet(BeatmapSet *beatmap, bool initialSongBrowserLoad = false);
-@@ -262,6 +275,7 @@ struct SongBrowserImpl final {
+@@ -262,6 +277,7 @@ struct SongBrowserImpl final {
      void onWebClicked(CBaseUIButton *button);
  
      void onQuickGroupClicked(CBaseUIButton *button, MouseButtonFlags buttons = MouseButtonFlags::MF_LEFT);
@@ -2411,7 +2685,7 @@ index d6d1ea9..8403f19 100644
      void onGroupClicked(CBaseUIButton *button);
      void onGroupChange(std::string_view text, int id = -1);
      void onSortClicked(CBaseUIButton *button);
-@@ -333,6 +347,7 @@ struct SongBrowserImpl final {
+@@ -333,6 +349,7 @@ struct SongBrowserImpl final {
      UIContextMenu *contextMenu;
  
      CBaseUIButton *groupByCollectionBtn;
@@ -2419,7 +2693,7 @@ index d6d1ea9..8403f19 100644
      CBaseUIButton *groupByArtistBtn;
      CBaseUIButton *groupByDifficultyBtn;
      CBaseUIButton *groupByNothingBtn;
-@@ -387,6 +402,7 @@ struct SongBrowserImpl final {
+@@ -387,6 +404,7 @@ struct SongBrowserImpl final {
      GroupList creatorCollectionButtons;
  
      GroupList dateaddedCollectionButtons;
@@ -2427,7 +2701,7 @@ index d6d1ea9..8403f19 100644
      GroupList difficultyCollectionButtons;
      GroupList bpmCollectionButtons;
      GroupList lengthCollectionButtons;
-@@ -489,6 +505,9 @@ void SongBrowser::selectOrDownload(i32 set_id, i32 map_id, const MD5Hash &md5) {
+@@ -489,6 +507,9 @@ void SongBrowser::selectOrDownload(i32 set_id, i32 map_id, const MD5Hash &md5) {
  void SongBrowser::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      return pImpl->refreshBeatmaps(next_screen, full_rescan);
  }
@@ -2437,7 +2711,7 @@ index d6d1ea9..8403f19 100644
  void SongBrowser::applyReconcile(const ReconcileResult &r) { return pImpl->applyReconcile(r); }
  void SongBrowser::onGotNewLeaderboard(const MD5Hash &lbHash) { return pImpl->onGotNewLeaderboard(lbHash); }
  void SongBrowser::rebuildScoreButtons() { return pImpl->rebuildScoreButtons(); }
-@@ -504,11 +523,6 @@ bool SongBrowser::isCarouselBuilt() const { return !pImpl->diffOrder.empty(); }
+@@ -504,11 +525,6 @@ bool SongBrowser::isCarouselBuilt() const { return !pImpl->diffOrder.empty(); }
  SongBrowser::ScoreComparator SongBrowser::getScoreComparator() const { return pImpl->getScoreComparator(); }
  void SongBrowser::onFilterScoresChange(std::string_view text, int id) { return pImpl->onFilterScoresChange(text, id); }
  
@@ -2449,7 +2723,7 @@ index d6d1ea9..8403f19 100644
  // XXX: remove this
  // a skin image pixel (at 1x) is 0.625 osu px, so it follows the screen height like the rest of the game
  f32 SongBrowser::getUIScale() { return Osu::getUIScale(0.625f); }
-@@ -743,8 +757,16 @@ size_t alphanum_group(std::string_view name) {
+@@ -743,8 +759,16 @@ size_t alphanum_group(std::string_view name) {
      return 27;
  }
  
@@ -2468,7 +2742,7 @@ index d6d1ea9..8403f19 100644
      const std::time_t now = Timing::getUnixTime();
      struct tm today{};
      localtime_x(&now, &today);
-@@ -756,11 +778,17 @@ std::array<i64, 4> date_group_starts() {
+@@ -756,11 +780,17 @@ std::array<i64, 4> date_group_starts() {
          date.tm_mon -= months;
          return std::mktime(&date);
      };
@@ -2488,7 +2762,7 @@ index d6d1ea9..8403f19 100644
      switch(grouping) {
          using enum GroupTypes::type;
          case ARTIST:
-@@ -784,7 +812,18 @@ size_t group_index(GroupTypes::type grouping, const DatabaseBeatmap &diff, const
+@@ -784,7 +814,18 @@ size_t group_index(GroupTypes::type grouping, const DatabaseBeatmap &diff, const
          case DATEADDED: {
              // the set as a whole, like the date added sort
              const i64 added = diff.getParentSet()->last_modification_time;
@@ -2508,7 +2782,7 @@ index d6d1ea9..8403f19 100644
          }
          case COLLECTIONS:
          case NO_GROUPING:
-@@ -805,15 +844,16 @@ SongBrowserImpl::SongBrowserImpl(SongBrowser *parent) : global_songbrowser_(pare
+@@ -805,15 +846,16 @@ SongBrowserImpl::SongBrowserImpl(SongBrowser *parent) : global_songbrowser_(pare
                                    {_("By Title")},          //
                                    {_("By Rank Achieved")},  //
                                    {_("By Date Played")}}};
@@ -2534,7 +2808,7 @@ index d6d1ea9..8403f19 100644
      this->SCORE_SORTING_METHODS = {{{_("By accuracy"), Database::sortScoreByAccuracy},
                                      {_("By combo"), Database::sortScoreByCombo},
                                      {_("By date"), Database::sortScoreByDate},
-@@ -917,30 +957,21 @@ SongBrowserImpl::SongBrowserImpl(SongBrowser *parent) : global_songbrowser_(pare
+@@ -917,30 +959,21 @@ SongBrowserImpl::SongBrowserImpl(SongBrowser *parent) : global_songbrowser_(pare
          this->topbarRight->addBaseUIElement(this->sortButton);
  
          // "hardcoded" grouping tabs
@@ -2580,7 +2854,29 @@ index d6d1ea9..8403f19 100644
      }
  
      this->bottombar = new BottomBar(parent, {SA::MakeDelegate<&SongBrowserImpl::onSelectionMode>(this),
-@@ -1958,8 +1989,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
+@@ -1079,7 +1112,7 @@ void SongBrowserImpl::draw() {
+     // draw background
+     this->drawBeatmapOrMenuBackground();
+ 
+-    {
++    if(!ThemeManager::isLazer()) {
+         f32 mode_osu_scale = SongBrowser::getSkinScale(osu->getSkin()->i_mode_osu);
+ 
+         g->setColor(Colors::WHITE);
+@@ -1131,8 +1164,10 @@ void SongBrowserImpl::draw() {
+     this->carousel->draw();
+ 
+     // draw topbar background, as wide as a 16:9 screen of this height
+-    g->setColor(Colors::WHITE);
+-    {
++    if(ThemeManager::isLazer()) {
++        Lazer::SongSelectStyle::drawTopFilterBar((f32)osu->getVirtScreenWidth(), 56.0f);
++    } else {
++        g->setColor(Colors::WHITE);
+         const Image *topbar = osu->getSkin()->i_songselect_top;
+         const f32 scale = SongBrowser::getUIScale() * 1366.f / (f32)topbar->getWidth();
+         g->pushTransform();
+@@ -1958,8 +1993,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
              // update last play time (TODO: should this only be stored if a certain amount of playtime is reached?)
              map->setLastPlayTime(Timing::getUnixTime());
              db->update_overrides(map);  // save peppy overrides
@@ -2591,7 +2887,7 @@ index d6d1ea9..8403f19 100644
                  // XXX: slow!
                  this->bSongButtonsNeedSorting = true;
              }
-@@ -2053,6 +2084,14 @@ class BeatmapLoadingOverlay final : public LoadingScreen {
+@@ -2053,6 +2088,14 @@ class BeatmapLoadingOverlay final : public LoadingScreen {
  };
  }  // namespace
  
@@ -2606,7 +2902,7 @@ index d6d1ea9..8403f19 100644
  void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      if(osu->isInPlayMode()) return;
  
-@@ -2311,6 +2350,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
+@@ -2311,6 +2354,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
              return &this->bpmCollectionButtons;
          case GroupType::DATEADDED:
              return &this->dateaddedCollectionButtons;
@@ -2615,7 +2911,7 @@ index d6d1ea9..8403f19 100644
          case GroupType::COLLECTIONS:
              return &this->collectionButtons;
          default:
-@@ -2495,9 +2536,20 @@ void SongBrowserImpl::updateLayout() {
+@@ -2495,9 +2540,20 @@ void SongBrowserImpl::updateLayout() {
      const f32 topbar_button_height = 30.f * dpiScale;
      const f32 group_margin = 10.f * dpiScale;
      const f32 label_gap = group_margin / 2;
@@ -2638,7 +2934,7 @@ index d6d1ea9..8403f19 100644
          Mc::max((f32)SongBrowser::getUIScale(80.f), 2 * topbar_button_height + group_margin + label_gap));
      const f32 topbar_width = this->topbarRight->getSize().x;
      const f32 topbar_height = this->topbarRight->getSize().y;
-@@ -2525,9 +2577,7 @@ void SongBrowserImpl::updateLayout() {
+@@ -2525,9 +2581,7 @@ void SongBrowserImpl::updateLayout() {
      const bool labels_fit_inline = topbar_width - labelled_spacing >= 2 * dropdown_min_width;
  
      // group buttons below that row need room for their text
@@ -2649,7 +2945,7 @@ index d6d1ea9..8403f19 100644
      bool group_btns_fit = true;
      for(auto *btn : group_btns) {
          group_btns_fit &= btn->getFont()->getStringWidth(btn->getText()) + 2 * label_gap <= group_btn_width - 1;
-@@ -2564,9 +2614,10 @@ void SongBrowserImpl::updateLayout() {
+@@ -2564,9 +2618,10 @@ void SongBrowserImpl::updateLayout() {
      }
  
      // "hardcoded" group buttons
@@ -2661,7 +2957,7 @@ index d6d1ea9..8403f19 100644
          btn->setRelPos(x, topbar_height - topbar_button_height);
          x += group_btn_width;
      }
-@@ -2936,6 +2987,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
+@@ -2936,6 +2991,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
          datebtns[4] = mkcbtn(_("Over 6 months ago"));
      }
  
@@ -2680,7 +2976,7 @@ index d6d1ea9..8403f19 100644
      // length
      if(auto &lenbtns = this->lengthCollectionButtons; lenbtns.size() != 7) {
          lenbtns.resize(7);
-@@ -3152,6 +3215,8 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
+@@ -3152,6 +3219,8 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
          if(this->bInSearch) {
              if(group.numVisibleChildren == 0) continue;
              this->currentVisibleSearchMatches += group.numVisibleChildren;
@@ -2689,7 +2985,7 @@ index d6d1ea9..8403f19 100644
          }
          this->visibleGroups.push_back(groupButton);
          if(this->openGroup == CarouselNode::group(groupButton)) show(group.diffs);
-@@ -3298,33 +3363,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
+@@ -3298,33 +3367,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
      this->contextMenu->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onGroupChange>(this));
  }
  
@@ -2767,7 +3063,7 @@ index d6d1ea9..8403f19 100644
      }
  
      rebuildAfterGroupOrSortChange(group_id);
-@@ -3425,6 +3514,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3425,6 +3518,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
          }
      }
  
@@ -2779,7 +3075,7 @@ index d6d1ea9..8403f19 100644
      // the shown difficulties follow the new order at once, a running search only holds back the rows
      this->rebuildVisibleSongButtons();
  
-@@ -3437,7 +3531,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3437,7 +3535,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
  
      if(!rowsMoved) return;
  
@@ -2803,6 +3099,72 @@ index 58b6f54..866a7d8 100644
      // the carousel follows the db: mirrors what a Database::reconcileFolder did to a set (created, updated in
      // place, removed) onto its buttons, keeping the selection where possible
      void applyReconcile(const ReconcileResult &r);
+diff --git a/src/App/Neomod/SongBrowser/SongButton.cpp b/src/App/Neomod/SongBrowser/SongButton.cpp
+index ff977db..5240a13 100644
+--- a/src/App/Neomod/SongBrowser/SongButton.cpp
++++ b/src/App/Neomod/SongBrowser/SongButton.cpp
+@@ -1,5 +1,7 @@
+ // Copyright (c) 2016, PG, All rights reserved.
+ #include "SongButton.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerSongSelectStyle.h"
+ 
+ #include "Font.h"
+ #include "SongBrowser.h"
+@@ -40,9 +42,15 @@ void SongButton::draw() {
+         return;
+     }
+ 
+-    CarouselButton::draw();
+-
+     const DatabaseBeatmap *map = this->getDatabaseBeatmap();
++    if(ThemeManager::isLazer()) {
++        const vec2 pos = this->getActualPos();
++        const vec2 size = this->getActualSize();
++        Lazer::SongSelectStyle::drawCarouselCard(pos.x, pos.y, size.x, size.y, this->isMouseInside(),
++                                                 this->isSelected(), map ? (double)map->getStarsNomod() : 0.0, false);
++    } else {
++        CarouselButton::draw();
++    }
+     if(map &&  // delay requesting the image itself a bit
+        this->fVisibleFor >= ((Mc::clamp<f32>(cv::songbrowser_thumbnail_delay.getFloat(), 0.f, 2.f)) / 4.f)) {
+         // draw background image
+diff --git a/src/App/Neomod/SongBrowser/SongDifficultyButton.cpp b/src/App/Neomod/SongBrowser/SongDifficultyButton.cpp
+index c525f9c..be13e32 100644
+--- a/src/App/Neomod/SongBrowser/SongDifficultyButton.cpp
++++ b/src/App/Neomod/SongBrowser/SongDifficultyButton.cpp
+@@ -1,5 +1,7 @@
+ // Copyright (c) 2016, PG, All rights reserved.
+ #include "SongDifficultyButton.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerSongSelectStyle.h"
+ 
+ #include "BeatmapCarousel.h"
+ #include "Font.h"
+@@ -26,13 +28,20 @@ void SongDifficultyButton::draw() {
+     if(!this->bVisible) {
+         return;
+     }
+-    // we intentionally leapfrog SongButtons for some methods
+-    CarouselButton::draw();  // NOLINT(bugprone-parent-virtual-call)
+-
+     const bool isIndependentDiff = g_songbrowser->isIndependentDiff(this->node);
+     const bool selected = this->isSelected();
+     const DatabaseBeatmap* map = this->getDatabaseBeatmap();
+ 
++    if(ThemeManager::isLazer()) {
++        const vec2 pos = this->getActualPos();
++        const vec2 size = this->getActualSize();
++        Lazer::SongSelectStyle::drawCarouselCard(pos.x, pos.y, size.x, size.y, this->isMouseInside(), selected,
++                                                 map ? (double)map->getStarsNomod() : 0.0, true);
++    } else {
++        // we intentionally leapfrog SongButtons for some methods
++        CarouselButton::draw();  // NOLINT(bugprone-parent-virtual-call)
++    }
++
+     const auto& skin = osu->getSkin();
+ 
+     // scaling
 diff --git a/src/App/Neomod/SpectatorScreen.cpp b/src/App/Neomod/SpectatorScreen.cpp
 index 76ad793..e13c8fe 100644
 --- a/src/App/Neomod/SpectatorScreen.cpp
