@@ -2046,11 +2046,86 @@ index ac12391..ca0f886 100644
  // NOLINTEND(misc-definitions-in-headers)
  
  }  // namespace cv
+diff --git a/src/App/Neomod/PauseOverlay.cpp b/src/App/Neomod/PauseOverlay.cpp
+index 1598f01..72daeb4 100644
+--- a/src/App/Neomod/PauseOverlay.cpp
++++ b/src/App/Neomod/PauseOverlay.cpp
+@@ -1,5 +1,8 @@
+ // Copyright (c) 2016, PG, All rights reserved.
+ #include "PauseOverlay.h"
++
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerResultsPauseStyle.h"
+ #include "Algorithms.h"
+ 
+ #include <cmath>
+@@ -63,6 +66,29 @@ void PauseOverlay::draw() {
+     const bool isAnimating = this->fDimAnim.animating();
+     if(!this->bVisible && !isAnimating) return;
+ 
++    if(ThemeManager::isLazer()) {
++        const float alpha = (f32)this->fDimAnim;
++        const float dpiScale = Osu::getUIScale();
++        const bool isFail = !this->bContinueEnabled;
++
++        LazerResultsPauseStyle::drawPauseBackdrop(isFail, osu->getVirtScreenWidth(), osu->getVirtScreenHeight(), alpha);
++        LazerResultsPauseStyle::drawPauseHeader(osu->getTitleFont(), osu->getSubTitleFont(), isFail, 0,
++                                                osu->getVirtScreenWidth(), osu->getVirtScreenHeight() * 0.24f, alpha,
++                                                dpiScale);
++
++        static constexpr const char *labels[3] = {"Continue", "Retry", "Quit"};
++        const Color accents[3] = {rgb(0x88B300), rgb(0xFFCC22), rgb(0xEE3399)};
++        for(size_t i = 0; i < this->buttons.size() && i < 3; i++) {
++            if(i == 0 && !this->bContinueEnabled) continue;
++            auto *btn = this->buttons[i];
++            const bool hovered = btn->isMouseInside() || btn == this->selectedButton;
++            LazerResultsPauseStyle::drawPauseButton(osu->getSubTitleFont(), labels[i], btn->getPos().x, btn->getPos().y,
++                                                    btn->getSize().x, btn->getSize().y, accents[i], hovered, alpha,
++                                                    dpiScale);
++        }
++        return;
++    }
++
+     // draw dim
+     if(cv::pause_dim_background.getBool()) {
+         g->setColor(argb((f32)this->fDimAnim * cv::pause_dim_alpha.getFloat(), 0.078f, 0.078f, 0.078f));
+@@ -303,6 +329,22 @@ void PauseOverlay::scheduleVisibilityChange(bool visible) {
+ }
+ 
+ void PauseOverlay::updateLayout() {
++    if(ThemeManager::isLazer()) {
++        const float dpiScale = Osu::getUIScale();
++        const float btnW = 280.0f * dpiScale;
++        const float btnH = 48.0f * dpiScale;
++        const float gap = 14.0f * dpiScale;
++        const float startX = (osu->getVirtScreenWidth() - btnW) * 0.5f;
++        float curY = osu->getVirtScreenHeight() * 0.40f;
++
++        for(size_t i = 0; i < this->buttons.size(); i++) {
++            this->buttons[i]->setPos(vec2(startX, curY));
++            this->buttons[i]->setSize(btnW, btnH);
++            curY += btnH + gap;
++        }
++        this->onSelectionChange();
++        return;
++    }
+     const float height = (osu->getVirtScreenHeight() / (float)this->buttons.size());
+     const float half = (this->buttons.size() - 1) / 2.0f;
+ 
 diff --git a/src/App/Neomod/RankingScreen.cpp b/src/App/Neomod/RankingScreen.cpp
-index ab7ef24..cd6f0a7 100644
+index ab7ef24..1750fd1 100644
 --- a/src/App/Neomod/RankingScreen.cpp
 +++ b/src/App/Neomod/RankingScreen.cpp
-@@ -18,6 +18,7 @@
+@@ -1,5 +1,8 @@
+ // Copyright (c) 2016, PG, All rights reserved.
+ #include "RankingScreen.h"
++
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerResultsPauseStyle.h"
+ #include "Algorithms.h"
+ 
+ #include <array>
+@@ -18,6 +21,7 @@
  #include "CBaseUILabel.h"
  #include "CBaseUIScrollView.h"
  #include "Chat.h"
@@ -2058,7 +2133,7 @@ index ab7ef24..cd6f0a7 100644
  #include "OsuConVars.h"
  #include "Graphics.h"
  #include "Database.h"
-@@ -47,6 +48,7 @@
+@@ -47,6 +51,7 @@
  #include "SString.h"
  #include "SyncStoptoken.h"
  #include "SpectatorScreen.h"
@@ -2066,7 +2141,7 @@ index ab7ef24..cd6f0a7 100644
  #include "TooltipOverlay.h"
  #include "UI.h"
  #include "UIButton.h"
-@@ -59,6 +61,165 @@
+@@ -59,6 +64,165 @@
  namespace {
  constexpr vec2 RANKING_PANEL_STATS_SIZE{622, 505};
  
@@ -2232,7 +2307,7 @@ index ab7ef24..cd6f0a7 100644
  class RankingScreenIndexLabel final : public CBaseUILabel {
     public:
      RankingScreenIndexLabel() : CBaseUILabel(-1, 0, 0, 0, "", _("You achieved the #1 score on local rankings!")) {
-@@ -238,6 +399,13 @@ struct RankingScreen::RankingScreenImpl {
+@@ -238,6 +402,13 @@ struct RankingScreen::RankingScreenImpl {
          this->watch_btn->setClickCallback(SA::MakeDelegate<&RankingScreen::onWatchClicked>(parent));
          this->rankings->container.addBaseUIElement(this->watch_btn);
  
@@ -2246,7 +2321,7 @@ index ab7ef24..cd6f0a7 100644
          this->onlinePanel = new RankingScreenOnlinePanel();
          this->rankings->container.addBaseUIElement(this->onlinePanel);
  
-@@ -268,6 +436,8 @@ struct RankingScreen::RankingScreenImpl {
+@@ -268,6 +439,8 @@ struct RankingScreen::RankingScreenImpl {
  
      UIButton *retry_btn;
      UIButton *watch_btn;
@@ -2255,7 +2330,56 @@ index ab7ef24..cd6f0a7 100644
  
      RankingScreenOnlinePanel *onlinePanel;
      UIButton *like_btn;
-@@ -503,6 +673,11 @@ void RankingScreen::onRetryClicked() {
+@@ -302,6 +475,48 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
+ void RankingScreen::draw() {
+     if(!this->bVisible) return;
+ 
++    if(ThemeManager::isLazer()) {
++        const float dpiScale = Osu::getUIScale();
++        const float screenW = osu->getVirtScreenWidth();
++
++        if(cv::draw_rankingscreen_background_image.getBool()) {
++            osu->getBackgroundImageHandler()->draw(db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash));
++        }
++
++        const auto *diff = db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash);
++        const std::string title = diff ? std::string(diff->getTitle()) : std::string("Beatmap Results");
++        std::string sub;
++        if(diff) {
++            sub.append(diff->getArtist());
++            sub.append(" // ");
++            sub.append(diff->getDifficultyName());
++        }
++        const std::string &playerMeta = m_impl->storedScore.playerName;
++
++        LazerResultsPauseStyle::drawResultsHeader(osu->getTitleFont(), osu->getSubTitleFont(), title, sub, playerMeta,
++                                                  screenW, dpiScale);
++
++        const float cardW = Mc::min(640.0f * dpiScale, screenW * 0.56f);
++        const float cardH = 310.0f * dpiScale;
++        const float cardX = 36.0f * dpiScale;
++        const float cardY = LazerToolbar::HEIGHT + 96.0f * dpiScale;
++
++        const auto &sc = m_impl->storedScore;
++        const float acc = LiveScore::calculateAccuracy(sc.num300s, sc.num100s, sc.num50s, sc.numMisses) * 100.0f;
++        const float ppVal = static_cast<float>(sc.get_pp() > 0.0 ? sc.get_pp() : sc.ppv2_score);
++        LazerResultsPauseStyle::drawScorePanelCard(
++            osu->getTitleFont(), osu->getSubTitleFont(), cardX, cardY, cardW, cardH, static_cast<int>(m_impl->grade),
++            sc.score, acc, sc.comboMax, sc.num300s, sc.num100s, sc.num50s, sc.numMisses, ppVal,
++            m_impl->fUnstableRate, dpiScale);
++
++        if(m_impl->studioMiniCard->isVisible()) m_impl->studioMiniCard->draw();
++        if(m_impl->openStudioBtn->isVisible()) m_impl->openStudioBtn->draw();
++        m_impl->retry_btn->draw();
++        m_impl->watch_btn->draw();
++        if(this->backButton) this->backButton->draw();
++        return;
++    }
++
+     // draw background image
+     if(cv::draw_rankingscreen_background_image.getBool()) {
+         osu->getBackgroundImageHandler()->draw(db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash));
+@@ -503,6 +718,11 @@ void RankingScreen::onRetryClicked() {
  
  void RankingScreen::onWatchClicked() { Replay::load_and_watch(m_impl->storedScore); }
  
@@ -2267,7 +2391,7 @@ index ab7ef24..cd6f0a7 100644
  void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      m_impl->storedScore = newscore;
      auto &sc = m_impl->storedScore;
-@@ -547,6 +722,18 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -547,6 +767,18 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setGrade(sc.calculate_grade());
      this->setIndex(-1);
  
@@ -2286,7 +2410,38 @@ index ab7ef24..cd6f0a7 100644
      m_impl->fUnstableRate = sc.unstableRate;
      m_impl->fHitErrorAvgMin = sc.hitErrorAvgMin;
      m_impl->fHitErrorAvgMax = sc.hitErrorAvgMax;
-@@ -757,6 +944,27 @@ void RankingScreen::updateLayout() {
+@@ -698,6 +930,30 @@ void RankingScreen::updateLayout() {
+ 
+     this->setSize(osu->getVirtScreenSize());
+ 
++    if(ThemeManager::isLazer()) {
++        const float rightEdge = osu->getVirtScreenWidth() - 32.0f * dpiScale;
++        const float cardW = 248.0f * dpiScale;
++        const float cardH = 102.0f * dpiScale;
++        const float pad = 11.0f * dpiScale;
++        const float btnH = 32.0f * dpiScale;
++        const float cardX = rightEdge - cardW;
++        const float cardY = LazerToolbar::HEIGHT + 96.0f * dpiScale;
++
++        m_impl->studioMiniCard->setPos(cardX, cardY);
++        m_impl->studioMiniCard->setSize(cardW, cardH);
++
++        m_impl->openStudioBtn->setPos(cardX + pad, cardY + cardH - pad - btnH);
++        m_impl->openStudioBtn->setSize(cardW - pad * 2.f, btnH);
++
++        const float actionW = 160.0f * dpiScale;
++        const float actionH = 44.0f * dpiScale;
++        m_impl->retry_btn->setPos(rightEdge - actionW, cardY + cardH + 18.0f * dpiScale);
++        m_impl->retry_btn->setSize(actionW, actionH);
++        m_impl->watch_btn->setPos(rightEdge - actionW, cardY + cardH + 18.0f * dpiScale + actionH + 10.0f * dpiScale);
++        m_impl->watch_btn->setSize(actionW, actionH);
++        return;
++    }
++
+     m_impl->rankingTitle->setImage(osu->getSkin()->i_ranking_title);
+     m_impl->rankingTitle->setScale(Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale,
+                                    Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale);
+@@ -757,6 +1013,27 @@ void RankingScreen::updateLayout() {
  
      this->setGrade(m_impl->grade);
  
@@ -2456,7 +2611,7 @@ index f9aa6c9..d33b859 100644
      i32 y_total = 10.f * dpiScale;
      u32 nb_shown = 0;
 diff --git a/src/App/Neomod/SongBrowser/BottomBar.cpp b/src/App/Neomod/SongBrowser/BottomBar.cpp
-index 9b8623c..39fde45 100644
+index 9b8623c..f9ae833 100644
 --- a/src/App/Neomod/SongBrowser/BottomBar.cpp
 +++ b/src/App/Neomod/SongBrowser/BottomBar.cpp
 @@ -20,6 +20,8 @@
@@ -2521,7 +2676,7 @@ index 9b8623c..39fde45 100644
 +        static constexpr std::array<Color, 4> kColors = {rgb(0xEE3399), rgb(0x6644CC), rgb(0x00AA88), rgb(0x555555)};
 +        const f32 footerY = (f32)screen_size.y - Lazer::SongSelectStyle::FOOTER_HEIGHT;
 +        for(size_t i = 0; i < this->btns.size(); ++i) {
-+            const auto *btn = this->btns[i];
++            auto *btn = this->btns[i];
 +            if(btn == nullptr || !btn->isVisible()) continue;
 +            const char *lbl = i < kLabels.size() ? kLabels[i] : "Action";
 +            const Color col = i < kColors.size() ? kColors[i] : rgb(0xFF66AB);
@@ -3366,10 +3521,27 @@ index 361eabc..9ea2977 100644
      // debugging
      std::unique_ptr<UIDebug> debuglayer{nullptr};
 diff --git a/src/App/Neomod/UIRankingScreenRankingPanel.cpp b/src/App/Neomod/UIRankingScreenRankingPanel.cpp
-index ee8253e..937d221 100644
+index ee8253e..ae72f71 100644
 --- a/src/App/Neomod/UIRankingScreenRankingPanel.cpp
 +++ b/src/App/Neomod/UIRankingScreenRankingPanel.cpp
-@@ -66,8 +66,11 @@ void UIRankingScreenRankingPanel::draw() {
+@@ -1,6 +1,8 @@
+ // Copyright (c) 2016, PG, All rights reserved.
+ #include "UIRankingScreenRankingPanel.h"
+ 
++#include "Themes/ThemeManager.h"
++
+ #include "Engine.h"
+ #include "HUD.h"
+ #include "Osu.h"
+@@ -26,6 +28,7 @@ UIRankingScreenRankingPanel::UIRankingScreenRankingPanel() : CBaseUIImage("", 0,
+ }
+ 
+ void UIRankingScreenRankingPanel::draw() {
++    if(ThemeManager::isLazer()) return;
+     CBaseUIImage::draw();
+     if(!this->bVisible) return;
+ 
+@@ -66,8 +69,11 @@ void UIRankingScreenRankingPanel::draw() {
      this->drawHitImage(skin->i_hit0, scale, hitImageStartPos + hitGridOffsetX + hitGridOffsetY * 2.f);
  
      // draw numHits
@@ -3383,7 +3555,7 @@ index ee8253e..937d221 100644
  
      this->drawNumHits(this->iNum300s, scale, numHitStartPos);
      this->drawNumHits(this->iNum100s, scale, numHitStartPos + hitGridOffsetY);
-@@ -81,12 +84,12 @@ void UIRankingScreenRankingPanel::draw() {
+@@ -81,12 +87,12 @@ void UIRankingScreenRankingPanel::draw() {
      const int row4ImageOffset = (skin->version > 1.0f ? 20 : 8) - 20;
  
      // draw combo
@@ -3398,7 +3570,7 @@ index ee8253e..937d221 100644
                           (Osu::getUIScale(row4 + 10) + globalYOffset) * uiScale);
          HUD::drawComboSimple(this->iCombo, scale);
      }
-@@ -160,8 +163,7 @@ void UIRankingScreenRankingPanel::drawNumHits(int numHits, float scale, vec2 pos
+@@ -160,8 +166,7 @@ void UIRankingScreenRankingPanel::drawNumHits(int numHits, float scale, vec2 pos
      {
          g->scale(scale, scale);
          g->translate(this->getPos().x + Osu::getUIScale(pos.x) * uiScale,
