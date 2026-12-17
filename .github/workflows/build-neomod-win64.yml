@@ -138,8 +138,42 @@ jobs:
           name: DesgracadaoOsu-win64
           path: release-assets
 
-  publish-release:
+  sanity-test:
     needs: build
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out upstream sanity test harness
+        uses: actions/checkout@v6.0.1
+        with:
+          repository: neomodnet/neomod
+          ref: 0891d55b098ccd5969e8c65ca6fc8cbc3a039395
+          sparse-checkout: tests/sanity
+
+      - name: Download compiled release asset
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: DesgracadaoOsu-win64
+          path: release-assets
+
+      - name: Extract portable build
+        run: |
+          mkdir -p extracted
+          unzip -q release-assets/DesgracadaoOsu-win64.zip -d extracted
+          test -f extracted/neomod/neomod.exe
+
+      - name: Sanity test (SDL_gpu)
+        timeout-minutes: 10
+        run: python tests/sanity/run.py extracted/neomod/neomod.exe
+
+      - name: Sanity test (DirectX 11)
+        timeout-minutes: 10
+        run: python tests/sanity/run.py extracted/neomod/neomod.exe -- -dx11
+
+  publish-release:
+    needs: [build, sanity-test]
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
     permissions:

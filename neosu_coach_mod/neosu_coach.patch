@@ -1,4 +1,4 @@
-﻿diff --git a/src/App/AppRegistry.cpp b/src/App/AppRegistry.cpp
+diff --git a/src/App/AppRegistry.cpp b/src/App/AppRegistry.cpp
 index 0260a76..bd40e4c 100644
 --- a/src/App/AppRegistry.cpp
 +++ b/src/App/AppRegistry.cpp
@@ -2208,7 +2208,16 @@ diff --git a/src/App/Neomod/SpectatorScreen.h b/src/App/Neomod/SpectatorScreen.h
 index 03271a8..19626bb 100644
 --- a/src/App/Neomod/SpectatorScreen.h
 +++ b/src/App/Neomod/SpectatorScreen.h
-@@ -50,6 +50,7 @@ class SpectatorScreen final : public UIScreen {
+@@ -8,6 +8,8 @@
+ #include "MD5Hash.h"
+ #include "UIScreen.h"
+ 
++#include <optional>
++
+ class McFont;
+ class PauseButton;
+ class CBaseUILabel;
+@@ -50,6 +52,7 @@ class SpectatorScreen final : public UIScreen {
  
      // dedupes the OUTP_CANT_SPECTATE packet to one per failed map
      MD5Hash last_failed_map;
@@ -2363,7 +2372,15 @@ diff --git a/src/Platform/CrashHandler.cpp b/src/Platform/CrashHandler.cpp
 index 68b38c4..140e295 100644
 --- a/src/Platform/CrashHandler.cpp
 +++ b/src/Platform/CrashHandler.cpp
-@@ -318,7 +318,9 @@ EXCEPTION_POINTERS g_exceptionPointers;
+@@ -20,6 +20,7 @@ void init() {}
+ #include "fmt/format.h"
+ #include "neotrace/neotrace.h"
+ 
++#include <cstdio>
+ #include <string>
+ #include <string_view>
+ #include <vector>
+@@ -318,7 +319,9 @@ EXCEPTION_POINTERS g_exceptionPointers;
  EXCEPTION_RECORD g_exceptionRecord;
  CONTEXT g_context;
  
@@ -2374,7 +2391,7 @@ index 68b38c4..140e295 100644
      if(alreadyDumping()) {
          _exit(3);
      }
-@@ -339,7 +341,11 @@ void abort_handler(int /*signal*/) {
+@@ -339,7 +342,11 @@ void abort_handler(int /*signal*/) {
      _exit(3);
  }
  
@@ -2387,3 +2404,66 @@ index 68b38c4..140e295 100644
  
  void purecall_handler() {
      if(alreadyDumping()) {
+diff --git a/src/App/Neomod/Bancho.cpp b/src/App/Neomod/Bancho.cpp
+index 0e0d422..b97fb03 100644
+--- a/src/App/Neomod/Bancho.cpp
++++ b/src/App/Neomod/Bancho.cpp
+@@ -205,6 +205,22 @@ void BanchoState::initialize_neomod_server_session() {
+     }
+ }
+ 
++void BanchoState::initialize_desgracadao_session() {
++    cv::sv_allow_speed_override.setValue(1, true, CvarEditor::SERVER);
++
++    // Only unprotect difficulty/speed overrides; keep fun/cheat mods protected.
++    const auto to_unprotect = {
++        &cv::ar_override, &cv::ar_override_lock, &cv::ar_overridenegative,
++        &cv::od_override, &cv::od_override_lock,
++        &cv::cs_override, &cv::cs_overridenegative,
++        &cv::hp_override,
++    };
++
++    for(auto *cvar : to_unprotect) {
++        cvar->setServerProtected(CvarProtection::UNPROTECTED);
++    }
++}
++
+ bool BanchoState::are_settings_submittable() {
+     if(!cvars().areProtectedCvarsDefault()) return false;
+ 
+@@ -218,6 +234,9 @@ bool BanchoState::are_settings_submittable() {
+     if(!cv::sv_allow_speed_override.getBool()) {
+         f32 speed = cv::speed_override.getFloat();
+         if(speed != -1.f && speed != 0.75 && speed != 1.0 && speed != 1.5) return false;
++    } else {
++        f32 speed = cv::speed_override.getFloat();
++        if(speed != -1.f && (speed < 0.5f || speed > 2.0f)) return false;
+     }
+     return true;
+ }
+@@ -637,7 +656,12 @@ void BanchoState::handle_packet(PacketReader &packet) {
+             int protocol_version = packet.read<i32>();
+             if(protocol_version == 128) {
+                 BanchoState::initialize_neomod_server_session();
+-            } else if(protocol_version != 19) {
++            } else if(protocol_version == 19) {
++                std::string ep = SString::to_lower(BanchoState::endpoint);
++                if(ep == "desgracadaoosu.games" || ep.ends_with(".desgracadaoosu.games")) {
++                    BanchoState::initialize_desgracadao_session();
++                }
++            } else {
+                 std::string text{
+                     fmt::format("This server may use an unsupported protocol version ({}).", protocol_version)};
+                 ui->getNotificationOverlay()->addToast(std::move(text), ToastClr::ERROR);
+diff --git a/src/App/Neomod/Bancho.h b/src/App/Neomod/Bancho.h
+index fdf9f74..32a1a26 100644
+--- a/src/App/Neomod/Bancho.h
++++ b/src/App/Neomod/Bancho.h
+@@ -71,6 +71,7 @@ struct BanchoState final {
+     static std::string build_login_packet();
+     static void update_online_status(OnlineStatus new_status);
+     static void initialize_neomod_server_session();
++    static void initialize_desgracadao_session();
+     static void check_and_notify_nonsubmittable();
+ 
+     // cached uuid
