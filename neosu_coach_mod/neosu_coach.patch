@@ -21,7 +21,7 @@ index 0260a76..a03f8f3 100644
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
 diff --git a/src/App/Neomod/AboutScreen.cpp b/src/App/Neomod/AboutScreen.cpp
-index 7fbf2c8..8212108 100644
+index 7fbf2c8..45d49f8 100644
 --- a/src/App/Neomod/AboutScreen.cpp
 +++ b/src/App/Neomod/AboutScreen.cpp
 @@ -83,6 +83,14 @@ class ChangelogTitleLabel final : public CBaseUILabel {
@@ -52,7 +52,7 @@ index 7fbf2c8..8212108 100644
 +        R"cl(- Added "Show average frametime (ms)" option (hud_fps_avg_frametime) under Options -> Graphics for McOsu-style 1000 / FPS readout)cl",
 +        R"(- Fixed Exclusive Fullscreen vs. Borderless Windowed Fullscreen toggling in both directions via SDL_GetClosestFullscreenDisplayMode)",
 +        R"(- Isolated DrunkDeer HID discovery (setupapi.dll / hid.dll) into neomod_gamma.exe --find-drunkdeer to prevent Windows 11 mimalloc-redirect heap crashes while keeping full analog depth support)",
-+        R"(- Improved Spectator mode (osu!lazer-style): stays on the Spectator lobby screen with background and live status while the player is in Song Select/AFK instead of showing a black gameplay screen, shows a crisp buffering/paused progress card during playback, and clarifies beatmap version mismatches)",
++        R"(- Overhauled Spectator mode (osu!lazer-style): stays on the Spectator lobby screen while the player is in Song Select/AFK, fast-starts on the first frame bundle (including mid-play joins), shows a top live watching banner and crisp buffering/paused progress card, displays real spectator usernames + join/leave toasts for the spectated player, and clarifies beatmap version mismatches)",
 +    };
 +    changelogs.push_back(std::move(desgracadao_0_0_2_beta));
 +
@@ -74,7 +74,7 @@ index 7fbf2c8..8212108 100644
      v45_04.title = "45.04 (" CHANGELOG_TIMESTAMP ")";
      v45_04.changes = {
 diff --git a/src/App/Neomod/Bancho.cpp b/src/App/Neomod/Bancho.cpp
-index 0e0d422..7d73c95 100644
+index 0e0d422..82b3b43 100644
 --- a/src/App/Neomod/Bancho.cpp
 +++ b/src/App/Neomod/Bancho.cpp
 @@ -11,6 +11,7 @@
@@ -134,7 +134,29 @@ index 0e0d422..7d73c95 100644
              const Account *account = Accounts::find(BanchoState::endpoint);
              BanchoState::is_oauth = account && !account->oauth_token.empty();
  
-@@ -637,7 +659,12 @@ void BanchoState::handle_packet(PacketReader &packet) {
+@@ -405,6 +427,10 @@ void BanchoState::handle_packet(PacketReader &packet) {
+             if(Mc::ranges::find(BanchoState::spectators, spectator_id) == BanchoState::spectators.end()) {
+                 debugLog("Spectator joined: user id {:d}", spectator_id);
+                 BanchoState::spectators.push_back(spectator_id);
++                const UserInfo *spec = BANCHO::User::get_user_info(spectator_id, true);
++                const std::string name =
++                    (spec && !spec->name.empty()) ? spec->name : fmt::format("User #{}", spectator_id);
++                ui->getNotificationOverlay()->addToast(tformat("{:s} started spectating you", name), ToastClr::INFO);
+             }
+ 
+             break;
+@@ -416,6 +442,10 @@ void BanchoState::handle_packet(PacketReader &packet) {
+             if(it != BanchoState::spectators.end()) {
+                 debugLog("Spectator left: user id {:d}", spectator_id);
+                 BanchoState::spectators.erase(it);
++                const UserInfo *spec = BANCHO::User::get_user_info(spectator_id, false);
++                const std::string name =
++                    (spec && !spec->name.empty()) ? spec->name : fmt::format("User #{}", spectator_id);
++                ui->getNotificationOverlay()->addToast(tformat("{:s} stopped spectating you", name), ToastClr::INFO);
+             }
+ 
+             break;
+@@ -637,7 +667,12 @@ void BanchoState::handle_packet(PacketReader &packet) {
              int protocol_version = packet.read<i32>();
              if(protocol_version == 128) {
                  BanchoState::initialize_neomod_server_session();
@@ -161,7 +183,7 @@ index fdf9f74..32a1a26 100644
  
      // cached uuid
 diff --git a/src/App/Neomod/BeatmapInterface.cpp b/src/App/Neomod/BeatmapInterface.cpp
-index e8ac795..3ad1aa4 100644
+index e8ac795..0a83356 100644
 --- a/src/App/Neomod/BeatmapInterface.cpp
 +++ b/src/App/Neomod/BeatmapInterface.cpp
 @@ -10,6 +10,8 @@
@@ -324,7 +346,7 @@ index e8ac795..3ad1aa4 100644
          // back to the screen it was started from (see start()), closing what a screen switch closes
          ui->setScreen(ui->getActiveScreen());
          osu->updateConfineCursor();
-@@ -1560,25 +1623,59 @@ void BeatmapInterface::draw() {
+@@ -1560,25 +1623,60 @@ void BeatmapInterface::draw() {
      // draw background
      this->drawBackground();
  
@@ -340,8 +362,9 @@ index e8ac795..3ad1aa4 100644
 +    // draw loading / osu!lazer-style spectator buffering or paused card
 +    if(this->isLoading() || (this->kind == PlayKind::SPECTATE && this->spectate_pause)) {
 +        if(this->is_buffering || (this->kind == PlayKind::SPECTATE && this->spectate_pause)) {
-+            const f32 bufMax = Mc::max(1.f, cv::spec_buffer.getFloat());
-+            const i32 leeway = Mc::min(this->getSpectatingLeeway(), cv::spec_buffer.getInt());
++            const i32 effectiveBuf = Mc::max(400, Mc::min(cv::spec_buffer.getInt(), 1000));
++            const f32 bufMax = static_cast<f32>(effectiveBuf);
++            const i32 leeway = Mc::min(this->getSpectatingLeeway(), effectiveBuf);
 +            const f32 frac = Mc::clamp((f32)leeway / bufMax, 0.f, 1.f);
 +            const auto *info = BANCHO::User::get_user_info(BanchoState::spectated_player_id);
 +            const std::string playerName = (info && !info->name.empty()) ? info->name : std::string{"Player"};
@@ -400,7 +423,7 @@ index e8ac795..3ad1aa4 100644
  
              // draw the rest of the playfield while buffering/paused
          } else if(BanchoState::is_playing_a_multi_map() && !this->all_players_loaded) {
-@@ -2020,6 +2117,16 @@ void BeatmapInterface::update() {
+@@ -2020,6 +2118,16 @@ void BeatmapInterface::update() {
          return;
      }
  
@@ -417,7 +440,7 @@ index e8ac795..3ad1aa4 100644
      // @PPV3: also calculate live ppv3
      if(ui->getHUD()->getScoringMetric() == WinCondition::PP || cv::draw_statistics_pp.getBool() ||
         cv::draw_statistics_livestars.getBool()) {
-@@ -2137,6 +2244,21 @@ void BeatmapInterface::update2() {
+@@ -2137,6 +2245,21 @@ void BeatmapInterface::update2() {
          return;
      }
  
@@ -439,7 +462,7 @@ index e8ac795..3ad1aa4 100644
      // detect and handle music end (the music track's virtual time goes on past it until the last hitobject is done, plus
      // end_delay_time, because some beatmaps have hitobjects going until >= the exact end of the music ffs)
      if(!this->bIsWaiting && this->music.isReady()) {
-@@ -2662,6 +2784,10 @@ void BeatmapInterface::onModUpdate(bool rebuildSliderVertexBuffers, bool recompu
+@@ -2662,6 +2785,10 @@ void BeatmapInterface::onModUpdate(bool rebuildSliderVertexBuffers, bool recompu
      // Updates not just speed but also nightcore state
      this->setMusicSpeed(this->getSpeedMultiplier());
  
@@ -517,7 +540,7 @@ index 21f04e1..f33cc2f 100644
  
      BeatmapDifficulty *getBeatmapDifficulty(const MD5Hash &md5hash) const;
 diff --git a/src/App/Neomod/HUD.cpp b/src/App/Neomod/HUD.cpp
-index e634875..643df99 100644
+index e634875..15c3bc5 100644
 --- a/src/App/Neomod/HUD.cpp
 +++ b/src/App/Neomod/HUD.cpp
 @@ -16,6 +16,7 @@
@@ -547,7 +570,114 @@ index e634875..643df99 100644
      } else if(!cv::hud_shift_tab_toggles_everything.getBool()) {
          if(cv::draw_inputoverlay.getBool()) {
              const bool isAutoClicking = (osu->getModAuto() || osu->getModRelax());
-@@ -781,10 +794,13 @@ void HUD::drawFps() {
+@@ -366,28 +379,87 @@ void HUD::draw() {
+         (cv::skip_breaks_enabled.getBool() && pf->getCurrentHitObjectIndex() > 0)))
+         this->drawSkip();
+ 
+-    u32 nb_spectators =
+-        BanchoState::spectating ? BanchoState::fellow_spectators.size() : BanchoState::spectators.size();
++    const auto &spec_ids = BanchoState::spectating ? BanchoState::fellow_spectators : BanchoState::spectators;
++    const u32 nb_spectators = static_cast<u32>(spec_ids.size());
+     if(nb_spectators > 0 && cv::draw_spectator_list.getBool()) {
+-        // XXX: maybe draw player names? avatars?
+-        const std::string str = tformat("{} spectators", nb_spectators);
+-
+-        g->pushTransform();
+-        McFont *font = osu->getSongBrowserFont();
+-        const f32 height = roundf(osu->getVirtScreenHeight() * 0.07f);
+-        const f32 scale = (height / font->getHeight()) * 0.315f;
+-        g->scale(scale, scale);
+-        g->translate(30.f * scale, osu->getVirtScreenHeight() / 2.f - ((height * 2.5f) + font->getHeight() * scale));
+-
+-        if(cv::background_dim.getFloat() < 0.7f) {
+-            g->translate(1, 1);
+-            g->setColor(rgba(0x000000, 0x66));
+-            g->drawString(font, str);
+-            g->translate(-1, -1);
++        McFont *font = this->tempFont ? this->tempFont : engine->getDefaultFont();
++        const f32 s = Osu::getUIScale();
++        const f32 lineH = font->getHeight() + 4.f * s;
++        const f32 padX = 10.f * s;
++        const f32 padY = 8.f * s;
++        const std::string header = BanchoState::spectating ? tformat("Watching with ({}):", nb_spectators)
++                                                           : tformat("Spectators ({}):", nb_spectators);
++
++        std::vector<std::string> lines;
++        lines.reserve(Mc::min<size_t>(spec_ids.size(), 9) + 1);
++        lines.push_back(header);
++        const size_t maxNames = 8;
++        for(size_t i = 0; i < spec_ids.size() && i < maxNames; ++i) {
++            const UserInfo *u = BANCHO::User::get_user_info(static_cast<i32>(spec_ids[i]), true);
++            const std::string uname =
++                (u && !u->name.empty()) ? u->name : fmt::format("User #{}", spec_ids[i]);
++            lines.push_back(uname);
++        }
++        if(spec_ids.size() > maxNames) {
++            lines.push_back(fmt::format("+{} more", spec_ids.size() - maxNames));
++        }
++
++        f32 maxW = 0.f;
++        for(const auto &ln : lines) maxW = Mc::max(maxW, font->getStringWidth(ln));
++        const f32 boxW = padX * 2.f + maxW;
++        const f32 boxH = padY * 2.f + lineH * static_cast<f32>(lines.size());
++        const f32 boxX = 12.f * s;
++        const f32 boxY = osu->getVirtScreenHeight() * 0.5f - boxH * 0.5f - 90.f * s;
++
++        g->setColor(rgba(12, 16, 26, 175));
++        g->fillRoundedRect(vec2{boxX, boxY}, vec2{boxW, boxH}, (int)std::round(6.f * s));
++        g->setColor(rgba(255, 255, 255, 30));
++        g->drawRoundedRect(vec2{boxX, boxY}, vec2{boxW, boxH}, (int)std::round(6.f * s));
++
++        for(size_t i = 0; i < lines.size(); ++i) {
++            const Color col = (i == 0) ? rgb(0xff79c6) : rgb(0xf1f5f9);
++            g->pushTransform();
++            g->translate((i32)std::round(boxX + padX),
++                         (i32)std::round(boxY + padY + font->getHeight() + static_cast<f32>(i) * lineH));
++            g->drawString(font, lines[i], TextFX{.col_text = col, .offs_px = 1.f});
++            g->popTransform();
+         }
++    }
+ 
+-        g->setColor(Colors::WHITE);
+-        g->drawString(font, str);
++    // osu!lazer-style top live banner when spectating
++    if(BanchoState::spectating && pf && pf->getBeatmap()) {
++        const UserInfo *target = BANCHO::User::get_user_info(BanchoState::spectated_player_id, false);
++        const std::string targetName = (target && !target->name.empty()) ? target->name : osu->watched_user_name;
++        const auto *bm = pf->getBeatmap();
++        const std::string banner =
++            fmt::format("Watching {} play {} - {} [{}] live", targetName, bm->getArtist(), bm->getTitle(),
++                        bm->getDifficultyName());
++        McFont *font = this->tempFont ? this->tempFont : engine->getDefaultFont();
++        const f32 s = Osu::getUIScale();
++        const f32 padX = 14.f * s;
++        const f32 padY = 6.f * s;
++        const f32 dotSz = 7.f * s;
++        const f32 dotGap = 7.f * s;
++        const f32 textW = font->getStringWidth(banner);
++        const f32 maxBoxW = osu->getVirtScreenWidth() - 40.f * s;
++        const f32 boxW = Mc::min(maxBoxW, padX * 2.f + dotSz + dotGap + textW);
++        const f32 boxH = padY * 2.f + font->getHeight();
++        const f32 boxX = (osu->getVirtScreenWidth() - boxW) * 0.5f;
++        const f32 boxY = 12.f * s;
++
++        g->setColor(rgba(12, 16, 26, 185));
++        g->fillRoundedRect(vec2{boxX, boxY}, vec2{boxW, boxH}, (int)std::round(boxH * 0.5f));
++        g->setColor(rgba(255, 77, 166, 90));
++        g->drawRoundedRect(vec2{boxX, boxY}, vec2{boxW, boxH}, (int)std::round(boxH * 0.5f));
++
++        g->setColor(rgb(0xff4da6));
++        g->fillRoundedRect(vec2{boxX + padX, boxY + (boxH - dotSz) * 0.5f}, vec2{dotSz, dotSz},
++                           (int)std::round(dotSz * 0.5f));
++
++        g->pushTransform();
++        g->translate((i32)std::round(boxX + padX + dotSz + dotGap),
++                     (i32)std::round(boxY + padY + font->getHeight()));
++        g->drawString(font, banner, TextFX{.col_text = rgb(0xf8fafc), .offs_px = 1.f});
+         g->popTransform();
+     }
+ 
+@@ -781,10 +853,13 @@ void HUD::drawFps() {
          current_second = engine->getTime();
      }
  
@@ -562,7 +692,7 @@ index e634875..643df99 100644
      const std::string msString = fmt::format("{:.{}f} ms", frametime_ms, frametime_ms < 0.1 ? 2 : 1);
  
      const f32 dpiScale = Osu::getUIScale();
-@@ -825,9 +841,9 @@ void HUD::drawFps() {
+@@ -825,9 +900,9 @@ void HUD::drawFps() {
      {
          Color msColor{};
  
@@ -574,7 +704,7 @@ index e634875..643df99 100644
              msColor = rgb(0xdddd00);
          } else {
              const f32 pulse = std::abs(std::sin(engine->getTime() * 4));
-@@ -2659,6 +2675,178 @@ void HUD::resetHitErrorBar() { this->hiterrors.clear(); }
+@@ -2659,6 +2734,178 @@ void HUD::resetHitErrorBar() { this->hiterrors.clear(); }
  
  void HUD::resetInputOverlayTrail() {
      for(auto &blocks : this->inputOverlayTrails) blocks.clear();
@@ -2531,10 +2661,50 @@ index 58b6f54..866a7d8 100644
      // place, removed) onto its buttons, keeping the selection where possible
      void applyReconcile(const ReconcileResult &r);
 diff --git a/src/App/Neomod/SpectatorScreen.cpp b/src/App/Neomod/SpectatorScreen.cpp
-index 76ad793..84b245b 100644
+index 76ad793..5bdb53d 100644
 --- a/src/App/Neomod/SpectatorScreen.cpp
 +++ b/src/App/Neomod/SpectatorScreen.cpp
-@@ -240,26 +240,71 @@ void SpectatorScreen::controlClientState() {
+@@ -185,6 +185,17 @@ void SpectatorScreen::controlClientState() {
+     // TODO: instead of using cv::spec_buffer, we should dynamically change the buffer size
+     //       based on network ping & jitter (or even simply just expanding it when buffering)
+     if(osu->isInPlayMode()) {
++        const i32 effective_buf = Mc::max(400, Mc::min(cv::spec_buffer.getInt(), 1000));
++        // If joining mid-play, jump straight to the first received frame's timestamp (like osu!lazer SpectatorPlayer)
++        if(!map_iface->judge->replay.empty() && map_iface->is_buffering &&
++           map_iface->judge->replay.front().cur_music_pos > map_iface->getJudgeMusicPos() + 1500) {
++            const i32 startTarget = Mc::max(0, map_iface->judge->replay.front().cur_music_pos);
++            debugLog("Mid-play spectate join: jumping to first frame at {:d}ms", startTarget);
++            map_iface->judge->bTempSeekNF = true;
++            map_iface->seekMS(static_cast<u32>(startTarget));
++            return;
++        }
++
+         i32 leeway = map_iface->getSpectatingLeeway();
+         if(map_iface->is_buffering) {
+             // make sure music is actually paused
+@@ -194,7 +205,7 @@ void SpectatorScreen::controlClientState() {
+                 map_iface->bIsPaused = true;
+             }
+ 
+-            if(leeway >= cv::spec_buffer.getInt()) {
++            if(leeway >= effective_buf) {
+                 debugLog("UNPAUSING: leeway: {:d}, music pos: {:d}", leeway, map_iface->getJudgeMusicPos());
+                 osu->getMusicTrack()->play();
+                 map_iface->bIsPlaying = true;
+@@ -217,9 +228,10 @@ void SpectatorScreen::controlClientState() {
+ 
+         // make sure we're not too far behind the liveplay
+         if(!map_iface->judge->replay.empty()) {
+-            if(leeway > 2 * cv::spec_buffer.getInt()) {
++            const i32 catchupLimit = Mc::max(2500, 2 * cv::spec_buffer.getInt());
++            if(leeway > catchupLimit) {
+                 i32 target = Mc::max(map_iface->judge->replay.front().cur_music_pos,
+-                                     map_iface->judge->replay.back().cur_music_pos - cv::spec_buffer.getInt());
++                                     map_iface->judge->replay.back().cur_music_pos - effective_buf);
+                 debugLog("We're {:d}ms behind, seeking to catch up to player...",
+                          target - map_iface->getJudgeMusicPos());
+                 map_iface->judge->bTempSeekNF = true;
+@@ -240,26 +252,71 @@ void SpectatorScreen::controlClientState() {
                                    [&](const RemotePlayerUpdate &u) { return u.map_md5 == user_info->map_md5; });
      this->player_updates.erase(this->player_updates.begin(), it);
  
@@ -2617,7 +2787,7 @@ index 76ad793..84b245b 100644
      if(this->player_updates.empty()) return;
      const auto &update = this->player_updates[0];
  
-@@ -273,7 +318,10 @@ void SpectatorScreen::controlClientState() {
+@@ -273,7 +330,10 @@ void SpectatorScreen::controlClientState() {
              map_iface->judge->replay.clear();
              map_iface->score_frames.clear();
              map_iface->is_buffering = true;
@@ -2628,7 +2798,7 @@ index 76ad793..84b245b 100644
          } else {
              debugLog("Remote player seeked backwards, seeking to {:d}ms", target);
              map_iface->judge->bTempSeekNF = true;
-@@ -335,16 +383,29 @@ void SpectatorScreen::tick() {
+@@ -335,16 +395,29 @@ void SpectatorScreen::tick() {
      this->spectating->setText(tformat("Spectating {:s}", user_info->name));
  
      {
@@ -2666,7 +2836,7 @@ index 76ad793..84b245b 100644
          }
      }
  
-@@ -356,8 +417,12 @@ void SpectatorScreen::tick() {
+@@ -356,8 +429,12 @@ void SpectatorScreen::tick() {
              // this text shouldn't be visible, it's a failsafe in case we fucked up the complex db loading logic
              this->status->setText(tformat("Database not loaded, cannot install map"));
          } else if(fs.status == MapFetcher::Status::NotFound) {
