@@ -125,7 +125,7 @@ jobs:
           x86_64-w64-mingw32-clang++ -O2 -std=c++20 -municode -mwindows -Wall -Wextra \
             -o "$DIST_DIR/neomod_gamma.exe" \
             "$GITHUB_WORKSPACE/neosu_coach_mod/tools/neomod_gamma.cpp" \
-            -lgdi32 -luser32
+            -lgdi32 -luser32 -lshell32
 
           python3 "$GITHUB_WORKSPACE/neosu_coach_mod/scripts/package_release.py" \
             --dist "$DIST_DIR" \

@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <shellapi.h>
 
 #include <algorithm>
 #include <cmath>
@@ -151,14 +152,20 @@ int handleRestore(int argc, wchar_t **argv) {
 
 }  // namespace
 
-int wmain(int argc, wchar_t **argv) {
-    if(argc < 2) return 1;
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+    int argc = 0;
+    wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if(!argv || argc < 2) {
+        if(argv) LocalFree(argv);
+        return 1;
+    }
 
+    int rc = 1;
     if(std::wcscmp(argv[1], L"apply") == 0) {
-        return handleApply(argc, argv);
+        rc = handleApply(argc, argv);
+    } else if(std::wcscmp(argv[1], L"restore") == 0) {
+        rc = handleRestore(argc, argv);
     }
-    if(std::wcscmp(argv[1], L"restore") == 0) {
-        return handleRestore(argc, argv);
-    }
-    return 1;
+    LocalFree(argv);
+    return rc;
 }

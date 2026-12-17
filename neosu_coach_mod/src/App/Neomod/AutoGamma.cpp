@@ -1,9 +1,12 @@
 #include "AutoGamma.h"
 
-#include "Directories.h"
 #include "Environment.h"
+#include "FsPath.h"
 #include "Logging.h"
 #include "OsuConVars.h"
+#include "Paths.h"
+
+#include <fmt/format.h>
 
 #include <algorithm>
 #include <array>
@@ -238,10 +241,9 @@ void applyForGameplay(f32 effectiveAR) {
     const std::filesystem::path helperPath = resolveHelperPath();
     if(!helperPath.empty()) {
         const std::filesystem::path savedPath = resolveSavedRampPath();
-        const std::wstring args = L"apply " + quoteArg(deviceArgOrDefault(currentDevice)) + L" " +
-                                  std::to_wstring(static_cast<double>(gamma)) + L" " +
-                                  std::to_wstring(static_cast<double>(brightness)) + L" " +
-                                  std::to_wstring(static_cast<double>(contrast)) + L" " +
+        const std::string numStr = fmt::format("{:.4f} {:.4f} {:.4f}", gamma, brightness, contrast);
+        const std::wstring wNumStr(numStr.begin(), numStr.end());
+        const std::wstring args = L"apply " + quoteArg(deviceArgOrDefault(currentDevice)) + L" " + wNumStr + L" " +
                                   quoteArg(savedPath.wstring());
         if(spawnGammaHelper(helperPath, args, false)) {
             s_state.isApplied = true;
