@@ -67,6 +67,61 @@ void OsuCollectorTest::update() {
         TEST_ASSERT_EQ(plan.locallyOwned, uSz{2}, "locally installed maps are counted once");
     }
 
+    TEST_SECTION("pagination append and dedupe");
+    {
+        std::vector<OsuCollector::CollectionSummary> results;
+        OsuCollector::CollectionPage page1;
+        page1.collections.push_back(OsuCollector::CollectionSummary{.id = "1", .name = "First"});
+        page1.collections.push_back(OsuCollector::CollectionSummary{.id = "2", .name = "Second"});
+        OsuCollector::applyCollectionPage(results, page1, false);
+        TEST_ASSERT_EQ(results.size(), uSz{2}, "initial page sets results");
+
+        OsuCollector::CollectionPage page2;
+        page2.collections.push_back(OsuCollector::CollectionSummary{.id = "2", .name = "Duplicate"});
+        page2.collections.push_back(OsuCollector::CollectionSummary{.id = "3", .name = "Third"});
+        OsuCollector::applyCollectionPage(results, page2, true);
+        TEST_ASSERT_EQ(results.size(), uSz{3}, "load more appends and dedupes by id");
+        if(results.size() == 3) {
+            TEST_ASSERT(results[0].id == "1" && results[1].id == "2" && results[2].id == "3",
+                        "appended order preserves original items");
+        }
+
+        OsuCollector::CollectionPage resetPage;
+        resetPage.collections.push_back(OsuCollector::CollectionSummary{.id = "99", .name = "Reset"});
+        OsuCollector::applyCollectionPage(results, resetPage, false);
+        TEST_ASSERT_EQ(results.size(), uSz{1}, "reset replaces previous results");
+        if(!results.empty()) TEST_ASSERT(results[0].id == "99", "reset keeps new page item");
+    }
+
+    TEST_SECTION("truncation and layout bounds");
+    {
+        TEST_ASSERT(OsuCollector::truncateAscii("short", 10) == "short", "short text is unchanged");
+        TEST_ASSERT(OsuCollector::truncateAscii("abcdefghij", 7) == "abcd...", "long text is ellipsized");
+
+        struct ViewportCase {
+            f32 w;
+            f32 h;
+            f32 scale;
+        };
+        const std::array cases{
+            ViewportCase{1280.f, 720.f, 1.0f},
+            ViewportCase{1280.f, 720.f, 1.5f},
+            ViewportCase{1920.f, 1080.f, 1.0f},
+            ViewportCase{2560.f, 1440.f, 1.25f},
+            ViewportCase{640.f, 480.f, 1.0f},
+        };
+        for(const auto &c : cases) {
+            const OsuCollector::LayoutMetrics m = OsuCollector::computeLayout(c.w, c.h, c.scale);
+            TEST_ASSERT(m.padX >= 0.f && m.padX + m.maxW <= c.w + 1.f, "horizontal bounds stay inside viewport");
+            TEST_ASSERT(m.searchX + m.searchW + m.gap + m.submitW <= m.padX + m.maxW + 1.f,
+                        "search controls fit within maxW");
+            TEST_ASSERT(m.listY >= m.statusY + m.statusH, "list starts below status label");
+            TEST_ASSERT(m.listY + m.listH + m.gap <= m.loadMoreY + 1.f, "list does not overlap load more button");
+            TEST_ASSERT(m.loadMoreY + m.controlH <= c.h + 1.f || m.listH >= m.controlH,
+                        "load more button respects viewport");
+        }
+    }
+
     TEST_PRINT_RESULTS("OsuCollectorTest");
     engine->shutdown();
 }

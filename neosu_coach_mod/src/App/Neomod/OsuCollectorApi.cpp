@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -211,6 +212,64 @@ MergePlan planMerge(std::span<const MD5Hash> remoteChecksums,
         plan.additions.push_back(checksum);
     }
     return plan;
+}
+
+void applyCollectionPage(std::vector<CollectionSummary> &results, const CollectionPage &page, bool append) {
+    if(!append) {
+        results = page.collections;
+        return;
+    }
+
+    Hash::flat::set<std::string> seenIds;
+    seenIds.reserve(results.size() + page.collections.size());
+    for(const auto &existing : results) {
+        if(!existing.id.empty()) seenIds.emplace(existing.id);
+    }
+
+    for(const auto &item : page.collections) {
+        if(!item.id.empty() && !seenIds.emplace(item.id).second) continue;
+        results.push_back(item);
+    }
+}
+
+std::string truncateAscii(std::string_view text, size_t maxChars) {
+    if(text.size() <= maxChars) return std::string{text};
+    if(maxChars <= 3) return std::string(maxChars, '.');
+    std::string out;
+    out.reserve(maxChars);
+    out.append(text.substr(0, maxChars - 3));
+    out.append("...");
+    return out;
+}
+
+LayoutMetrics computeLayout(f32 width, f32 height, f32 scale) {
+    LayoutMetrics m;
+    const f32 safeScale = std::max(scale, 0.5f);
+    const f32 safeW = std::max(width, 320.f);
+    const f32 safeH = std::max(height, 240.f);
+
+    m.maxW = std::max(280.f, std::min(safeW - 40.f * safeScale, 1180.f * safeScale));
+    m.padX = std::round((safeW - m.maxW) * 0.5f);
+    m.gap = std::round(8.f * safeScale);
+    m.controlH = std::round(36.f * safeScale);
+    m.headerH = std::round(60.f * safeScale);
+
+    m.tabY = m.headerH + std::round(14.f * safeScale);
+    m.tabW = std::round(std::clamp(m.maxW * 0.14f, 64.f * safeScale, 110.f * safeScale));
+    m.submitW = std::round(std::clamp(m.maxW * 0.10f, 52.f * safeScale, 82.f * safeScale));
+    m.searchX = m.padX + 3.f * (m.tabW + m.gap) + m.gap;
+    m.searchW = std::max(40.f * safeScale, m.padX + m.maxW - m.searchX - m.submitW - m.gap);
+
+    m.destinationY = m.tabY + m.controlH + std::round(10.f * safeScale);
+    m.statusY = m.destinationY + m.controlH + std::round(6.f * safeScale);
+    m.statusH = std::round(24.f * safeScale);
+
+    m.listY = m.statusY + m.statusH + std::round(8.f * safeScale);
+    const f32 bottomPad = std::round(14.f * safeScale);
+    m.loadMoreY = std::max(m.listY + m.controlH + m.gap, safeH - bottomPad - m.controlH);
+    m.listH = std::max(m.controlH, m.loadMoreY - m.gap - m.listY);
+    m.rowH = std::round(std::clamp(44.f * safeScale, 32.f * safeScale, 52.f * safeScale));
+    return m;
 }
 
 }  // namespace OsuCollector

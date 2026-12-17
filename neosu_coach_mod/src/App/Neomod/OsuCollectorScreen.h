@@ -4,11 +4,12 @@
 #include "OsuCollectorApi.h"
 #include "ScreenBackable.h"
 
-#include <array>
 #include <optional>
 #include <string>
+#include <vector>
 
 class CBaseUILabel;
+class CBaseUIScrollView;
 class CBaseUITextbox;
 class UIButton;
 class UIContextMenu;
@@ -27,7 +28,7 @@ class OsuCollectorScreen final : public ScreenBackable {
     void openFrom(UIScreen *returnTo);
 
    private:
-    static constexpr size_t ROW_COUNT{8};
+    static constexpr u32 PAGE_SIZE{8};
 
     struct DetailParseResult {
         bool success{false};
@@ -78,6 +79,7 @@ class OsuCollectorScreen final : public ScreenBackable {
     UIButton *searchSubmitButton{nullptr};
     UIButton *destinationButton{nullptr};
     UIButton *loadMoreButton{nullptr};
-    std::array<UIButton *, ROW_COUNT> rowButtons{};
+    CBaseUIScrollView *listScrollView{nullptr};
+    std::vector<UIButton *> rowButtons;
     UIContextMenu *destinationMenu{nullptr};
 };

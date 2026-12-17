@@ -45,6 +45,26 @@ struct MergePlan {
     size_t locallyOwned{0};
 };
 
+struct LayoutMetrics {
+    f32 padX{0.f};
+    f32 maxW{0.f};
+    f32 gap{0.f};
+    f32 controlH{0.f};
+    f32 headerH{0.f};
+    f32 tabY{0.f};
+    f32 tabW{0.f};
+    f32 searchX{0.f};
+    f32 searchW{0.f};
+    f32 submitW{0.f};
+    f32 destinationY{0.f};
+    f32 statusY{0.f};
+    f32 statusH{0.f};
+    f32 listY{0.f};
+    f32 listH{0.f};
+    f32 rowH{0.f};
+    f32 loadMoreY{0.f};
+};
+
 [[nodiscard]] std::string buildListUrl(Feed feed, std::string_view search, std::string_view cursor,
                                        u32 perPage = 20);
 [[nodiscard]] std::string buildDetailUrl(std::string_view id);
@@ -52,6 +72,9 @@ struct MergePlan {
 [[nodiscard]] bool isValidMd5(std::string_view checksum) noexcept;
 [[nodiscard]] bool parseCollectionPage(std::string_view json, CollectionPage &out, std::string *error = nullptr);
 [[nodiscard]] bool parseCollectionDetail(std::string_view json, CollectionDetail &out, std::string *error = nullptr);
+void applyCollectionPage(std::vector<CollectionSummary> &results, const CollectionPage &page, bool append);
+[[nodiscard]] std::string truncateAscii(std::string_view text, size_t maxChars);
+[[nodiscard]] LayoutMetrics computeLayout(f32 width, f32 height, f32 scale);
 
 [[nodiscard]] MergePlan planMerge(std::span<const MD5Hash> remoteChecksums,
                                   const Hash::flat::set<MD5Hash> &destinationChecksums,
