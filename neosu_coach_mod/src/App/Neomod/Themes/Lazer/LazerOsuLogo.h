@@ -19,6 +19,7 @@ class LazerOsuLogo {
 
     LazerOsuLogo();
     void update(float dt, vec2 center, float baseRadius, bool isHovered);
+    void drawVisualisation(vec2 center, float baseRadius, float alpha = 1.0f);
     void draw(vec2 center, float baseRadius, float alpha = 1.0f);
     void triggerClick();
     void triggerBeat(bool isKiai);
@@ -36,7 +37,6 @@ class LazerOsuLogo {
     void updateVisualisation(float dt);
     void drawDisc(vec2 center, float radius, float alpha);
     void drawTriangles(vec2 center, float radius, float alpha);
-    void drawVisualisation(vec2 center, float radius, float alpha);
     void drawRings(vec2 center, float radius, float alpha);
 
     std::array<float, VIS_BARS> visBins{};

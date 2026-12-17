@@ -182,6 +182,18 @@ void LazerButtonSystem::rebuildButtons() {
             this->setState(State::Multi);
         };
         this->buttons.push_back(multi);
+
+        Button collector;
+        collector.id = "collector";
+        collector.icon = Icons::TROPHY;
+        collector.label = "collector";
+        collector.color = rgb(255, 102, 171);
+        collector.onClick = []() {
+            static Sound *s = loadLazerSound("lazer/button-default-select.wav", "LAZER_SND_BTN_DEF");
+            playLazerSound(s);
+            if(ui && ui->getOsuCollectorScreen()) ui->getOsuCollectorScreen()->openFrom(ui->getActiveScreen());
+        };
+        this->buttons.push_back(collector);
     } else if(this->state == State::Multi) {
         Button back;
         back.id = "back";
@@ -370,8 +382,10 @@ void LazerButtonSystem::draw(vec2 logoCenter, float logoRadius, float alpha) {
             rightX += bw;
         }
 
-        // Left-edge drop shadow
-        this->drawParallelogram(bx - 6.0f, topY, 6.0f, areaH, rgba(0x000000, 0.22f * alpha));
+        // Multi-step soft left-edge drop shadow
+        this->drawParallelogram(bx - 12.0f, topY, 4.0f, areaH, rgba(0x000000, 0.05f * alpha));
+        this->drawParallelogram(bx - 8.0f, topY, 4.0f, areaH, rgba(0x000000, 0.11f * alpha));
+        this->drawParallelogram(bx - 4.0f, topY, 4.0f, areaH, rgba(0x000000, 0.19f * alpha));
 
         // Main parallelogram
         Color col = b.color;
@@ -395,41 +409,48 @@ void LazerButtonSystem::draw(vec2 logoCenter, float logoRadius, float alpha) {
             g->setBlendMode(DrawBlendMode::ALPHA);
         }
 
-        // Icon + Label with 1px dark drop shadow
+        // Icon + Label with crisp osu!lazer proportions & drop shadow
         const float bounceY = -this->beatBounce * 3.0f;
         if(iconFont != nullptr && b.icon != 0) {
+            const float iconScale = 0.96f;
             const std::string iconStr = UniString::to_utf8(std::u32string_view{&b.icon, 1});
-            const float iw = iconFont->getStringWidth(iconStr);
+            const float iw = iconFont->getStringWidth(iconStr) * iconScale;
+            const float ih = iconFont->getHeight() * iconScale;
             const float ix = contentCenterX - iw * 0.5f + WEDGE_WIDTH * 0.5f;
-            const float iy = topY + areaH * 0.42f + bounceY;
+            const float iy = topY + areaH * 0.44f + ih * 0.25f + bounceY;
 
-            g->setColor(rgba(0x000000, 0.55f * alpha));
+            g->setColor(rgba(0x000000, 0.45f * alpha));
             g->pushTransform();
-            g->translate(ix + 1.0f, iy + 1.0f);
+            g->scale(iconScale, iconScale);
+            g->translate(ix + 1.5f, iy + 1.5f);
             g->drawString(iconFont, iconStr);
             g->popTransform();
 
             g->setColor(rgba(0xFFFFFF, alpha));
             g->pushTransform();
+            g->scale(iconScale, iconScale);
             g->translate(ix, iy);
             g->drawString(iconFont, iconStr);
             g->popTransform();
         }
 
         if(font != nullptr && !b.label.empty()) {
+            const float labelScale = 0.86f;
             const std::string &labelStr = b.label;
-            const float tw = font->getStringWidth(labelStr);
-            const float tx = contentCenterX - tw * 0.5f + WEDGE_WIDTH * 0.5f;
-            const float ty = topY + areaH * 0.78f;
+            const float tw = font->getStringWidth(labelStr) * labelScale;
+            const float tx = contentCenterX - tw * 0.5f + WEDGE_WIDTH * 0.4f;
+            const float ty = topY + areaH * 0.84f;
 
-            g->setColor(rgba(0x000000, 0.55f * alpha));
+            g->setColor(rgba(0x000000, 0.45f * alpha));
             g->pushTransform();
-            g->translate(tx + 1.0f, ty + 1.0f);
+            g->scale(labelScale, labelScale);
+            g->translate(tx + 1.5f, ty + 1.5f);
             g->drawString(font, labelStr);
             g->popTransform();
 
             g->setColor(rgba(0xFFFFFF, alpha));
             g->pushTransform();
+            g->scale(labelScale, labelScale);
             g->translate(tx, ty);
             g->drawString(font, labelStr);
             g->popTransform();

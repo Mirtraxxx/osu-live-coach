@@ -193,25 +193,44 @@ void LazerMainMenu::drawTipDisplay(float w, float h) {
     McFont *font = osu->getSubTitleFont();
     if(font == nullptr) return;
 
-    static const char *TIPS[] = {
+    static const char *TIPS_INITIAL[] = {
         "Click the osu! logo to begin",
-        "Press Esc to return to the previous menu",
-        "Use F10 to toggle mouse buttons in gameplay",
-        "Press Ctrl+O anytime to open settings"
+        "Press Ctrl+O anytime to open settings",
+        "Switch themes live between Lazer and Neomod in Settings",
+        "Use F1-F5 or Z/X/C/V/B to control music playback"
     };
-    const std::string tip = TIPS[this->tipIndex % 4];
-    const float tw = font->getStringWidth(tip);
-    const float tx = (w - tw) * 0.5f;
-    const float ty = h - 36.0f;
+    static const char *TIPS_OPEN[] = {
+        "Press Esc to return to the previous menu",
+        "Press Ctrl+O anytime to open settings",
+        "Switch themes live between Lazer and Neomod in Settings",
+        "Browse curated map packs anytime in osu!Collector"
+    };
+    const bool isInitial = this->isInInitialState();
+    const std::string tip = isInitial ? TIPS_INITIAL[this->tipIndex % 4] : TIPS_OPEN[this->tipIndex % 4];
+    const float scale = 0.76f;
+    const float tw = font->getStringWidth(tip) * scale;
+    const float th = font->getHeight() * scale;
+    const float pillW = tw + 32.0f;
+    const float pillH = 26.0f;
+    const float pillX = (w - pillW) * 0.5f;
+    const float pillY = h - 42.0f;
 
-    g->setColor(rgba(0x000000, 0.35f));
+    g->setColor(rgba(0x000000, 0.34f));
+    g->fillRectf(pillX, pillY, pillW, pillH);
+
+    const float tx = (w - tw) * 0.5f;
+    const float ty = pillY + (pillH + th) * 0.5f - 2.0f;
+
+    g->setColor(rgba(0x000000, 0.45f));
     g->pushTransform();
+    g->scale(scale, scale);
     g->translate(tx + 1.0f, ty + 1.0f);
     g->drawString(font, tip);
     g->popTransform();
 
-    g->setColor(rgba(0xFFFFFF, 0.65f));
+    g->setColor(rgba(0xFFFFFF, 0.82f));
     g->pushTransform();
+    g->scale(scale, scale);
     g->translate(tx, ty);
     g->drawString(font, tip);
     g->popTransform();
@@ -223,28 +242,54 @@ void LazerMainMenu::drawSongTicker(float w, float /*h*/) {
     McFont *font = osu->getSubTitleFont();
     if(font == nullptr || bm == nullptr) return;
 
-    std::string text;
-    text.reserve(bm->getArtist().size() + 3 + bm->getTitle().size());
-    text.append(bm->getArtist());
-    text.append(" - ");
-    text.append(bm->getTitle());
-    if(text.size() <= 3) return;
+    const std::string title(bm->getTitle());
+    const std::string artist(bm->getArtist());
+    if(title.empty() && artist.empty()) return;
 
-    const float tw = font->getStringWidth(text);
-    const float tx = w - tw - 20.0f;
-    const float ty = LazerToolbar::HEIGHT + 24.0f;
+    const float topBase = this->isInInitialState() ? 28.0f : (LazerToolbar::HEIGHT + 28.0f);
+    const float rightEdge = w - 18.0f;
 
-    g->setColor(rgba(0x000000, 0.45f));
-    g->pushTransform();
-    g->translate(tx + 1.0f, ty + 1.0f);
-    g->drawString(font, text);
-    g->popTransform();
+    if(!title.empty()) {
+        const float titleScale = 1.02f;
+        const float tw = font->getStringWidth(title) * titleScale;
+        const float tx = rightEdge - tw;
+        const float ty = topBase;
 
-    g->setColor(rgba(0xFFFFFF, 0.85f));
-    g->pushTransform();
-    g->translate(tx, ty);
-    g->drawString(font, text);
-    g->popTransform();
+        g->setColor(rgba(0x000000, 0.45f));
+        g->pushTransform();
+        g->scale(titleScale, titleScale);
+        g->translate(tx + 1.5f, ty + 1.5f);
+        g->drawString(font, title);
+        g->popTransform();
+
+        g->setColor(rgba(0xFFFFFF, 0.95f));
+        g->pushTransform();
+        g->scale(titleScale, titleScale);
+        g->translate(tx, ty);
+        g->drawString(font, title);
+        g->popTransform();
+    }
+
+    if(!artist.empty()) {
+        const float artistScale = 0.74f;
+        const float aw = font->getStringWidth(artist) * artistScale;
+        const float ax = rightEdge - aw;
+        const float ay = topBase + 21.0f;
+
+        g->setColor(rgba(0x000000, 0.45f));
+        g->pushTransform();
+        g->scale(artistScale, artistScale);
+        g->translate(ax + 1.0f, ay + 1.0f);
+        g->drawString(font, artist);
+        g->popTransform();
+
+        g->setColor(rgba(0xE8E8E8, 0.78f));
+        g->pushTransform();
+        g->scale(artistScale, artistScale);
+        g->translate(ax, ay);
+        g->drawString(font, artist);
+        g->popTransform();
+    }
 }
 
 void LazerMainMenu::draw() {
@@ -255,6 +300,9 @@ void LazerMainMenu::draw() {
     this->drawBackground(w, h);
     this->drawFountains(w, h);
     this->drawSideFlashes(w, h);
+
+    // Draw FFT halo BEHIND ButtonArea so bars never bleed over button labels
+    this->logo.drawVisualisation(logoCenter, this->logoRadiusAnim, 1.0f);
 
     // Draw ButtonArea BEFORE OsuLogo so shrunk logo sits cleanly on top of tucked inner edges
     this->buttons.draw(logoCenter, this->logoRadiusAnim, 1.0f);
