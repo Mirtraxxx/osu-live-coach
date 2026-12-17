@@ -49,7 +49,7 @@ index 7fbf2c8..35ecf12 100644
 +        R"(- Replaced the Windows app icon (.exe, taskbar, shortcut) and Discord Rich Presence icon with the new D! Neon Pro emblem while keeping the original Main Menu logo intact)",
 +        R"(- Updated Discord Rich Presence to display "neomod - <server>" (e.g. "neomod - desgracadaoosu.games") while connected)",
 +        R"(- Added strictly permission-gated in-game right-click menus: "Manage permissions" on online users (Moderator/Admin/Developer only) and "Manage ranked status" on online beatmaps (Nominator/Mod/Admin/Developer only))",
-+        R"(- Added "Show average frametime (ms)" option (hud_fps_avg_frametime) under Options -> Graphics for McOsu-style 1000 / FPS readout)",
++        R"cl(- Added "Show average frametime (ms)" option (hud_fps_avg_frametime) under Options -> Graphics for McOsu-style 1000 / FPS readout)cl",
 +        R"(- Fixed Exclusive Fullscreen vs. Borderless Windowed Fullscreen toggling in both directions via SDL_GetClosestFullscreenDisplayMode)",
 +        R"(- Isolated DrunkDeer HID discovery (setupapi.dll / hid.dll) into neomod_gamma.exe --find-drunkdeer to prevent Windows 11 mimalloc-redirect heap crashes while keeping full analog depth support)",
 +        R"(- Improved Spectator feedback to show a clear beatmap version mismatch message when a player uses an edited/different .osu file)",
