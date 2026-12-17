@@ -1,4 +1,4 @@
-diff --git a/src/App/AppRegistry.cpp b/src/App/AppRegistry.cpp
+﻿diff --git a/src/App/AppRegistry.cpp b/src/App/AppRegistry.cpp
 index 0260a76..bd40e4c 100644
 --- a/src/App/AppRegistry.cpp
 +++ b/src/App/AppRegistry.cpp
@@ -19,7 +19,7 @@ index 0260a76..bd40e4c 100644
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
 diff --git a/src/App/Neomod/BeatmapInterface.cpp b/src/App/Neomod/BeatmapInterface.cpp
-index e8ac795..5a64a8f 100644
+index e8ac795..243905f 100644
 --- a/src/App/Neomod/BeatmapInterface.cpp
 +++ b/src/App/Neomod/BeatmapInterface.cpp
 @@ -10,6 +10,8 @@
@@ -84,25 +84,29 @@ index e8ac795..5a64a8f 100644
  bool BeatmapInterface::watch(const FinishedScore &score, u32 start_ms) {
      if(score.replay.size() < 3) {
          // Replay is invalid
-@@ -769,6 +803,9 @@ bool BeatmapInterface::start() {
+@@ -769,6 +803,11 @@ bool BeatmapInterface::start() {
      osu->updateConfineCursor();
      osu->updateWindowsKeyDisable();
  
-+    AutoGamma::applyForGameplay(this->getApproachRateForSpeedMultiplier());
-+    DrunkDeerAnalog::beginPlayRecording(this->beatmap->getMD5());
++    if(this->kind == PlayKind::PLAY && this->beatmap != nullptr) {
++        AutoGamma::applyForGameplay(this->getApproachRateForSpeedMultiplier());
++        DrunkDeerAnalog::beginPlayRecording(this->beatmap->getMD5());
++    }
 +
      if(cv::mod_fposu.getBool() && cv::fposu_center_cursor_on_start.getBool() &&
         !(env->isCursorVisible() || !env->isCursorInWindow() || !env->winFocused())) {
          osu->getFPoSu()->resetCamera();
-@@ -797,6 +834,7 @@ void BeatmapInterface::actualRestart() {
+@@ -797,6 +836,9 @@ void BeatmapInterface::actualRestart() {
  
      // reset everything
      this->resetScore();
-+    DrunkDeerAnalog::beginPlayRecording(this->beatmap->getMD5());
++    if(this->kind == PlayKind::PLAY && this->beatmap != nullptr) {
++        DrunkDeerAnalog::beginPlayRecording(this->beatmap->getMD5());
++    }
      this->judge->reset(-1000);
      ui->getHUD()->resetHitErrorBar();
      this->smoke.clear();
-@@ -829,6 +867,9 @@ void BeatmapInterface::actualRestart() {
+@@ -829,6 +871,9 @@ void BeatmapInterface::actualRestart() {
      // reset position
      this->seekToStart(std::exchange(this->bIsRestartScheduledQuick, false));
      this->bWasSeekFrame = true;
@@ -112,7 +116,7 @@ index e8ac795..5a64a8f 100644
  
      this->bIsPlaying = true;
  }
-@@ -972,12 +1013,15 @@ void BeatmapInterface::pause(bool quitIfWaiting) {
+@@ -972,12 +1017,15 @@ void BeatmapInterface::pause(bool quitIfWaiting) {
  }
  
  void BeatmapInterface::stop(bool quit) {
@@ -128,7 +132,7 @@ index e8ac795..5a64a8f 100644
          osu->setShouldPauseBGThreads(false);
          return;
      }
-@@ -986,8 +1030,15 @@ void BeatmapInterface::stop(bool quit) {
+@@ -986,8 +1034,15 @@ void BeatmapInterface::stop(bool quit) {
      this->bIsPaused = false;
      this->bContinueScheduled = false;
  
@@ -145,7 +149,7 @@ index e8ac795..5a64a8f 100644
          score = this->replay_data;
      } else if(BanchoState::is_playing_a_multi_map()) {
          score = ui->getRoomScreen()->get_approximate_score();
-@@ -996,6 +1047,10 @@ void BeatmapInterface::stop(bool quit) {
+@@ -996,6 +1051,10 @@ void BeatmapInterface::stop(bool quit) {
          score = this->saveAndSubmitScore(quit);
      }
  
@@ -156,7 +160,7 @@ index e8ac795..5a64a8f 100644
      // Auto mod was "temporary" since it was set from Ctrl+Clicking a map, not from the mod selector
      if(osu->bModAutoTemp) {
          auto *btnAuto = ui->getModSelector()->getGridButton(ModSelector::AUTO_POS);
-@@ -1007,7 +1062,7 @@ void BeatmapInterface::stop(bool quit) {
+@@ -1007,7 +1066,7 @@ void BeatmapInterface::stop(bool quit) {
  
      // (outside of a room there is nothing else that a session could be for, so whatever is left of one ends
      // here as well)
@@ -165,7 +169,7 @@ index e8ac795..5a64a8f 100644
          end_play_mod_session();
      }
  
-@@ -1021,7 +1076,11 @@ void BeatmapInterface::stop(bool quit) {
+@@ -1021,7 +1080,11 @@ void BeatmapInterface::stop(bool quit) {
      this->unloadObjects();
      cvars().clearLayer(CvarEditor::CONTEXT);
  
@@ -178,7 +182,7 @@ index e8ac795..5a64a8f 100644
          // back to the screen it was started from (see start()), closing what a screen switch closes
          ui->setScreen(ui->getActiveScreen());
          osu->updateConfineCursor();
-@@ -2020,6 +2079,16 @@ void BeatmapInterface::update() {
+@@ -2020,6 +2083,16 @@ void BeatmapInterface::update() {
          return;
      }
  
@@ -195,7 +199,7 @@ index e8ac795..5a64a8f 100644
      // @PPV3: also calculate live ppv3
      if(ui->getHUD()->getScoringMetric() == WinCondition::PP || cv::draw_statistics_pp.getBool() ||
         cv::draw_statistics_livestars.getBool()) {
-@@ -2137,6 +2206,21 @@ void BeatmapInterface::update2() {
+@@ -2137,6 +2210,21 @@ void BeatmapInterface::update2() {
          return;
      }
  
@@ -217,13 +221,12 @@ index e8ac795..5a64a8f 100644
      // detect and handle music end (the music track's virtual time goes on past it until the last hitobject is done, plus
      // end_delay_time, because some beatmaps have hitobjects going until >= the exact end of the music ffs)
      if(!this->bIsWaiting && this->music.isReady()) {
-@@ -2662,6 +2746,11 @@ void BeatmapInterface::onModUpdate(bool rebuildSliderVertexBuffers, bool recompu
+@@ -2662,6 +2750,10 @@ void BeatmapInterface::onModUpdate(bool rebuildSliderVertexBuffers, bool recompu
      // Updates not just speed but also nightcore state
      this->setMusicSpeed(this->getSpeedMultiplier());
  
-+    if(this->bIsPlaying) {
++    if(this->bIsPlaying && this->kind == PlayKind::PLAY && this->beatmap != nullptr) {
 +        AutoGamma::applyForGameplay(this->getApproachRateForSpeedMultiplier());
-+    DrunkDeerAnalog::beginPlayRecording(this->beatmap->getMD5());
 +    }
 +
      // recalculate slider vertexbuffers
@@ -2162,6 +2165,57 @@ index 58b6f54..866a7d8 100644
      // the carousel follows the db: mirrors what a Database::reconcileFolder did to a set (created, updated in
      // place, removed) onto its buttons, keeping the selection where possible
      void applyReconcile(const ReconcileResult &r);
+diff --git a/src/App/Neomod/SpectatorScreen.cpp b/src/App/Neomod/SpectatorScreen.cpp
+index 76ad793..e13c8fe 100644
+--- a/src/App/Neomod/SpectatorScreen.cpp
++++ b/src/App/Neomod/SpectatorScreen.cpp
+@@ -254,12 +254,22 @@ void SpectatorScreen::controlClientState() {
+             auto *diff = map_fetcher.result();
+             map_fetcher.clear();
+             ui->getSongBrowser()->onDifficultySelected(diff, false);
++            this->last_spectated_mods = user_info->mods;
+             osu->getMapInterface()->spectate();
+         }
+     }
+ 
+     // we'll assume we are in gameplay and only process 1 non-standard frame per tick for sanity
+-    if(!osu->isInPlayMode()) return;
++    if(!osu->isInPlayMode()) {
++        this->last_spectated_mods.reset();
++        return;
++    }
++
++    if(!this->last_spectated_mods.has_value() || *this->last_spectated_mods != user_info->mods) {
++        this->last_spectated_mods = user_info->mods;
++        Replay::Mods::use(Replay::Mods::from_legacy(user_info->mods), true);
++        map_iface->onModUpdate(true, true);
++    }
+     if(this->player_updates.empty()) return;
+     const auto &update = this->player_updates[0];
+ 
+@@ -273,7 +283,10 @@ void SpectatorScreen::controlClientState() {
+             map_iface->judge->replay.clear();
+             map_iface->score_frames.clear();
+             map_iface->is_buffering = true;
++            this->last_spectated_mods = user_info->mods;
++            Replay::Mods::use(Replay::Mods::from_legacy(user_info->mods), true);
+             map_iface->restart(true);
++            map_iface->onModUpdate(true, true);
+         } else {
+             debugLog("Remote player seeked backwards, seeking to {:d}ms", target);
+             map_iface->judge->bTempSeekNF = true;
+diff --git a/src/App/Neomod/SpectatorScreen.h b/src/App/Neomod/SpectatorScreen.h
+index 03271a8..19626bb 100644
+--- a/src/App/Neomod/SpectatorScreen.h
++++ b/src/App/Neomod/SpectatorScreen.h
+@@ -50,6 +50,7 @@ class SpectatorScreen final : public UIScreen {
+ 
+     // dedupes the OUTP_CANT_SPECTATE packet to one per failed map
+     MD5Hash last_failed_map;
++    std::optional<LegacyFlags> last_spectated_mods;
+ };
+ 
+ namespace Spectating {
 diff --git a/src/App/Neomod/UI.cpp b/src/App/Neomod/UI.cpp
 index 0e14933..6faadb1 100644
 --- a/src/App/Neomod/UI.cpp
@@ -2305,3 +2359,31 @@ index ee8253e..937d221 100644
          HUD::drawComboSimple(numHits, scale);
      }
      g->popTransform();
+diff --git a/src/Platform/CrashHandler.cpp b/src/Platform/CrashHandler.cpp
+index 68b38c4..140e295 100644
+--- a/src/Platform/CrashHandler.cpp
++++ b/src/Platform/CrashHandler.cpp
+@@ -318,7 +318,9 @@ EXCEPTION_POINTERS g_exceptionPointers;
+ EXCEPTION_RECORD g_exceptionRecord;
+ CONTEXT g_context;
+ 
+-void abort_handler(int /*signal*/) {
++void abort_handler(int sig) {
++    debugLog("CrashHandler: abort_handler(sig={}) invoked", sig);
++    std::fflush(nullptr);
+     if(alreadyDumping()) {
+         _exit(3);
+     }
+@@ -339,7 +341,11 @@ void abort_handler(int /*signal*/) {
+     _exit(3);
+ }
+ 
+-void terminate_handler() { abort_handler(SIGABRT); }
++void terminate_handler() {
++    debugLog("CrashHandler: std::terminate() invoked");
++    std::fflush(nullptr);
++    abort_handler(SIGABRT);
++}
+ 
+ void purecall_handler() {
+     if(alreadyDumping()) {
