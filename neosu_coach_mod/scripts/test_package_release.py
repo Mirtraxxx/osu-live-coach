@@ -20,6 +20,7 @@ class PackageReleaseTests(unittest.TestCase):
             dist = root / "dist"
             (dist / "bin").mkdir(parents=True)
             (dist / "bin" / "neomod.exe").write_bytes(b"test executable")
+            (dist / "neomod_gamma.exe").write_bytes(b"test helper executable")
             (dist / "cfg").mkdir()
             (dist / "cfg" / "underride.cfg").write_text(
                 "osu_folder D:/local/path\nname Local User\n", encoding="utf-8"
@@ -54,6 +55,7 @@ class PackageReleaseTests(unittest.TestCase):
             with zipfile.ZipFile(zip_path) as archive:
                 names = set(archive.namelist())
                 self.assertIn("neomod/bin/neomod.exe", names)
+                self.assertIn("neomod/neomod_gamma.exe", names)
                 self.assertIn("neomod/cfg/underride.cfg", names)
                 self.assertEqual(
                     archive.read("neomod/cfg/underride.cfg").decode("utf-8"),

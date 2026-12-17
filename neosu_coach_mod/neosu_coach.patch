@@ -1287,7 +1287,7 @@ index 67802b1..5896806 100644
      PinButton *pinButton;
      SeekBar *seekBar;
 diff --git a/src/App/Neomod/OptionsOverlay.cpp b/src/App/Neomod/OptionsOverlay.cpp
-index ff072b2..62c066e 100644
+index ff072b2..b5e345b 100644
 --- a/src/App/Neomod/OptionsOverlay.cpp
 +++ b/src/App/Neomod/OptionsOverlay.cpp
 @@ -161,6 +161,7 @@ struct OptionsOverlayImpl final {
@@ -1372,24 +1372,21 @@ index ff072b2..62c066e 100644
      UIButton *resetAllKeyBindingsButton = this->addButton(_("Reset all key bindings"));
      resetAllKeyBindingsButton->setColor(rgb(0xd90000));
      resetAllKeyBindingsButton->setClickCallback(
-@@ -3247,6 +3287,30 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
+@@ -3247,6 +3287,27 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
      }
  }
  
 +void OptionsOverlayImpl::onBorderlessFullscreenChange(CBaseUICheckbox *checkbox) {
 +    this->onCheckboxChange(checkbox);
 +
-+    if(checkbox->isChecked()) {
-+        if(cv::fullscreen.getBool() || env->winFullscreened()) {
-+            // refresh fullscreen so the borderless state applies cleanly
-+            env->disableFullscreen();
-+            env->enableFullscreen();
-+        } else {
-+            env->enableFullscreen();
-+            if(this->fullscreenCheckbox != nullptr) this->fullscreenCheckbox->setChecked(true, false);
-+        }
-+    } else if(env->winFullscreened() && !cv::fullscreen.getBool()) {
++    if(cv::fullscreen.getBool() || env->winFullscreened()) {
++        // refresh fullscreen so the borderless/exclusive state applies cleanly in both directions
 +        env->disableFullscreen();
++        env->syncWindow();
++        env->enableFullscreen();
++    } else if(checkbox->isChecked()) {
++        env->enableFullscreen();
++        if(this->fullscreenCheckbox != nullptr) this->fullscreenCheckbox->setChecked(true, false);
 +    }
 +
 +    // and update reset button as usual
@@ -1403,7 +1400,7 @@ index ff072b2..62c066e 100644
  void OptionsOverlayImpl::onDPIScalingChange(CBaseUICheckbox *checkbox) {
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(checkbox);
-@@ -3861,6 +3925,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
+@@ -3861,6 +3922,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
      }
  }
  
@@ -2561,3 +2558,32 @@ index 68b38c4..1c54593 100644
  
  void purecall_handler() {
      if(alreadyDumping()) {
+diff --git a/src/Platform/Environment.cpp b/src/Platform/Environment.cpp
+index 1d972f1..d40d787 100644
+--- a/src/Platform/Environment.cpp
++++ b/src/Platform/Environment.cpp
+@@ -1260,8 +1260,22 @@ void Environment::enableFullscreen() {
+     if(changeBorderlessBeforeFullscreen) {
+         SDL_SetWindowBordered(m_window, false);
+     }
+-    // some weird hack that apparently makes this behave better on macos?
+-    SDL_SetWindowFullscreenMode(m_window, nullptr);
++    const SDL_DisplayMode *targetMode = nullptr;
++    SDL_DisplayMode closestMode{};
++    if constexpr(!Env::cfg(OS::WASM)) {
++        if(!cv::fullscreen_windowed_borderless.getBool()) {
++            SDL_DisplayID displayID = SDL_GetDisplayForWindow(m_window);
++            if(displayID == 0) displayID = SDL_GetPrimaryDisplay();
++            if(displayID != 0) {
++                const SDL_DisplayMode *desktopMode = SDL_GetDesktopDisplayMode(displayID);
++                if(desktopMode && SDL_GetClosestFullscreenDisplayMode(displayID, desktopMode->w, desktopMode->h,
++                                                                      desktopMode->refresh_rate, true, &closestMode)) {
++                    targetMode = &closestMode;
++                }
++            }
++        }
++    }
++    SDL_SetWindowFullscreenMode(m_window, targetMode);
+ 
+     if(!SDL_SetWindowFullscreen(m_window, true)) {
+         debugLog("Failed to enable fullscreen: {:s}", SDL_GetError());

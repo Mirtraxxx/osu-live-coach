@@ -283,131 +283,6 @@ void writeRunToDisk(const AnalogRunData &run) {
 
 #ifdef MCENGINE_PLATFORM_WINDOWS
 
-constexpr USHORT DRUNKDEER_VID = 0x352D;
-constexpr USHORT DRUNKDEER_USAGE_PAGE = 0xFF00;
-constexpr USHORT DRUNKDEER_REPORT_LEN = 64;
-constexpr DWORD WIN_DIGCF_PRESENT = 0x00000002;
-constexpr DWORD WIN_DIGCF_DEVICEINTERFACE = 0x00000010;
-constexpr LONG WIN_HIDP_STATUS_SUCCESS = 0x00110000L;
-
-using HDEVINFO_T = HANDLE;
-
-struct SpDeviceInterfaceData {
-    DWORD cbSize;
-    GUID InterfaceClassGuid;
-    DWORD Flags;
-    ULONG_PTR Reserved;
-};
-
-#pragma pack(push, 8)
-struct SpDeviceInterfaceDetailDataW64 {
-    DWORD cbSize;
-    WCHAR DevicePath[1];
-};
-#pragma pack(pop)
-
-#pragma pack(push, 1)
-struct SpDeviceInterfaceDetailDataW32 {
-    DWORD cbSize;
-    WCHAR DevicePath[1];
-};
-#pragma pack(pop)
-
-using SpDeviceInterfaceDetailDataW =
-    std::conditional_t<sizeof(void *) == 8, SpDeviceInterfaceDetailDataW64, SpDeviceInterfaceDetailDataW32>;
-
-struct HiddAttributes {
-    ULONG Size;
-    USHORT VendorID;
-    USHORT ProductID;
-    USHORT VersionNumber;
-};
-
-struct HidpCaps {
-    USHORT Usage;
-    USHORT UsagePage;
-    USHORT InputReportByteLength;
-    USHORT OutputReportByteLength;
-    USHORT FeatureReportByteLength;
-    USHORT Reserved[17];
-    USHORT NumberLinkCollectionNodes;
-    USHORT NumberInputButtonCaps;
-    USHORT NumberInputValueCaps;
-    USHORT NumberInputDataIndices;
-    USHORT NumberOutputButtonCaps;
-    USHORT NumberOutputValueCaps;
-    USHORT NumberOutputDataIndices;
-    USHORT NumberFeatureButtonCaps;
-    USHORT NumberFeatureValueCaps;
-    USHORT NumberFeatureDataIndices;
-};
-
-struct HidApi {
-    HMODULE hidDll{nullptr};
-    HMODULE setupDll{nullptr};
-
-    void(__stdcall *pHidD_GetHidGuid)(GUID *HidGuid){nullptr};
-    BOOLEAN(__stdcall *pHidD_GetAttributes)(HANDLE HidDeviceObject, HiddAttributes *Attributes){nullptr};
-    BOOLEAN(__stdcall *pHidD_GetPreparsedData)(HANDLE HidDeviceObject, void **PreparsedData){nullptr};
-    BOOLEAN(__stdcall *pHidD_FreePreparsedData)(void *PreparsedData){nullptr};
-    LONG(__stdcall *pHidP_GetCaps)(void *PreparsedData, HidpCaps *Capabilities){nullptr};
-
-    HDEVINFO_T(__stdcall *pSetupDiGetClassDevsW)(const GUID *ClassGuid, PCWSTR Enumerator, HWND hwndParent,
-                                                 DWORD Flags){nullptr};
-    BOOL(__stdcall *pSetupDiEnumDeviceInterfaces)(HDEVINFO_T DeviceInfoSet, void *DeviceInfoData,
-                                                  const GUID *InterfaceClassGuid, DWORD MemberIndex,
-                                                  SpDeviceInterfaceData *DeviceInterfaceData){nullptr};
-    BOOL(__stdcall *pSetupDiGetDeviceInterfaceDetailW)(HDEVINFO_T DeviceInfoSet,
-                                                      SpDeviceInterfaceData *DeviceInterfaceData,
-                                                      SpDeviceInterfaceDetailDataW *DeviceInterfaceDetailData,
-                                                      DWORD DeviceInterfaceDetailDataSize, DWORD *RequiredSize,
-                                                      void *DeviceInfoData){nullptr};
-    BOOL(__stdcall *pSetupDiDestroyDeviceInfoList)(HDEVINFO_T DeviceInfoSet){nullptr};
-
-    bool load() {
-        if(this->hidDll != nullptr && this->setupDll != nullptr) return true;
-        this->hidDll = LoadLibraryW(L"hid.dll");
-        this->setupDll = LoadLibraryW(L"setupapi.dll");
-        if(!this->hidDll || !this->setupDll) {
-            unload();
-            return false;
-        }
-
-        auto loadProc = [](HMODULE mod, const char *name, auto &fnOut) -> bool {
-            fnOut = reinterpret_cast<std::remove_reference_t<decltype(fnOut)>>(GetProcAddress(mod, name));
-            return fnOut != nullptr;
-        };
-
-        const bool ok =
-            loadProc(this->hidDll, "HidD_GetHidGuid", this->pHidD_GetHidGuid) &&
-            loadProc(this->hidDll, "HidD_GetAttributes", this->pHidD_GetAttributes) &&
-            loadProc(this->hidDll, "HidD_GetPreparsedData", this->pHidD_GetPreparsedData) &&
-            loadProc(this->hidDll, "HidD_FreePreparsedData", this->pHidD_FreePreparsedData) &&
-            loadProc(this->hidDll, "HidP_GetCaps", this->pHidP_GetCaps) &&
-            loadProc(this->setupDll, "SetupDiGetClassDevsW", this->pSetupDiGetClassDevsW) &&
-            loadProc(this->setupDll, "SetupDiEnumDeviceInterfaces", this->pSetupDiEnumDeviceInterfaces) &&
-            loadProc(this->setupDll, "SetupDiGetDeviceInterfaceDetailW", this->pSetupDiGetDeviceInterfaceDetailW) &&
-            loadProc(this->setupDll, "SetupDiDestroyDeviceInfoList", this->pSetupDiDestroyDeviceInfoList);
-
-        if(!ok) {
-            unload();
-            return false;
-        }
-        return true;
-    }
-
-    void unload() {
-        if(this->hidDll) {
-            FreeLibrary(this->hidDll);
-            this->hidDll = nullptr;
-        }
-        if(this->setupDll) {
-            FreeLibrary(this->setupDll);
-            this->setupDll = nullptr;
-        }
-    }
-};
-
 struct PeakTracker {
     f32 peak{0.f};
     u64 holdStartMS{0};
@@ -438,61 +313,99 @@ std::atomic<bool> s_running{false};
 std::atomic<bool> s_stopRequested{false};
 HANDLE s_stopEvent{nullptr};
 
-[[nodiscard]] HANDLE openDrunkDeerDevice(const HidApi &api) {
-    GUID hidGuid{};
-    api.pHidD_GetHidGuid(&hidGuid);
+[[nodiscard]] std::wstring getHelperExePath() {
+    wchar_t exePath[MAX_PATH]{};
+    const DWORD len = GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+    if(len == 0 || len >= MAX_PATH) return {};
+    std::filesystem::path p(exePath);
+    p.replace_filename(L"neomod_gamma.exe");
+    return p.wstring();
+}
 
-    HDEVINFO_T devInfo = api.pSetupDiGetClassDevsW(&hidGuid, nullptr, nullptr, WIN_DIGCF_PRESENT | WIN_DIGCF_DEVICEINTERFACE);
-    if(devInfo == INVALID_HANDLE_VALUE) return INVALID_HANDLE_VALUE;
-
-    HANDLE matchedHandle = INVALID_HANDLE_VALUE;
-    SpDeviceInterfaceData ifData{};
-    ifData.cbSize = sizeof(SpDeviceInterfaceData);
-
-    for(DWORD idx = 0; api.pSetupDiEnumDeviceInterfaces(devInfo, nullptr, &hidGuid, idx, &ifData); ++idx) {
-        DWORD reqSize = 0;
-        api.pSetupDiGetDeviceInterfaceDetailW(devInfo, &ifData, nullptr, 0, &reqSize, nullptr);
-        if(reqSize < sizeof(SpDeviceInterfaceDetailDataW) || reqSize > 4096) continue;
-
-        std::vector<u8> buf(reqSize, 0);
-        auto *detail = reinterpret_cast<SpDeviceInterfaceDetailDataW *>(buf.data());
-        detail->cbSize = sizeof(SpDeviceInterfaceDetailDataW);
-        if(!api.pSetupDiGetDeviceInterfaceDetailW(devInfo, &ifData, detail, reqSize, nullptr, nullptr)) continue;
-
-        HANDLE probe = CreateFileW(detail->DevicePath, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-                                   0, nullptr);
-        if(probe == INVALID_HANDLE_VALUE) continue;
-
-        bool match = false;
-        HiddAttributes attrs{};
-        attrs.Size = sizeof(HiddAttributes);
-        if(api.pHidD_GetAttributes(probe, &attrs) && attrs.VendorID == DRUNKDEER_VID) {
-            void *ppData = nullptr;
-            if(api.pHidD_GetPreparsedData(probe, &ppData) && ppData != nullptr) {
-                HidpCaps caps{};
-                if(api.pHidP_GetCaps(ppData, &caps) == WIN_HIDP_STATUS_SUCCESS) {
-                    if(caps.UsagePage == DRUNKDEER_USAGE_PAGE && caps.InputReportByteLength == DRUNKDEER_REPORT_LEN &&
-                       caps.OutputReportByteLength == DRUNKDEER_REPORT_LEN) {
-                        match = true;
-                    }
-                }
-                api.pHidD_FreePreparsedData(ppData);
-            }
+[[nodiscard]] HANDLE openDrunkDeerDevice() {
+    const std::wstring helperPath = getHelperExePath();
+    const DWORD attrs = helperPath.empty() ? INVALID_FILE_ATTRIBUTES : GetFileAttributesW(helperPath.c_str());
+    if(attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+        static bool s_loggedMissingHelper = false;
+        if(!s_loggedMissingHelper) {
+            s_loggedMissingHelper = true;
+            debugLog("DrunkDeerAnalog: neomod_gamma.exe missing; skipping HID discovery");
         }
-        CloseHandle(probe);
-
-        if(match) {
-            matchedHandle = CreateFileW(detail->DevicePath, GENERIC_READ | GENERIC_WRITE,
-                                        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-                                        FILE_FLAG_OVERLAPPED, nullptr);
-            if(matchedHandle != INVALID_HANDLE_VALUE) {
-                break;
-            }
-        }
+        return INVALID_HANDLE_VALUE;
     }
 
-    api.pSetupDiDestroyDeviceInfoList(devInfo);
-    return matchedHandle;
+    SECURITY_ATTRIBUTES sa{};
+    sa.nLength = sizeof(SECURITY_ATTRIBUTES);
+    sa.bInheritHandle = TRUE;
+    sa.lpSecurityDescriptor = nullptr;
+
+    HANDLE hReadPipe = nullptr;
+    HANDLE hWritePipe = nullptr;
+    if(!CreatePipe(&hReadPipe, &hWritePipe, &sa, 0)) {
+        return INVALID_HANDLE_VALUE;
+    }
+    SetHandleInformation(hReadPipe, HANDLE_FLAG_INHERIT, 0);
+
+    STARTUPINFOW si{};
+    si.cb = sizeof(STARTUPINFOW);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = INVALID_HANDLE_VALUE;
+    si.hStdOutput = hWritePipe;
+    si.hStdError = INVALID_HANDLE_VALUE;
+
+    PROCESS_INFORMATION pi{};
+    std::wstring cmdLine = L"\"" + helperPath + L"\" --find-drunkdeer";
+    const BOOL created = CreateProcessW(helperPath.c_str(), cmdLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
+                                        nullptr, nullptr, &si, &pi);
+
+    // Close write end in parent before reading so ReadFile sees EOF when child exits.
+    CloseHandle(hWritePipe);
+
+    if(!created) {
+        CloseHandle(hReadPipe);
+        return INVALID_HANDLE_VALUE;
+    }
+
+    HANDLE waitHandles[2] = {s_stopEvent, pi.hProcess};
+    const DWORD waitRes = WaitForMultipleObjects(2, waitHandles, FALSE, 3000);
+    if(waitRes != WAIT_OBJECT_0 + 1) {
+        TerminateProcess(pi.hProcess, 1);
+        CloseHandle(pi.hProcess);
+        CloseHandle(pi.hThread);
+        CloseHandle(hReadPipe);
+        return INVALID_HANDLE_VALUE;
+    }
+
+    DWORD exitCode = 1;
+    GetExitCodeProcess(pi.hProcess, &exitCode);
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+
+    std::string utf8Path;
+    char buf[512];
+    DWORD bytesRead = 0;
+    while(ReadFile(hReadPipe, buf, sizeof(buf), &bytesRead, nullptr) && bytesRead > 0) {
+        utf8Path.append(buf, bytesRead);
+    }
+    CloseHandle(hReadPipe);
+
+    if(exitCode != 0) return INVALID_HANDLE_VALUE;
+
+    while(!utf8Path.empty() &&
+          (utf8Path.back() == '\r' || utf8Path.back() == '\n' || utf8Path.back() == ' ' || utf8Path.back() == '\0')) {
+        utf8Path.pop_back();
+    }
+    if(utf8Path.empty()) return INVALID_HANDLE_VALUE;
+
+    const int wideLen =
+        MultiByteToWideChar(CP_UTF8, 0, utf8Path.data(), static_cast<int>(utf8Path.size()), nullptr, 0);
+    if(wideLen <= 0) return INVALID_HANDLE_VALUE;
+
+    std::wstring widePath(static_cast<size_t>(wideLen), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, utf8Path.data(), static_cast<int>(utf8Path.size()), widePath.data(), wideLen);
+
+    return CreateFileW(widePath.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                       OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
 }
 
 enum class IoResult : u8 { OK, TIMEOUT, STOP_SIGNALED, IO_ERROR };
@@ -556,18 +469,11 @@ enum class IoResult : u8 { OK, TIMEOUT, STOP_SIGNALED, IO_ERROR };
 }
 
 void readerThreadMain() {
-    HidApi api;
-    if(!api.load()) {
-        debugLog("DrunkDeerAnalog: failed to load hid.dll or setupapi.dll");
-        return;
-    }
-
     HANDLE writeEvt = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     HANDLE readEvt = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if(!writeEvt || !readEvt) {
         if(writeEvt) CloseHandle(writeEvt);
         if(readEvt) CloseHandle(readEvt);
-        api.unload();
         return;
     }
 
@@ -608,7 +514,7 @@ void readerThreadMain() {
         }
 
         if(hDev == INVALID_HANDLE_VALUE) {
-            hDev = openDrunkDeerDevice(api);
+            hDev = openDrunkDeerDevice();
             if(hDev == INVALID_HANDLE_VALUE) {
                 WaitForSingleObject(s_stopEvent, 2500);
                 continue;
@@ -717,7 +623,6 @@ void readerThreadMain() {
     closeDevice();
     CloseHandle(writeEvt);
     CloseHandle(readEvt);
-    api.unload();
 }
 
 #endif  // MCENGINE_PLATFORM_WINDOWS
