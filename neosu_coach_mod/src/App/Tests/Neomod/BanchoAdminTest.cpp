@@ -16,7 +16,7 @@ BanchoAdminTest::BanchoAdminTest() : App() {
     const std::string np = BanchoAdmin::formatNowPlayingAction(
         "desgracadaoosu.games", 12345, 67890, "osu", "xi", "FREEDOM DiVE", "FOUR DIMENSIONS");
     assert(np ==
-           "\x01ACTION is listening to [https://osu.desgracadaoosu.games/beatmapsets/12345#/osu/67890 "
+           "\x01" "ACTION is listening to [https://osu.desgracadaoosu.games/beatmapsets/12345#/osu/67890 "
            "xi - FREEDOM DiVE [FOUR DIMENSIONS]]\x01");
 
     // 3. BanchoBot command formatters

@@ -121,7 +121,7 @@ void BanchoAdminOverlay::updateInput(CBaseUIEventCtx &c) {
     const bool justClicked = leftDown && !this->wasLeftDown;
     this->wasLeftDown = leftDown;
 
-    if(justClicked && c.propagate_clicks) {
+    if(justClicked && !c.mouse_consumed()) {
         const vec2 pos = mouse->getPos();
         const Rect modal = this->getModalRect();
         if(!modal.contains(pos)) {
@@ -133,8 +133,7 @@ void BanchoAdminOverlay::updateInput(CBaseUIEventCtx &c) {
         }
     }
 
-    c.propagate_clicks = false;
-    c.propagate_hover = false;
+    c.consume_mouse();
 }
 
 void BanchoAdminOverlay::onKeyDown(KeyboardEvent &e) {

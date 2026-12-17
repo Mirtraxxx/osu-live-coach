@@ -2438,7 +2438,7 @@ index 58b6f54..866a7d8 100644
      // place, removed) onto its buttons, keeping the selection where possible
      void applyReconcile(const ReconcileResult &r);
 diff --git a/src/App/Neomod/SpectatorScreen.cpp b/src/App/Neomod/SpectatorScreen.cpp
-index 76ad793..e13c8fe 100644
+index 76ad793..6ca6365 100644
 --- a/src/App/Neomod/SpectatorScreen.cpp
 +++ b/src/App/Neomod/SpectatorScreen.cpp
 @@ -254,12 +254,22 @@ void SpectatorScreen::controlClientState() {
@@ -2476,6 +2476,21 @@ index 76ad793..e13c8fe 100644
          } else {
              debugLog("Remote player seeked backwards, seeking to {:d}ms", target);
              map_iface->judge->bTempSeekNF = true;
+@@ -356,8 +369,12 @@ void SpectatorScreen::tick() {
+             // this text shouldn't be visible, it's a failsafe in case we fucked up the complex db loading logic
+             this->status->setText(tformat("Database not loaded, cannot install map"));
+         } else if(fs.status == MapFetcher::Status::NotFound) {
+-            // TODO: more detailed error message
+-            this->status->setText(tformat("Failed to download Beatmap #{:d} :(", user_info->map_id));
++            if(fs.why == MapFetcher::Why::Mismatch) {
++                this->status->setText(tformat("Beatmap #{:d} version mismatch (player has an edited/different .osu)",
++                                              user_info->map_id));
++            } else {
++                this->status->setText(tformat("Failed to download Beatmap #{:d} :(", user_info->map_id));
++            }
+ 
+             if(user_info->map_md5 != this->last_failed_map) {
+                 Packet packet;
 diff --git a/src/App/Neomod/SpectatorScreen.h b/src/App/Neomod/SpectatorScreen.h
 index 03271a8..11beec8 100644
 --- a/src/App/Neomod/SpectatorScreen.h

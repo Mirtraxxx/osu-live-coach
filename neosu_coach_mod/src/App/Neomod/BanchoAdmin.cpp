@@ -32,7 +32,7 @@ std::string sanitizeBanchoUsername(std::string_view username) {
 
 std::string formatNowPlayingAction(std::string_view domain, i32 setId, i32 beatmapId, std::string_view modeStr,
                                    std::string_view artist, std::string_view title, std::string_view version) {
-    return fmt::format("\x01ACTION is listening to [https://osu.{:s}/beatmapsets/{:d}#/{:s}/{:d} {:s} - {:s} [{:s}]]\x01",
+    return fmt::format("\x01" "ACTION is listening to [https://osu.{:s}/beatmapsets/{:d}#/{:s}/{:d} {:s} - {:s} [{:s}]]\x01",
                        domain, setId, modeStr, beatmapId, artist, title, version);
 }
 
