@@ -644,7 +644,7 @@ index 49f0e7c..7fd6220 100644
 +    CoachLiveTelemetry coachTelemetry;
  };
 diff --git a/src/App/Neomod/MainMenu.cpp b/src/App/Neomod/MainMenu.cpp
-index 6a65d7d..3b5c3c2 100644
+index 6a65d7d..8eebd5b 100644
 --- a/src/App/Neomod/MainMenu.cpp
 +++ b/src/App/Neomod/MainMenu.cpp
 @@ -1,5 +1,6 @@
@@ -844,7 +844,8 @@ index 6a65d7d..3b5c3c2 100644
  
      // update and focus handling
      UIScreen::updateInput(c);
-@@ -982,6 +1059,11 @@ void MainMenu::updateInput(CBaseUIEventCtx &c) {
+@@ -981,7 +1058,12 @@ void MainMenu::updateInput(CBaseUIEventCtx &c) {
+     this->updateAvailableButton->updateInput(c);
  }
  
 +bool MainMenu::isLazerInitialState() const {
@@ -856,7 +857,7 @@ index 6a65d7d..3b5c3c2 100644
      if(db->isFinished() && !db->getBeatmapSets().empty() && ui->getSongBrowser()->isCarouselBuilt()) {
          if(ui->getSongBrowser()->selectRandomBeatmap()) {
              this->playPickFromStart();
-@@ -1063,6 +1141,7 @@ void MainMenu::selectRandomBeatmap() {
+@@ -1063,6 +1145,7 @@ void MainMenu::selectRandomBeatmap() {
  }
  
  void MainMenu::selectPreviousRandomBeatmap() {
@@ -864,14 +865,15 @@ index 6a65d7d..3b5c3c2 100644
      // (only one of the two histories has anything in it: the preloaded maps are gone once the database is loaded)
      if(!this->previousPreloadedMaps.empty()) {
          BeatmapDifficulty *previous = this->previousPreloadedMaps.back();
-@@ -1082,10 +1161,23 @@ void MainMenu::playPickFromStart() {
+@@ -1082,32 +1165,52 @@ void MainMenu::playPickFromStart() {
  }
  
  void MainMenu::restartMusic() {
 +    this->bMusicStoppedByUser = false;
-+    MusicTrack *music = osu->getMusicTrack();
-+    if(!music->isReady()) return;
-+
+     MusicTrack *music = osu->getMusicTrack();
+     if(!music->isReady()) return;
+ 
+-    if(!music->isPlaying()) music->play();
 +    if(!music->isPlaying()) {
 +        music->play();
 +    } else {
@@ -881,15 +883,15 @@ index 6a65d7d..3b5c3c2 100644
 +
 +void MainMenu::stopMusic() {
 +    this->bMusicStoppedByUser = true;
-     MusicTrack *music = osu->getMusicTrack();
-     if(!music->isReady()) return;
- 
--    if(!music->isPlaying()) music->play();
++    MusicTrack *music = osu->getMusicTrack();
++    if(!music->isReady()) return;
++
 +    music->pause();
      music->setPosition(0);
  }
  
-@@ -1094,20 +1190,27 @@ void MainMenu::onKeyDown(KeyboardEvent &e) {
+ void MainMenu::onKeyDown(KeyboardEvent &e) {
+     UIScreen::onKeyDown(e);  // only used for options menu
      if(!this->bVisible || e.isConsumed()) return;
 +    if(ThemeManager::isLazer() && e == KEY_ESCAPE && !this->isLazerInitialState()) {
 +        if(this->lazer_menu) this->lazer_menu->stepBack();
@@ -926,7 +928,7 @@ index 6a65d7d..3b5c3c2 100644
      }
  
      if(!this->menuElementsVisible) {
-@@ -1139,6 +1233,11 @@ void MainMenu::onButtonChange(ButtonEvent &ev) {
+@@ -1139,6 +1242,11 @@ void MainMenu::onButtonChange(ButtonEvent &ev) {
  }
  
  void MainMenu::onResolutionChange(vec2 /*newResolution*/) {
@@ -938,7 +940,7 @@ index 6a65d7d..3b5c3c2 100644
      this->updateLayout();
      this->setMenuElementsVisible(this->menuElementsVisible);
  }
-@@ -1172,7 +1271,12 @@ CBaseUIContainer *MainMenu::setVisible(bool visible) {
+@@ -1172,7 +1280,12 @@ CBaseUIContainer *MainMenu::setVisible(bool visible) {
              BANCHO::Net::send_packet(packet);
          }
  
@@ -952,7 +954,7 @@ index 6a65d7d..3b5c3c2 100644
  
          this->menuAnimDuration = 15.0f;
          this->menuAnimTime = engine->getTime() + this->menuAnimDuration;
-@@ -1202,8 +1306,20 @@ void MainMenu::updateLayout() {
+@@ -1202,8 +1315,20 @@ void MainMenu::updateLayout() {
      this->cube->setRelPos(this->vCenter - this->vSize / 2.0f - vec2((f32)this->centerOffsetAnim, 0.0f));
      this->cube->setSize(this->vSize);
  
@@ -974,7 +976,7 @@ index 6a65d7d..3b5c3c2 100644
  
      const f32 updateBtnWidth =
          this->updateAvailableButton->getFont()->getStringWidth(this->updateAvailableButton->getText()) + 50 * dpiScale;
-@@ -1226,13 +1342,18 @@ void MainMenu::updateLayout() {
+@@ -1226,13 +1351,18 @@ void MainMenu::updateLayout() {
          this->noThreadsWarning->setSizeX(screenSize.x * 0.45f);
          this->noThreadsWarning->setText(
              _("Your browser doesn't support multithreaded WebAssembly, so performance will be worse than usual."));
@@ -994,7 +996,7 @@ index 6a65d7d..3b5c3c2 100644
  
      this->versionButton->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
      this->versionButton->setSizeToContent(8 * dpiScale, 8 * dpiScale);
-@@ -1498,6 +1619,8 @@ void MainMenu::onOnlineBeatmapsButtonPressed() {
+@@ -1498,6 +1628,8 @@ void MainMenu::onOnlineBeatmapsButtonPressed() {
      ui->setScreen(ui->getOsuDirectScreen());
  }
  
@@ -1003,7 +1005,7 @@ index 6a65d7d..3b5c3c2 100644
  void MainMenu::onUpdatePressed() {
      using enum UpdateHandler::STATUS;
      auto *updateHandler = osu->getUpdateHandler();
-@@ -1506,7 +1629,7 @@ void MainMenu::onUpdatePressed() {
+@@ -1506,7 +1638,7 @@ void MainMenu::onUpdatePressed() {
      if(status == STATUS_DOWNLOAD_COMPLETE)
          updateHandler->installUpdate();
      else if(status == STATUS_MANUAL_UPDATE)
@@ -1012,7 +1014,7 @@ index 6a65d7d..3b5c3c2 100644
      else if(status == STATUS_ERROR)
          updateHandler->checkForUpdates(true);
  }
-@@ -1517,10 +1640,9 @@ void MainMenu::onVersionPressed() {
+@@ -1517,10 +1649,9 @@ void MainMenu::onVersionPressed() {
      ui->setScreen(ui->getAboutScreen());
  }
  
@@ -1027,7 +1029,7 @@ index 6a65d7d..3b5c3c2 100644
  
  void MainMenu::submitSongsFolderEnum() {
 diff --git a/src/App/Neomod/MainMenu.h b/src/App/Neomod/MainMenu.h
-index 08eaf00..270bc7b 100644
+index 08eaf00..e903843 100644
 --- a/src/App/Neomod/MainMenu.h
 +++ b/src/App/Neomod/MainMenu.h
 @@ -1,4 +1,6 @@
@@ -1045,7 +1047,7 @@ index 08eaf00..270bc7b 100644
  
  class MainMenu final : public UIScreen, public MouseListener {
      NOCOPY_NOMOVE(MainMenu)
-@@ -46,6 +49,9 @@ class MainMenu final : public UIScreen, public MouseListener {
+@@ -46,8 +49,11 @@ class MainMenu final : public UIScreen, public MouseListener {
      // both play the current song again when there's no other one to go to
      void selectRandomBeatmap();
      void selectPreviousRandomBeatmap();
@@ -1055,7 +1057,9 @@ index 08eaf00..270bc7b 100644
      void onKeyDown(KeyboardEvent &e) override;
 +    bool isLazerInitialState() const;
  
-@@ -56,6 +61,7 @@ class MainMenu final : public UIScreen, public MouseListener {
+     void onButtonChange(ButtonEvent &ev) override;
+ 
+@@ -56,6 +62,7 @@ class MainMenu final : public UIScreen, public MouseListener {
      CBaseUIContainer *setVisible(bool visible) override;
  
     private:
@@ -1063,7 +1067,7 @@ index 08eaf00..270bc7b 100644
      class CubeButton;
      class MainButton;
  
-@@ -67,10 +73,9 @@ class MainMenu final : public UIScreen, public MouseListener {
+@@ -67,10 +74,9 @@ class MainMenu final : public UIScreen, public MouseListener {
      void drawMainButton();
      void drawLogoImage(const McRect &mainButtonRect);
      void drawFriend(const McRect &mainButtonRect, float pulse, bool haveTimingpoints);
@@ -1075,7 +1079,7 @@ index 08eaf00..270bc7b 100644
      // the menu plays its picks from the start, over the song browser's preview rule (the first one from its restart
      // point with start_first_main_menu_song_at_preview_point)
      void playPickFromStart();
-@@ -87,6 +92,7 @@ class MainMenu final : public UIScreen, public MouseListener {
+@@ -87,6 +93,7 @@ class MainMenu final : public UIScreen, public MouseListener {
      void onOptionsButtonPressed();
      void onSaveOrExitButtonPressed();
      void onOnlineBeatmapsButtonPressed();
@@ -1083,7 +1087,7 @@ index 08eaf00..270bc7b 100644
  
      void onUpdatePressed();
      void onVersionPressed();
-@@ -108,10 +114,13 @@ class MainMenu final : public UIScreen, public MouseListener {
+@@ -108,10 +115,13 @@ class MainMenu final : public UIScreen, public MouseListener {
      std::array<MainButton *, (size_t)MainButtonType::COUNT> menuElements;
  
      neomod::mainmenu::NowPlaying *nowPlaying;
@@ -1097,7 +1101,7 @@ index 08eaf00..270bc7b 100644
      CBaseUIButton *versionButton;
  
      void onAdblockChangeCallback(float value);
-@@ -158,6 +167,7 @@ class MainMenu final : public UIScreen, public MouseListener {
+@@ -158,6 +168,7 @@ class MainMenu final : public UIScreen, public MouseListener {
      // the preloaded difficulties that played before the current one, for going back while the database isn't loaded
      std::vector<BeatmapDifficulty *> previousPreloadedMaps;
      bool firstPick{true};
@@ -1376,18 +1380,20 @@ index c1e9080..66c8f4f 100644
      [[nodiscard]] bool isLooped() const { return this->loop; }
      [[nodiscard]] bool isSlowedDown() const { return this->slowdown < 1.f; }
 diff --git a/src/App/Neomod/OptionsOverlay.cpp b/src/App/Neomod/OptionsOverlay.cpp
-index ff072b2..89d2a33 100644
+index ff072b2..2898b15 100644
 --- a/src/App/Neomod/OptionsOverlay.cpp
 +++ b/src/App/Neomod/OptionsOverlay.cpp
-@@ -33,6 +33,7 @@
+@@ -33,6 +33,9 @@
  #include "MainMenu.h"
  #include "ModSelector.h"
  #include "MusicTrack.h"
 +#include "NotificationOverlay.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerSettingsStyle.h"
  #include "Osu.h"
  #include "PresentTestScreen.h"
  #include "Skin.h"
-@@ -161,6 +162,7 @@ struct OptionsOverlayImpl final {
+@@ -161,6 +164,7 @@ struct OptionsOverlayImpl final {
      void onLanguageSelect();
      void onLanguageSelected(std::string_view newLanguage, int id = -1);
      void onFullscreenChange(CBaseUICheckbox *checkbox);
@@ -1395,7 +1401,7 @@ index ff072b2..89d2a33 100644
      void onDPIScalingChange(CBaseUICheckbox *checkbox);
      void openCurrentSkinFolder();
      void onSkinSelect2(std::string_view skinName, int id = -1);
-@@ -211,6 +213,9 @@ struct OptionsOverlayImpl final {
+@@ -211,6 +215,9 @@ struct OptionsOverlayImpl final {
      void onSliderChange(CBaseUISlider *slider);
      void onSliderChangeOneDecimalPlace(CBaseUISlider *slider);
      void onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider);
@@ -1405,7 +1411,23 @@ index ff072b2..89d2a33 100644
      void onSliderChangeOneDecimalPlaceMeters(CBaseUISlider *slider);
      void onSliderChangeInt(CBaseUISlider *slider);
      void onSliderChangeIntMS(CBaseUISlider *slider);
-@@ -1132,6 +1137,11 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+@@ -808,6 +815,15 @@ class CategoryButton final : public CBaseUIButton {
+         this->setDrawShadow(false);
+     }
+ 
++    void draw() override {
++        if(ThemeManager::isLazer()) {
++            LazerSettingsStyle::drawCategoryButton(this->vPos.x, this->vPos.y, this->vSize.x, this->vSize.y,
++                                                     this->bActiveCategory, this->bMouseInside, this->sText, this->font);
++            return;
++        }
++        CBaseUIButton::draw();
++    }
++
+     void setActiveCategory(bool activeCategory) { this->bActiveCategory = activeCategory; }
+ 
+     [[nodiscard]] inline CBaseUIElement *getSection() const { return this->section; }
+@@ -1132,6 +1148,11 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
      if constexpr(Env::cfg(OS::WASM)) resolutionSelect->render_condition = {[]() { return !cv::fullscreen.getBool(); }};
      this->fullscreenCheckbox = this->addCheckbox(_("Fullscreen"), &cv::fullscreen);
      this->fullscreenCheckbox->setChangeCallback(SA::MakeDelegate<&OptionsOverlayImpl::onFullscreenChange>(this));
@@ -1417,7 +1439,7 @@ index ff072b2..89d2a33 100644
      {
          auto *minimizeOnAltTabCbx =
              this->addCheckbox(_("Minimize on ALT+TAB"), &cv::minimize_on_focus_lost_if_fullscreen);
-@@ -1169,6 +1179,24 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+@@ -1169,6 +1190,24 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
          this->elemContainers.back()->render_condition = letterboxingCondition;
      }
  
@@ -1442,19 +1464,20 @@ index ff072b2..89d2a33 100644
      // TRANSLATORS: Global UI scale, to make text bigger on big screens
      this->addSubSection(_("UI scaling"));
      this->addCheckbox(
-@@ -1440,6 +1468,21 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+@@ -1440,6 +1479,22 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
      //**************************************************************************************************************************//
  
      this->skinSection = this->addSection(_("Skin"));
 +    {
 +        CBaseUIButton *themeBtn = this->addButton(fmt::format("UI Theme: {}", cv::ui_theme.getString()));
-+        themeBtn->setClickCallback([themeBtn]() {
++        themeBtn->setClickCallback([this, themeBtn]() {
 +            const std::string cur = cv::ui_theme.getString();
 +            std::string next = "lazer";
 +            if(cur == "lazer") next = "neomod";
 +            else if(cur == "neomod") next = "stable";
 +            cv::ui_theme.setValue(next);
 +            themeBtn->setText(fmt::format("UI Theme: {}", next));
++            this->parent->scheduleLayoutUpdate();
 +            if(ui && ui->getNotificationOverlay()) {
 +                ui->getNotificationOverlay()->addToast(fmt::format("UI Theme: {}", next), ToastClr::INFO);
 +            }
@@ -1464,7 +1487,7 @@ index ff072b2..89d2a33 100644
  
      this->addSubSection(_("Skin"));
      this->addSkinPreview();
-@@ -1635,6 +1678,15 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+@@ -1635,6 +1690,15 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
                  &cv::win_global_media_hotkeys);
          }
      }
@@ -1480,7 +1503,169 @@ index ff072b2..89d2a33 100644
      UIButton *resetAllKeyBindingsButton = this->addButton(_("Reset all key bindings"));
      resetAllKeyBindingsButton->setColor(rgb(0xd90000));
      resetAllKeyBindingsButton->setClickCallback(
-@@ -3247,6 +3299,30 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
+@@ -2180,7 +2244,13 @@ void OptionsOverlayImpl::draw() {
+ 
+     this->sliderPreviewElement->setDrawSliderHack(!isAnimating);
+ 
+-    if(isAnimating) {
++    const bool isLazer = ThemeManager::isLazer();
++    if(isLazer) {
++        LazerSettingsStyle::drawBackdropScrim(this->fAnimation, osu->getVirtScreenWidth(), osu->getVirtScreenHeight());
++        const float slideX = -(1.0f - this->fAnimation) * (this->categories->getSize().x + this->options->getSize().x);
++        g->pushTransform();
++        g->translate(slideX, 0.0f);
++    } else if(isAnimating) {
+         osu->getSliderFrameBuffer()->enable();
+ 
+         g->setBlendMode(DrawBlendMode::PREMUL_ALPHA);
+@@ -2226,13 +2296,21 @@ void OptionsOverlayImpl::draw() {
+         ui->getHUD()->drawPlayfieldBorder(GameRules::getPlayfieldCenter(), GameRules::getPlayfieldSize(), 100);
+     }
+ 
+-    // Re-drawing context menu to make sure it's drawn on top of the back button
++    if(isLazer) {
++        LazerSettingsStyle::drawHeader(this->options->getPos().x, LazerToolbar::HEIGHT, this->options->getSize().x,
++                                       LazerSettingsStyle::getHeaderHeight(Osu::getUIScale()), Osu::getUIScale(),
++                                       this->search->getSearchString());
++    }
++
++    // Re-drawing context menu to make sure it's drawn on top of the back button and Lazer header
+     // Context menu input still gets processed first, so this is fine
+     this->contextMenu->draw();  // TODO: remove this (double-drawing hurts performance and increases opacity)
+ 
+     if(this->cursorSizeSlider->getFloat() < 0.15f) mouse->drawDebug();
+ 
+-    if(isAnimating) {
++    if(isLazer) {
++        g->popTransform();
++    } else if(isAnimating) {
+         // HACKHACK:
+         if(!parent->bVisible) parent->backButton->draw();
+ 
+@@ -2303,6 +2381,13 @@ void OptionsOverlayImpl::updateInput(CBaseUIEventCtx &c) {
+     this->contextMenu->updateInput(c);
+     if(onlyContextMenuVisible) return;  // HACK: not returning early if options menu is hidden, for skins menu dropdown
+ 
++    if(ThemeManager::isLazer() && optionsMenuVisible && !this->isMouseInside() && !c.mouse_consumed() &&
++       mouse->isLeftPressed() && mouse->getPos().y > LazerToolbar::HEIGHT) {
++        this->onBack();
++        c.consume_mouse();
++        return;
++    }
++
+     parent->ScreenBackable::updateInput(c);
+ 
+     // and show a single "forced by ..." tooltip when hovering any locked widget
+@@ -2562,9 +2647,16 @@ void OptionsOverlayImpl::setVisibleInt(bool visible, bool fromOnBack) {
+ }
+ 
+ bool OptionsOverlayImpl::isMouseInside() {
+-    return (parent->backButton->isMouseInside() || this->options->isMouseInside() ||
+-            this->categories->isMouseInside()) &&
+-           parent->isVisible();
++    if(!parent->isVisible()) return false;
++    if(ThemeManager::isLazer()) {
++        const vec2 m = mouse->getPos();
++        const bool inHeader = m.x >= this->options->getPos().x &&
++                              m.x <= this->options->getPos().x + this->options->getSize().x &&
++                              m.y >= LazerToolbar::HEIGHT && m.y <= this->options->getPos().y;
++        if(inHeader) return true;
++    }
++    return parent->backButton->isMouseInside() || this->options->isMouseInside() ||
++           this->categories->isMouseInside();
+ }
+ 
+ bool OptionsOverlayImpl::isBusy() {
+@@ -2704,14 +2796,82 @@ void OptionsOverlayImpl::updateLayout() {
+ 
+     const int categoriesWidth = optionsWidth * categoriesOptionsPercent;
+ 
+-    this->options->setRelPosX(categoriesWidth - 1);
+-    this->options->setSize(optionsWidth, osu->getVirtScreenHeight() + 1);
++    if(ThemeManager::isLazer()) {
++        parent->backButton->setVisible(false);
++        const float lazerSidebarW = LazerSettingsStyle::getSidebarWidth(dpiScale);
++        const float lazerOptionsW = LazerSettingsStyle::getPanelWidth(dpiScale, osu->getVirtScreenWidth());
++        const float topY = LazerToolbar::HEIGHT;
++        const float headerH = LazerSettingsStyle::getHeaderHeight(dpiScale);
++
++        this->categories->setRelPos(0.0f, topY);
++        this->categories->setSize(lazerSidebarW, osu->getVirtScreenHeight() - topY);
++        this->categories->setDrawBackground(true);
++        this->categories->setBackgroundColor(rgb(0x1D1A22));
++        this->categories->setDrawFrame(false);
++
++        this->options->setRelPos(lazerSidebarW, topY + headerH);
++        this->options->setSize(lazerOptionsW, osu->getVirtScreenHeight() - topY - headerH);
++        this->options->setDrawBackground(true);
++        this->options->setBackgroundColor(rgb(0x292531));
++        this->options->setDrawFrame(false);
++        this->options->setScrollbarColor(rgba(0xFF66AB, 0.55f));
++
++        this->search->setVisible(false);
++        this->search->setRelPos(this->options->getRelPos());
++        this->search->setSize(this->options->getSize());
++    } else {
++        parent->backButton->setVisible(true);
++        this->categories->setDrawBackground(true);
++        this->categories->setBackgroundColor(Colors::BLACK);
++        this->categories->setDrawFrame(true);
++        this->options->setDrawBackground(true);
++        this->options->setBackgroundColor(rgba(0x000000, 0xdd));
++        this->options->setDrawFrame(true);
++        this->options->setScrollbarColor(rgba(0xFFFFFF, 0.5f));
++        this->search->setVisible(true);
++
++        this->options->setRelPos(categoriesWidth - 1, 0);
++        this->options->setSize(optionsWidth, osu->getVirtScreenHeight() + 1);
+ 
+-    this->search->setRelPos(this->options->getRelPos());
+-    this->search->setSize(this->options->getSize());
++        this->search->setRelPos(this->options->getRelPos());
++        this->search->setSize(this->options->getSize());
+ 
+-    this->categories->setRelPosX(this->options->getRelPos().x - categoriesWidth);
+-    this->categories->setSize(categoriesWidth, osu->getVirtScreenHeight() + 1);
++        this->categories->setRelPos(this->options->getRelPos().x - categoriesWidth, 0);
++        this->categories->setSize(categoriesWidth, osu->getVirtScreenHeight() + 1);
++    }
++
++    const bool isLazerTheme = ThemeManager::isLazer();
++    for(const auto &element : this->elemContainers) {
++        if(element->type == SECT) {
++            if(auto *lbl = dynamic_cast<CBaseUILabel *>(element->baseElems.empty() ? nullptr : element->baseElems[0].get())) {
++                lbl->setTextColor(isLazerTheme ? rgb(0xFF66AB) : rgb(0xFFFFFF));
++            }
++        } else if(element->type == SUBSECT) {
++            if(auto *lbl = dynamic_cast<CBaseUILabel *>(element->baseElems.empty() ? nullptr : element->baseElems[0].get())) {
++                lbl->setTextColor(isLazerTheme ? rgb(0xC8BFE0) : rgb(0xFFFFFF));
++            }
++        } else if(element->type == BTN || element->type == BINDBTN) {
++            if(auto *btn = dynamic_cast<CBaseUIButton *>(element->baseElems.empty() ? nullptr : element->baseElems[0].get())) {
++                btn->setDrawFrame(!isLazerTheme);
++                btn->setDrawBackground(isLazerTheme);
++                if(isLazerTheme) btn->setBackgroundColor(rgb(0x3D354C));
++                btn->setTextColor(rgb(0xFFFFFF));
++            }
++        } else if(element->type == CBX || element->type == CBX_BTN) {
++            if(auto *cbx = dynamic_cast<CBaseUICheckbox *>(element->baseElems.empty() ? nullptr : element->baseElems[0].get())) {
++                cbx->setDrawFrame(!isLazerTheme);
++            }
++        } else if(element->type == SLDR && element->baseElems.size() == 3) {
++            if(auto *sldr = dynamic_cast<CBaseUISlider *>(element->baseElems[1].get())) {
++                sldr->setDrawFrame(!isLazerTheme);
++                if(isLazerTheme) {
++                    sldr->setDrawBackground(true);
++                    sldr->setBackgroundColor(rgb(0x1D1A22));
++                    sldr->setFrameColor(rgb(0xFF66AB));
++                }
++            }
++        }
++    }
+ 
+     // reset
+     this->options->invalidate();
+@@ -3247,6 +3407,30 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
      }
  }
  
@@ -1511,7 +1696,7 @@ index ff072b2..89d2a33 100644
  void OptionsOverlayImpl::onDPIScalingChange(CBaseUICheckbox *checkbox) {
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(checkbox);
-@@ -3861,6 +3937,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
+@@ -3861,6 +4045,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
      }
  }
  
