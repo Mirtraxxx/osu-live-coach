@@ -378,7 +378,7 @@ void OsuCollectorScreen::updateRows() {
         auto *btn = new UIButton(0, 0, 0, 0, fmt::format("osu_collector_row_{:d}", i), "");
         btn->setColor(PANEL_BG);
         btn->setClickCallback([this, i] { this->requestDetail(i); });
-        this->listScrollView->getContainer()->addBaseUIElement(btn);
+        this->listScrollView->container.addBaseUIElement(btn);
         this->rowButtons.push_back(btn);
     }
 
@@ -490,7 +490,7 @@ void OsuCollectorScreen::updateLayout() {
     this->loadMoreButton->setSize(m.maxW, m.controlH);
 
     this->update_pos();
-    this->listScrollView->getContainer()->update_pos();
+    this->listScrollView->container.update_pos();
     this->listScrollView->setScrollSizeToContent(static_cast<int>(std::round(4.f * scale)));
 }
 
