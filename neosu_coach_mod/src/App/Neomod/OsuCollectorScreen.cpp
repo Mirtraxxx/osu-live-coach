@@ -1353,39 +1353,39 @@ void OsuCollectorScreen::updateLayout() {
     this->recentButton->setSize(tabW, m.controlH);
     curX += tabW + m.gap * 1.5f;
 
-    this->modeAllBtn->setRelPos(curX, m.tabY);
+    this->modeAllBtn->setRelPos(curX, topOffset + m.tabY);
     this->modeAllBtn->setSize(modePillW, m.controlH);
     curX += modePillW + smallGap;
-    this->modeOsuBtn->setRelPos(curX, m.tabY);
+    this->modeOsuBtn->setRelPos(curX, topOffset + m.tabY);
     this->modeOsuBtn->setSize(modeOsuW, m.controlH);
     curX += modeOsuW + smallGap;
-    this->modeTaikoBtn->setRelPos(curX, m.tabY);
+    this->modeTaikoBtn->setRelPos(curX, topOffset + m.tabY);
     this->modeTaikoBtn->setSize(modePillW, m.controlH);
     curX += modePillW + smallGap;
-    this->modeManiaBtn->setRelPos(curX, m.tabY);
+    this->modeManiaBtn->setRelPos(curX, topOffset + m.tabY);
     this->modeManiaBtn->setSize(modePillW, m.controlH);
     curX += modePillW + smallGap;
-    this->modeFruitsBtn->setRelPos(curX, m.tabY);
+    this->modeFruitsBtn->setRelPos(curX, topOffset + m.tabY);
     this->modeFruitsBtn->setSize(modePillW, m.controlH);
     curX += modePillW + m.gap * 1.5f;
 
     this->searchButton->setVisible(false);
     const f32 searchW = std::max(60.f * scale, m.padX + m.maxW - curX - m.submitW - backW - smallGap * 2.f);
-    this->searchTextbox->setRelPos(curX, m.tabY);
+    this->searchTextbox->setRelPos(curX, topOffset + m.tabY);
     this->searchTextbox->setSize(searchW, m.controlH);
-    this->searchSubmitButton->setRelPos(curX + searchW + smallGap, m.tabY);
+    this->searchSubmitButton->setRelPos(curX + searchW + smallGap, topOffset + m.tabY);
     this->searchSubmitButton->setSize(m.submitW, m.controlH);
 
-    this->backBtn->setRelPos(m.padX + m.maxW - backW, m.tabY);
+    this->backBtn->setRelPos(m.padX + m.maxW - backW, topOffset + m.tabY);
     this->backBtn->setSize(backW, m.controlH);
 
-    this->destinationButton->setRelPos(m.padX, m.destinationY);
+    this->destinationButton->setRelPos(m.padX, topOffset + m.destinationY);
     this->destinationButton->setSize(m.destinationW, m.controlH);
-    this->statusLabel->setRelPos(m.statusX, m.statusY);
+    this->statusLabel->setRelPos(m.statusX, topOffset + m.statusY);
     this->statusLabel->setSize(m.statusW, m.statusH);
 
-    this->listScrollView->setRelPos(m.padX, m.listY);
-    this->listScrollView->setSize(m.maxW, m.listH);
+    this->listScrollView->setRelPos(m.padX, topOffset + m.listY);
+    this->listScrollView->setSize(m.maxW, std::max(120.f, m.listH - topOffset));
 
     const f32 scrollbarPad = std::round(14.f * scale);
     const f32 availW = Mc::max(120.f, m.maxW - scrollbarPad);
@@ -1408,10 +1408,10 @@ void OsuCollectorScreen::updateLayout() {
 
     // Detail view layout
     const f32 detailBackW = std::round(std::clamp(m.maxW * 0.16f, 175.f * scale, 240.f * scale));
-    this->detailBackBtn->setRelPos(m.padX, m.tabY);
+    this->detailBackBtn->setRelPos(m.padX, topOffset + m.tabY);
     this->detailBackBtn->setSize(detailBackW, m.controlH);
 
-    const f32 summaryCardY = m.headerH + std::round(12.f * scale);
+    const f32 summaryCardY = topOffset + m.headerH + std::round(12.f * scale);
     const f32 summaryCardH = std::round(144.f * scale);
     const f32 chartPanelY = summaryCardY + summaryCardH + std::round(12.f * scale);
     const f32 chartPanelH = std::round(118.f * scale);

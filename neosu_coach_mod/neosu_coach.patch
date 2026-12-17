@@ -1542,7 +1542,7 @@ index 67802b1..5896806 100644
      PinButton *pinButton;
      SeekBar *seekBar;
 diff --git a/src/App/Neomod/ModSelector.cpp b/src/App/Neomod/ModSelector.cpp
-index 03715cb..5248a3e 100644
+index 03715cb..68b4998 100644
 --- a/src/App/Neomod/ModSelector.cpp
 +++ b/src/App/Neomod/ModSelector.cpp
 @@ -1,6 +1,8 @@
@@ -1554,7 +1554,7 @@ index 03715cb..5248a3e 100644
  
  #include <memory>
  #include <utility>
-@@ -525,8 +527,34 @@ void ModSelector::draw() {
+@@ -525,8 +527,36 @@ void ModSelector::draw() {
  
      // outside of play mode the base screen stays visible beneath us, so dim it osu-style
      if(!this->isInCompactMode()) {
@@ -1568,10 +1568,12 @@ index 03715cb..5248a3e 100644
 +                                              this->fAnimation);
 +
 +            // Category backdrop columns behind mod grid
++            const float dpiScale = Osu::getUIScale();
 +            const float colTop = LazerToolbar::HEIGHT + Lazer::ModSelectStyle::HEADER_HEIGHT + 16.0f;
-+            const float colH = sh - colTop - 24.0f;
++            const float fullH = sh - colTop - 24.0f;
++            const float colH = std::max(120.0f, sh - colTop - 86.0f * dpiScale);
 +            const float gridW = sw * 0.62f;
-+            const float colW = (gridW - 48.0f) / 4.0f;
++            const float colW = (gridW - 24.0f) / 4.0f;
 +            for(int c = 0; c < 4; ++c) {
 +                Lazer::ModSelectStyle::drawCategoryColumnBackdrop(
 +                    engine->getDefaultFont(), c, 24.0f + c * (colW + 8.0f), colTop, colW, colH, this->fAnimation);
@@ -1581,7 +1583,7 @@ index 03715cb..5248a3e 100644
 +            const float panelX = 24.0f + gridW + 12.0f;
 +            const float panelW = sw - panelX - 24.0f;
 +            if(panelW > 120.0f) {
-+                Lazer::ModSelectStyle::drawCustomisationPanel(engine->getDefaultFont(), panelX, colTop, panelW, colH,
++                Lazer::ModSelectStyle::drawCustomisationPanel(engine->getDefaultFont(), panelX, colTop, panelW, fullH,
 +                                                              this->fAnimation);
 +            }
 +        } else {
@@ -1591,6 +1593,99 @@ index 03715cb..5248a3e 100644
      }
  
      if(this->showsGridOnly()) {
+@@ -906,6 +936,84 @@ void ModSelector::updateLayout() {
+ 
+     if(!this->isInCompactMode())  // normal layout
+     {
++        if(ThemeManager::isLazer()) {
++            const float sw = (float)osu->getVirtScreenWidth();
++            const float sh = (float)osu->getVirtScreenHeight();
++            const float colTop = LazerToolbar::HEIGHT + Lazer::ModSelectStyle::HEADER_HEIGHT + 16.0f;
++            const float gridW = sw * 0.62f;
++            const float panelX = 24.0f + gridW + 12.0f;
++            const float panelW = std::max(220.0f, sw - panelX - 24.0f);
++
++            // Mod grid neatly centered inside the left 4-column zone below the column headers
++            vec2 size = osu->getSkin()->i_modselect_ez.getSizeBase() * uiScale * 0.92f;
++            vec2 offset = vec2(size.x * 0.72f, size.y * 0.36f);
++            const float totalGridW = size.x * GRID_WIDTH + offset.x * (GRID_WIDTH - 1);
++            const float totalGridH = size.y * GRID_HEIGHT + offset.y * (GRID_HEIGHT - 1);
++            const float gridAreaH = (sh - 96.0f * dpiScale) - (colTop + 36.0f);
++            vec2 start(24.0f + std::max(0.0f, (gridW - totalGridW) * 0.5f),
++                       colTop + 36.0f + std::max(0.0f, (gridAreaH - totalGridH) * 0.5f));
++
++            for(int x = 0; x < GRID_WIDTH; x++) {
++                for(int y = 0; y < GRID_HEIGHT; y++) {
++                    UIModSelectorModButton *button = this->getGridButton({x, y});
++                    if(button != nullptr) {
++                        button->setPos(start + vec2(size.x * x + offset.x * x, size.y * y + offset.y * y));
++                        button->setBaseScale(0.92f * uiScale, 0.92f * uiScale);
++                        button->setSize(size);
++                    }
++                }
++            }
++
++            // Override sliders neatly stacked inside right-side ModCustomisationPanel
++            const float padX = 16.0f * dpiScale;
++            const float sliderW = std::max(120.0f, panelW - padX * 2.0f);
++            const float sliderH = 22.0f * dpiScale;
++            const float rowStep = 64.0f * dpiScale;
++            float curY = colTop + 46.0f * dpiScale;
++
++            for(const auto &ovsl : this->overrideSliders) {
++                ovsl.desc->setSizeToContent(4 * dpiScale, 0);
++                ovsl.desc->setSizeY(20.0f * dpiScale);
++                float descX = panelX + padX;
++                if(ovsl.lock != nullptr) {
++                    ovsl.lock->setSizeY(20.0f * dpiScale);
++                    ovsl.lock->setPos(panelX + padX, curY);
++                    descX += ovsl.lock->getSize().x + 6.0f * dpiScale;
++                }
++                ovsl.desc->setPos(descX, curY);
++
++                ovsl.label->setSizeToContent(0, 0);
++                ovsl.label->setSizeY(20.0f * dpiScale);
++                ovsl.label->setPos(panelX + panelW - padX - ovsl.label->getSize().x, curY);
++
++                ovsl.slider->setBlockSize(16 * dpiScale, 16 * dpiScale);
++                ovsl.slider->setPos(panelX + padX, curY + 24.0f * dpiScale);
++                ovsl.slider->setSize(sliderW, sliderH);
++                ovsl.slider->setLineOutlineSize((int)std::round(1.f * dpiScale));
++
++                curY += rowStep;
++            }
++
++            // Action buttons side by side cleanly at bottom of left column
++            const float actGap = 12.0f * dpiScale;
++            const float actH = 40.0f * dpiScale;
++            const float actY = sh - actH - 22.0f * dpiScale;
++            const float actCount = static_cast<float>(std::max<size_t>(1, this->actionButtons.size()));
++            const float actW = std::min(220.0f * dpiScale, (gridW - actGap * (actCount - 1.0f)) / actCount);
++            const float actTotalW = actW * actCount + actGap * (actCount - 1.0f);
++            float actX = 24.0f + (gridW - actTotalW) * 0.5f;
++            for(auto *actbtn : this->actionButtons) {
++                actbtn->setVisible(true);
++                actbtn->setPos(actX, actY);
++                actbtn->onResized();
++                actbtn->setSize(actW, actH);
++                actX += actW + actGap;
++            }
++
++            this->scoreMultiplierLabel->setVisible(false);
++            this->nonSubmittableWarning->setSizeToContent()->setSize(vec2(gridW, 20 * uiScale));
++            this->nonSubmittableWarning->setPos(24.0f, actY - 26.0f * dpiScale);
++        } else {
+         vec2 center = osu->getVirtScreenSize() / 2.0f;
+         vec2 size = osu->getSkin()->i_modselect_ez.getSizeBase() * uiScale;
+         vec2 offset = vec2(size.x * 1.0f, size.y * 0.33f);
+@@ -1016,6 +1124,7 @@ void ModSelector::updateLayout() {
+             this->scoreMultiplierLabel->setPos(
+                 0, (this->nonSubmittableWarning->getPos().y + this->nonSubmittableWarning->getSize().y) + 20 * uiScale);
+         }
++        }
+     } else  // compact in-beatmap mode
+     {
+         // mod grid buttons
 diff --git a/src/App/Neomod/MusicTrack.cpp b/src/App/Neomod/MusicTrack.cpp
 index 2e86cb0..72eb51a 100644
 --- a/src/App/Neomod/MusicTrack.cpp
@@ -1667,7 +1762,7 @@ index 2ce49c1..3c73b0e 100644
      // text
      f32 y = this->getPos().y;
 diff --git a/src/App/Neomod/OptionsOverlay.cpp b/src/App/Neomod/OptionsOverlay.cpp
-index ff072b2..6ff1465 100644
+index ff072b2..17e7af5 100644
 --- a/src/App/Neomod/OptionsOverlay.cpp
 +++ b/src/App/Neomod/OptionsOverlay.cpp
 @@ -33,6 +33,9 @@
@@ -1864,7 +1959,25 @@ index ff072b2..6ff1465 100644
  }
  
  bool OptionsOverlayImpl::isBusy() {
-@@ -2704,14 +2797,82 @@ void OptionsOverlayImpl::updateLayout() {
+@@ -2684,6 +2777,9 @@ void OptionsOverlayImpl::updateLayout() {
+ 
+     int optionsWidth = (int)(osu->getVirtScreenWidth() * optionsScreenWidthPercent);
+     optionsWidth = Mc::min((int)(725.0f * (1.0f - categoriesOptionsPercent)), optionsWidth) * dpiScale;
++    if(ThemeManager::isLazer()) {
++        optionsWidth = static_cast<int>(LazerSettingsStyle::getPanelWidth(dpiScale, osu->getVirtScreenWidth()));
++    }
+ 
+     // widen the panel so the longest option fits without horizontal scrolling (approximately)
+     float baseElementWidth = (float)optionsWidth - 2 * sideMargin - 2 * dpiScale;
+@@ -2697,21 +2793,96 @@ void OptionsOverlayImpl::updateLayout() {
+         checkbox->setWidthToContent(0);
+         maxElementWidth = Mc::max(maxElementWidth, checkbox->getSize().x);
+     }
+-    if(maxElementWidth > baseElementWidth) {
++    if(!ThemeManager::isLazer() && maxElementWidth > baseElementWidth) {
+         optionsWidth = Mc::min((int)(maxElementWidth + 2 * sideMargin + 2 * dpiScale + 1),
+                                (int)(osu->getVirtScreenWidth() / (1.0f + categoriesOptionsPercent)));
+     }
  
      const int categoriesWidth = optionsWidth * categoriesOptionsPercent;
  
@@ -1906,18 +2019,18 @@ index ff072b2..6ff1465 100644
 +
 +        this->options->setRelPos(categoriesWidth - 1, 0);
 +        this->options->setSize(optionsWidth, osu->getVirtScreenHeight() + 1);
- 
--    this->search->setRelPos(this->options->getRelPos());
--    this->search->setSize(this->options->getSize());
++
 +        this->search->setRelPos(this->options->getRelPos());
 +        this->search->setSize(this->options->getSize());
  
--    this->categories->setRelPosX(this->options->getRelPos().x - categoriesWidth);
--    this->categories->setSize(categoriesWidth, osu->getVirtScreenHeight() + 1);
+-    this->search->setRelPos(this->options->getRelPos());
+-    this->search->setSize(this->options->getSize());
 +        this->categories->setRelPos(this->options->getRelPos().x - categoriesWidth, 0);
 +        this->categories->setSize(categoriesWidth, osu->getVirtScreenHeight() + 1);
 +    }
-+
+ 
+-    this->categories->setRelPosX(this->options->getRelPos().x - categoriesWidth);
+-    this->categories->setSize(categoriesWidth, osu->getVirtScreenHeight() + 1);
 +    const bool isLazerTheme = ThemeManager::isLazer();
 +    for(const auto &element : this->elemContainers) {
 +        if(element->type == SECT) {
@@ -1948,12 +2061,28 @@ index ff072b2..6ff1465 100644
 +                    sldr->setFrameColor(rgb(0xFF66AB));
 +                }
 +            }
++        } else if(element->type == TBX) {
++            for(auto &be : element->baseElems) {
++                if(auto *tbx = dynamic_cast<CBaseUITextbox *>(be.get())) {
++                    tbx->setBackgroundColor(isLazerTheme ? rgb(0x15131A) : Colors::BLACK);
++                    tbx->setFrameColor(isLazerTheme ? rgba(0xFFFFFF, 0.18f) : Colors::WHITE);
++                }
++            }
 +        }
 +    }
  
      // reset
      this->options->invalidate();
-@@ -3247,6 +3408,30 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
+@@ -2725,7 +2896,7 @@ void OptionsOverlayImpl::updateLayout() {
+     int subsectionEndSpacing = 65 * dpiScale;       // last subsection element to next subsection title
+     int elementSpacing = 5 * dpiScale;
+     int elementTextStartOffset = 11 * dpiScale;  // e.g. labels in front of sliders
+-    int yCounter = sideMargin + 20 * dpiScale;
++    int yCounter = isLazerTheme ? (int)(16 * dpiScale) : (sideMargin + 20 * dpiScale);
+     bool inSkipSection = false;
+     bool inSkipSubSection = false;
+     bool sectionTitleMatch = false;
+@@ -3247,6 +3418,30 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
      }
  }
  
@@ -1984,7 +2113,7 @@ index ff072b2..6ff1465 100644
  void OptionsOverlayImpl::onDPIScalingChange(CBaseUICheckbox *checkbox) {
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(checkbox);
-@@ -3861,6 +4046,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
+@@ -3861,6 +4056,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
      }
  }
  
@@ -2752,7 +2881,7 @@ index f9aa6c9..d33b859 100644
      i32 y_total = 10.f * dpiScale;
      u32 nb_shown = 0;
 diff --git a/src/App/Neomod/SongBrowser/BottomBar.cpp b/src/App/Neomod/SongBrowser/BottomBar.cpp
-index 9b8623c..f9ae833 100644
+index 9b8623c..ee5cf4b 100644
 --- a/src/App/Neomod/SongBrowser/BottomBar.cpp
 +++ b/src/App/Neomod/SongBrowser/BottomBar.cpp
 @@ -20,6 +20,8 @@
@@ -2764,7 +2893,7 @@ index 9b8623c..f9ae833 100644
  
  #include <atomic>
  #include <cassert>
-@@ -158,16 +160,20 @@ void BottomBar::draw() {
+@@ -158,45 +160,76 @@ void BottomBar::draw() {
      const auto *skin = osu->getSkin();
      const vec2 screen_size = osu->getVirtScreenSize();
  
@@ -2793,8 +2922,21 @@ index 9b8623c..f9ae833 100644
 -    g->popTransform();
  
      // don't double-draw the back button
-     if(this->screen->backable && !ui->getOptionsOverlay()->isVisible()) {
-@@ -180,23 +186,39 @@ void BottomBar::draw() {
+-    if(this->screen->backable && !ui->getOptionsOverlay()->isVisible()) {
+-        this->screen->backButton->draw();
+-    }
++    if(!ThemeManager::isLazer()) {
++        if(this->screen->backable && !ui->getOptionsOverlay()->isVisible()) {
++            this->screen->backButton->draw();
++        }
+ 
+-    // Draw the user card under selection elements, which can cover it for fancy effects
+-    // (we don't match stable perfectly, but close enough)
+-    osu->getUserButton()->draw();
++        // Draw the user card under selection elements, which can cover it for fancy effects
++        // (we don't match stable perfectly, but close enough)
++        osu->getUserButton()->draw();
++    }
  
      // Careful, these buttons are often used as overlays
      // eg. selection-mode usually covers the whole screen, drawing topbar, bottom right osu cookie etc
@@ -2813,16 +2955,25 @@ index 9b8623c..f9ae833 100644
 -        g->setBlendMode(DrawBlendMode::ADDITIVE);
 +    if(ThemeManager::isLazer()) {
 +        McFont *footerFont = engine->getDefaultFont();
-+        static constexpr std::array<const char *, 4> kLabels = {"Mode", "Mods", "Random", "Options"};
-+        static constexpr std::array<Color, 4> kColors = {rgb(0xEE3399), rgb(0x6644CC), rgb(0x00AA88), rgb(0x555555)};
 +        const f32 footerY = (f32)screen_size.y - Lazer::SongSelectStyle::FOOTER_HEIGHT;
++
++        if(this->screen->backable && !ui->getOptionsOverlay()->isVisible()) {
++            auto *backBtn = this->screen->backButton;
++            Lazer::SongSelectStyle::drawFooterButton(footerFont, "back", 0.0f, footerY,
++                                                     std::max(backBtn->getSize().x * 0.65f, 108.0f),
++                                                     Lazer::SongSelectStyle::FOOTER_HEIGHT, rgb(0xEE3399),
++                                                     backBtn->isMouseInside());
++        }
++
++        static constexpr std::array<const char *, 4> kLabels = {"Mode", "Mods", "Random", "Options"};
++        static constexpr std::array<Color, 4> kColors = {rgb(0xFF66AB), rgb(0x6644CC), rgb(0x00AA88), rgb(0x555555)};
 +        for(size_t i = 0; i < this->btns.size(); ++i) {
 +            auto *btn = this->btns[i];
 +            if(btn == nullptr || !btn->isVisible()) continue;
 +            const char *lbl = i < kLabels.size() ? kLabels[i] : "Action";
 +            const Color col = i < kColors.size() ? kColors[i] : rgb(0xFF66AB);
-+            Lazer::SongSelectStyle::drawFooterButton(footerFont, lbl, btn->getPos().x, footerY,
-+                                                     std::max(btn->getSize().x, 96.0f),
++            const f32 bw = std::max(btn->getSize().x - 6.0f, 64.0f);
++            Lazer::SongSelectStyle::drawFooterButton(footerFont, lbl, btn->getPos().x, footerY, bw,
 +                                                     Lazer::SongSelectStyle::FOOTER_HEIGHT, col, btn->isMouseInside());
 +        }
 +    } else {
@@ -2932,7 +3083,7 @@ index 09473a6..bbfbc3e 100644
          g->setColor(rgba(0x666666, 0.59f * (0.5f + 0.5f * this->fIndexNumberAnim)));  // from 33413c to 4e7466
  
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-index d6d1ea9..ae17080 100644
+index d6d1ea9..dfdb151 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
 +++ b/src/App/Neomod/SongBrowser/SongBrowser.cpp
 @@ -25,6 +25,8 @@
@@ -3150,7 +3301,30 @@ index d6d1ea9..ae17080 100644
      }
  
      this->bottombar = new BottomBar(parent, {SA::MakeDelegate<&SongBrowserImpl::onSelectionMode>(this),
-@@ -1079,7 +1112,7 @@ void SongBrowserImpl::draw() {
+@@ -1070,6 +1103,22 @@ bool SongBrowserImpl::drawBeatmapOrMenuBackground() {
+         }
+     }
+ 
++    if(!drew && ThemeManager::isLazer()) {
++        Image *lazerBg = resourceManager->loadImage("lazer_menu_bg_1.jpg", "LAZER_MENU_BG_1", true);
++        if(lazerBg != nullptr && lazerBg != MISSING_TEXTURE && lazerBg->isReady()) {
++            drew = true;
++            const float scale = Osu::getImageScaleToFillResolution(lazerBg, osu->getVirtScreenSize());
++            g->setColor(rgb(0x454545));
++            g->pushTransform();
++            {
++                g->scale(scale, scale);
++                g->translate(osu->getVirtScreenSize() / 2.f);
++                g->drawImage(lazerBg);
++            }
++            g->popTransform();
++        }
++    }
++
+     return drew;
+ }
+ 
+@@ -1079,7 +1128,7 @@ void SongBrowserImpl::draw() {
      // draw background
      this->drawBeatmapOrMenuBackground();
  
@@ -3159,20 +3333,20 @@ index d6d1ea9..ae17080 100644
          f32 mode_osu_scale = SongBrowser::getSkinScale(osu->getSkin()->i_mode_osu);
  
          g->setColor(Colors::WHITE);
-@@ -1131,8 +1164,10 @@ void SongBrowserImpl::draw() {
+@@ -1131,8 +1180,10 @@ void SongBrowserImpl::draw() {
      this->carousel->draw();
  
      // draw topbar background, as wide as a 16:9 screen of this height
 -    g->setColor(Colors::WHITE);
 -    {
 +    if(ThemeManager::isLazer()) {
-+        Lazer::SongSelectStyle::drawTopFilterBar((f32)osu->getVirtScreenWidth(), 56.0f);
++        Lazer::SongSelectStyle::drawTopFilterBar((f32)osu->getVirtScreenWidth(), this->topbarRight->getSize().y + 6.0f);
 +    } else {
 +        g->setColor(Colors::WHITE);
          const Image *topbar = osu->getSkin()->i_songselect_top;
          const f32 scale = SongBrowser::getUIScale() * 1366.f / (f32)topbar->getWidth();
          g->pushTransform();
-@@ -1958,8 +1993,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
+@@ -1958,8 +2009,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
              // update last play time (TODO: should this only be stored if a certain amount of playtime is reached?)
              map->setLastPlayTime(Timing::getUnixTime());
              db->update_overrides(map);  // save peppy overrides
@@ -3183,7 +3357,7 @@ index d6d1ea9..ae17080 100644
                  // XXX: slow!
                  this->bSongButtonsNeedSorting = true;
              }
-@@ -2053,6 +2088,14 @@ class BeatmapLoadingOverlay final : public LoadingScreen {
+@@ -2053,6 +2104,14 @@ class BeatmapLoadingOverlay final : public LoadingScreen {
  };
  }  // namespace
  
@@ -3198,7 +3372,7 @@ index d6d1ea9..ae17080 100644
  void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      if(osu->isInPlayMode()) return;
  
-@@ -2311,6 +2354,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
+@@ -2311,6 +2370,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
              return &this->bpmCollectionButtons;
          case GroupType::DATEADDED:
              return &this->dateaddedCollectionButtons;
@@ -3207,7 +3381,30 @@ index d6d1ea9..ae17080 100644
          case GroupType::COLLECTIONS:
              return &this->collectionButtons;
          default:
-@@ -2495,9 +2540,20 @@ void SongBrowserImpl::updateLayout() {
+@@ -2458,15 +2519,20 @@ void SongBrowserImpl::updateLayout() {
+ 
+     const float dpiScale = Osu::getUIScale();
+     const f32 margin = 5 * dpiScale;
++    const bool isLazer = ThemeManager::isLazer();
++    const f32 topOffset = isLazer ? LazerToolbar::HEIGHT : 0.f;
+ 
+     // topbar left
+-    this->topbarLeft->setSize((f32)SongBrowser::getUIScale(390.f), (f32)SongBrowser::getUIScale(145.f));
++    this->topbarLeft->setPos(0, topOffset);
++    this->topbarLeft->setSize((f32)SongBrowser::getUIScale(390.f),
++                              (f32)SongBrowser::getUIScale(145.f) + (isLazer ? 38.f * dpiScale : 0.f));
+ 
+     this->songInfo->onResized();  // force update metrics
+     this->songInfo->setRelPos(margin, margin);
+     this->songInfo->setSize(
+         this->topbarLeft->getSize().x - margin,
+-        Mc::max(this->topbarLeft->getSize().y * 0.75f, this->songInfo->getMinimumHeight() + margin));
++        isLazer ? (this->topbarLeft->getSize().y - 38.f * dpiScale - margin)
++                : Mc::max(this->topbarLeft->getSize().y * 0.75f, this->songInfo->getMinimumHeight() + margin));
+ 
+     const f32 topbarLeftButtonMargin = 5 * dpiScale;
+     const f32 topbarLeftButtonHeight = 30 * dpiScale;
+@@ -2495,9 +2561,20 @@ void SongBrowserImpl::updateLayout() {
      const f32 topbar_button_height = 30.f * dpiScale;
      const f32 group_margin = 10.f * dpiScale;
      const f32 label_gap = group_margin / 2;
@@ -3223,14 +3420,14 @@ index d6d1ea9..ae17080 100644
 +    const f32 min_topbar_x = this->topbarLeft->getPos().x + this->topbarLeft->getSize().x + group_margin;
 +    const f32 needed_topbar_width = (f32)group_btns.size() * needed_btn_width + 2.f * group_margin;
 +    const f32 topbar_x = Mc::clamp(virt_w - needed_topbar_width, min_topbar_x, default_topbar_x);
-+    this->topbarRight->setPosX(topbar_x);
++    this->topbarRight->setPos(topbar_x, topOffset);
      this->topbarRight->setSize(
 -        (f32)osu->getVirtScreenWidth() - this->topbarRight->getPos().x,
 +        virt_w - topbar_x,
          Mc::max((f32)SongBrowser::getUIScale(80.f), 2 * topbar_button_height + group_margin + label_gap));
      const f32 topbar_width = this->topbarRight->getSize().x;
      const f32 topbar_height = this->topbarRight->getSize().y;
-@@ -2525,9 +2581,7 @@ void SongBrowserImpl::updateLayout() {
+@@ -2525,9 +2602,7 @@ void SongBrowserImpl::updateLayout() {
      const bool labels_fit_inline = topbar_width - labelled_spacing >= 2 * dropdown_min_width;
  
      // group buttons below that row need room for their text
@@ -3241,7 +3438,7 @@ index d6d1ea9..ae17080 100644
      bool group_btns_fit = true;
      for(auto *btn : group_btns) {
          group_btns_fit &= btn->getFont()->getStringWidth(btn->getText()) + 2 * label_gap <= group_btn_width - 1;
-@@ -2564,9 +2618,10 @@ void SongBrowserImpl::updateLayout() {
+@@ -2564,9 +2639,10 @@ void SongBrowserImpl::updateLayout() {
      }
  
      // "hardcoded" group buttons
@@ -3253,7 +3450,31 @@ index d6d1ea9..ae17080 100644
          btn->setRelPos(x, topbar_height - topbar_button_height);
          x += group_btn_width;
      }
-@@ -2936,6 +2991,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
+@@ -2577,16 +2653,18 @@ void SongBrowserImpl::updateLayout() {
+     this->updateScoreBrowserLayout();
+ 
+     // song browser
+-    this->carousel->setPos(this->topbarLeft->getPos().x + this->topbarLeft->getSize().x + 1, 0);
++    this->carousel->setPos(this->topbarLeft->getPos().x + this->topbarLeft->getSize().x + 1, topOffset);
+     this->carousel->setSize(
+         (f32)osu->getVirtScreenWidth() - (this->topbarLeft->getPos().x + this->topbarLeft->getSize().x),
+-        (f32)osu->getVirtScreenHeight());
++        (f32)osu->getVirtScreenHeight() - topOffset);
+     // the carousel extends underneath the top/bottom bars for translucent skins
+-    this->carousel->setVerticalScrollbarInsets(this->topbarRight->getPos().y + this->topbarRight->getSize().y,
+-                                               BottomBar::get_min_height());
++    this->carousel->setVerticalScrollbarInsets(
++        (this->topbarRight->getPos().y - topOffset) + this->topbarRight->getSize().y,
++        isLazer ? Lazer::SongSelectStyle::FOOTER_HEIGHT : BottomBar::get_min_height());
+     this->updateSongButtonLayout();
+ 
+-    this->search->setPos((f32)osu->getVirtScreenWidth() / 2, this->topbarRight->getSize().y + 8 * dpiScale);
++    this->search->setPos((f32)osu->getVirtScreenWidth() / 2,
++                         this->topbarRight->getPos().y + this->topbarRight->getSize().y + 8 * dpiScale);
+     this->search->setSize((f32)osu->getVirtScreenWidth() / 2, 20 * dpiScale);
+ }
+ 
+@@ -2936,6 +3014,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
          datebtns[4] = mkcbtn(_("Over 6 months ago"));
      }
  
@@ -3272,7 +3493,7 @@ index d6d1ea9..ae17080 100644
      // length
      if(auto &lenbtns = this->lengthCollectionButtons; lenbtns.size() != 7) {
          lenbtns.resize(7);
-@@ -3152,6 +3219,8 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
+@@ -3152,6 +3242,8 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
          if(this->bInSearch) {
              if(group.numVisibleChildren == 0) continue;
              this->currentVisibleSearchMatches += group.numVisibleChildren;
@@ -3281,7 +3502,7 @@ index d6d1ea9..ae17080 100644
          }
          this->visibleGroups.push_back(groupButton);
          if(this->openGroup == CarouselNode::group(groupButton)) show(group.diffs);
-@@ -3298,33 +3367,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
+@@ -3298,33 +3390,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
      this->contextMenu->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onGroupChange>(this));
  }
  
@@ -3359,7 +3580,7 @@ index d6d1ea9..ae17080 100644
      }
  
      rebuildAfterGroupOrSortChange(group_id);
-@@ -3425,6 +3518,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3425,6 +3541,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
          }
      }
  
@@ -3371,7 +3592,7 @@ index d6d1ea9..ae17080 100644
      // the shown difficulties follow the new order at once, a running search only holds back the rows
      this->rebuildVisibleSongButtons();
  
-@@ -3437,7 +3535,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3437,7 +3558,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
  
      if(!rowsMoved) return;
  

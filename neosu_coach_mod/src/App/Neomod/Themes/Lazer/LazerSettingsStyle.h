@@ -15,7 +15,7 @@ namespace LazerSettingsStyle {
 
 inline constexpr float SIDEBAR_WIDTH_BASE = 64.0f;
 inline constexpr float HEADER_HEIGHT_BASE = 112.0f;
-inline constexpr float PANEL_WIDTH_BASE = 460.0f;
+inline constexpr float PANEL_WIDTH_BASE = 540.0f;
 inline constexpr float INDICATOR_WIDTH = 3.5f;
 
 inline float getSidebarWidth(float dpiScale) {
@@ -27,7 +27,7 @@ inline float getHeaderHeight(float dpiScale) {
 }
 
 inline float getPanelWidth(float dpiScale, float screenW) {
-    return std::clamp(PANEL_WIDTH_BASE * dpiScale, 420.0f, screenW * 0.48f);
+    return std::clamp(PANEL_WIDTH_BASE * dpiScale, 480.0f, screenW * 0.52f);
 }
 
 inline void drawBackdropScrim(float anim, float screenW, float screenH) {
