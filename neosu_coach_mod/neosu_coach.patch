@@ -621,9 +621,20 @@ index 6a65d7d..d2c6fc3 100644
      // draw notification arrow for changelog (version button)
      if(this->drawVersionNotificationArrow) {
          float animation = std::fmod((float)(engine->getTime()) * 3.2f, 2.0f);
-@@ -802,6 +836,11 @@ void MainMenu::tick() {
-         this->versionButton->setTextColor(rgb(255, 255, 255))->setText(versionString);
-     }
+@@ -796,12 +830,14 @@ void MainMenu::tick() {
+-    if(Osu::isBleedingEdge()) {
+-        static std::string versionString =
+-            tformat("Version {:.2f} ({:s})", cv::version.getFloat(), cv::build_timestamp.getString());
+-        this->versionButton->setTextColor(rgb(255, 220, 220))->setText(versionString);
+-    } else {
+-        static std::string versionString = tformat("Version {:.2f}", cv::version.getFloat());
+-        this->versionButton->setTextColor(rgb(255, 255, 255))->setText(versionString);
+-    }
++    {
++        static std::string versionString =
++            tformat("DesgracadaoOsu! 0.0.1 beta ({:s})", cv::build_timestamp.getString());
++        this->versionButton->setTextColor(rgb(255, 255, 255))->setText(versionString);
++    }
  
 +    if(const i32 uid = BanchoState::get_uid(); uid != this->userCardUid) {
 +        this->userCardUid = uid;
@@ -2467,3 +2478,39 @@ index fdf9f74..32a1a26 100644
      static void check_and_notify_nonsubmittable();
  
      // cached uuid
+diff --git a/src/App/Neomod/AboutScreen.cpp b/src/App/Neomod/AboutScreen.cpp
+index 1111111..2222222 100644
+--- a/src/App/Neomod/AboutScreen.cpp
++++ b/src/App/Neomod/AboutScreen.cpp
+@@ -83,6 +83,10 @@ class ChangelogTitleLabel final : public CBaseUILabel {
+         : CBaseUILabel(0, 0, 0, 0, "", std::string{text}) {
+         if(text.empty()) return;
+ 
++        if(text.starts_with("DesgracadaoOsu!")) {
++            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.0.1-beta";
++            return;
++        }
+         const auto [curVerStr, curVerNum] = parseVerFromText(text);
+ 
+         // NOTE: PACKAGE_URL should point to https://github.com/neomodnet/neomod
+@@ -395,6 +399,20 @@ void AboutScreen::buildChangelog() {
+ void AboutScreen::buildChangelog() {
+     std::vector<CHANGELOG> changelogs;
+ 
++    CHANGELOG desgracadao_0_0_1_beta;
++    desgracadao_0_0_1_beta.title = "DesgracadaoOsu! 0.0.1 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_0_1_beta.changes = {
++        R"(- Added native 1:1 osu!Collector screen on the Main Menu (full-width 4-column grid, 1*-10* difficulty spread charts, mode filters, uploader rank, and 1-click Add / Merge without breaking local collections))",
++        R"(- Added osu!Collector Collection Detail View with Star Rating & BPM spread charts, live beatmap search filter, Owned/Missing counters, and real Download Missing via BeatmapInstaller)",
++        R"(- Added automatic updates directly from Mirtraxxx/osu-live-coach GitHub Releases)",
++        R"(- Fixed Windows 11 AutoGamma crash (STATUS_HEAP_CORRUPTION) by running GDI gamma ramps in an isolated neomod_gamma.exe helper, keeping AutoGamma enabled and auto-restoring on exit)",
++        R"(- Fixed crashes in Multiplayer, Spectator, and edited-map gameplay)",
++        R"(- Fixed live mod sync (+DT, +HR, +HD, etc.) while spectating)",
++        R"(- Enabled custom speed (0.5x-2.0x) and AR/CS/OD/HP override score submission on desgracadaoosu.games with coherent rosu-pp-py PP calculation (fun/cheat mods remain blocked))",
++        R"(- Preconfigured default server to desgracadaoosu.games)",
++    };
++    changelogs.push_back(std::move(desgracadao_0_0_1_beta));
++
+     CHANGELOG v45_04;
+     v45_04.title = "45.04 (" CHANGELOG_TIMESTAMP ")";
+     v45_04.changes = {
