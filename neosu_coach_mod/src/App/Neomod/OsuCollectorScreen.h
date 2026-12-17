@@ -31,10 +31,12 @@ class OsuCollectorScreen final : public ScreenBackable {
     void openFrom(UIScreen *returnTo);
 
    private:
-    static constexpr u32 PAGE_SIZE{12};
+    static constexpr u32 PAGE_SIZE{16};
     static constexpr u32 DETAIL_MAPS_PAGE_SIZE{25};
+    static constexpr size_t MAX_CONCURRENT_DOWNLOADS{3};
 
     enum class ViewMode : u8 { BROWSE, DETAIL };
+    enum class ModeFilter : u8 { ALL, OSU, TAIKO, MANIA, FRUITS };
 
     struct DetailParseResult {
         bool success{false};
@@ -52,7 +54,10 @@ class OsuCollectorScreen final : public ScreenBackable {
     void mergeActiveDetail();
     void queueMissingDownloads();
     void queueBeatmapsetDownload(u32 beatmapsetId);
+    void cancelAllDownloads();
     void processDownloadQueue();
+    void recomputeDetailOwnership();
+    void setModeFilter(ModeFilter filter);
     void openDestinationMenu();
     void onDestinationSelected(std::string_view text, int id);
     void applyPendingMerge();
@@ -65,6 +70,7 @@ class OsuCollectorScreen final : public ScreenBackable {
 
     UIScreen *returnScreen{nullptr};
     ViewMode viewMode{ViewMode::BROWSE};
+    ModeFilter modeFilter{ModeFilter::ALL};
     OsuCollector::Feed feed{OsuCollector::Feed::POPULAR};
     std::string searchQuery;
     std::string nextPageCursor;
@@ -99,10 +105,12 @@ class OsuCollectorScreen final : public ScreenBackable {
     std::vector<u32> detailMissingSetIds;
 
     // Download queue state
-    std::deque<u32> downloadQueue;
+    std::deque<u32> pendingDownloadSets;
+    std::vector<u32> inFlightDownloadSets;
     Hash::flat::set<u32> queuedOrActiveSets;
     Hash::flat::set<u32> downloadedSets;
-    u32 activeDownloadSetId{0};
+    Hash::flat::set<u32> failedSets;
+    f32 downloadPollTimer{0.f};
     size_t totalQueuedDownloads{0};
     size_t completedDownloads{0};
 
@@ -112,6 +120,11 @@ class OsuCollectorScreen final : public ScreenBackable {
     UIButton *backBtn{nullptr};
     UIButton *popularButton{nullptr};
     UIButton *recentButton{nullptr};
+    UIButton *modeAllBtn{nullptr};
+    UIButton *modeOsuBtn{nullptr};
+    UIButton *modeTaikoBtn{nullptr};
+    UIButton *modeManiaBtn{nullptr};
+    UIButton *modeFruitsBtn{nullptr};
     UIButton *searchButton{nullptr};
     UIButton *searchSubmitButton{nullptr};
     UIButton *destinationButton{nullptr};
@@ -125,6 +138,8 @@ class OsuCollectorScreen final : public ScreenBackable {
     UIButton *detailMergeBtn{nullptr};
     UIButton *detailDownloadBtn{nullptr};
     UIButton *detailLoadMoreBtn{nullptr};
+    CBaseUITextbox *detailFilterTextbox{nullptr};
+    std::string detailFilterQuery;
     CBaseUIScrollView *detailScrollView{nullptr};
     std::vector<CBaseUIButton *> detailRowButtons;
 };

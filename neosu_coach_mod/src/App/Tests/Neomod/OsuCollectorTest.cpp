@@ -24,16 +24,21 @@ void OsuCollectorTest::update() {
         TEST_ASSERT(url.find("cursor=next%20token") != std::string::npos, "cursor is URL encoded");
 
         constexpr std::string_view json =
-            R"({"nextPageCursor":"cursor-2","hasMore":true,"collections":[{"id":123,"name":"Jumps","uploader":{"username":"FunOrange"},"description":"Jump maps","beatmapCount":8,"favourites":2,"modes":{"osu":true,"taiko":false,"mania":false,"fruits":false}}]})";
+            R"({"nextPageCursor":"cursor-2","hasMore":true,"collections":[{"id":123,"name":"Jumps","uploader":{"username":"FunOrange","rank":42},"description":"Jump maps","beatmapCount":8,"favourites":2,"modes":{"osu":8,"taiko":2,"mania":0,"fruits":1},"difficultySpread":{"1":1,"5":4,"10":3},"bpmSpread":{"150":2,"180":5,"300":1}}]})";
         OsuCollector::CollectionPage page;
         TEST_ASSERT(OsuCollector::parseCollectionPage(json, page), "valid collection page parses");
         TEST_ASSERT_EQ(page.collections.size(), uSz{1}, "one collection parsed");
         TEST_ASSERT(page.hasMore && page.nextPageCursor == "cursor-2", "pagination cursor parsed");
         if(!page.collections.empty()) {
-            TEST_ASSERT(page.collections.front().id == "123" && page.collections.front().name == "Jumps",
-                        "collection id and name parsed");
-            TEST_ASSERT(page.collections.front().uploader == "FunOrange" && page.collections.front().osu,
-                        "uploader and mode parsed");
+            const auto &col = page.collections.front();
+            TEST_ASSERT(col.id == "123" && col.name == "Jumps", "collection id and name parsed");
+            TEST_ASSERT(col.uploader == "FunOrange" && col.uploaderRank == 42, "uploader and rank parsed");
+            TEST_ASSERT(col.osu && col.osuCount == 8 && col.taikoCount == 2 && col.fruitsCount == 1,
+                        "mode counts parsed");
+            TEST_ASSERT(col.difficultySpread[0] == 1 && col.difficultySpread[4] == 4 && col.difficultySpread[9] == 3,
+                        "difficultySpread parsed");
+            TEST_ASSERT(col.bpmSpread[0] == 2 && col.bpmSpread[3] == 5 && col.bpmSpread[15] == 1,
+                        "bpmSpread parsed");
         }
     }
 
@@ -116,7 +121,8 @@ void OsuCollectorTest::update() {
             TEST_ASSERT(m.searchX + m.searchW + m.gap + m.submitW <= m.padX + m.maxW + 1.f,
                         "search controls fit within maxW");
             TEST_ASSERT(m.statusX + m.statusW <= m.padX + m.maxW + 1.f, "status fits within maxW");
-            TEST_ASSERT(m.columns == (c.w >= 900.f ? 2u : 1u), "card grid columns match viewport width");
+            const u32 expectedCols = (c.w >= 1100.f) ? 4u : (c.w >= 820.f ? 3u : (c.w >= 560.f ? 2u : 1u));
+            TEST_ASSERT(m.columns == expectedCols, "card grid columns match viewport width");
             TEST_ASSERT(m.cardW > 0.f && m.cardH > 0.f, "card dimensions are positive");
             if(m.columns == 2u) {
                 TEST_ASSERT(m.cardW * 2.f + m.cardGap <= m.maxW + 1.f, "two-column cards fit within maxW");

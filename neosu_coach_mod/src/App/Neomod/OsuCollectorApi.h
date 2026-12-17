@@ -4,6 +4,7 @@
 #include "MD5Hash.h"
 #include "types.h"
 
+#include <array>
 #include <span>
 #include <string>
 #include <string_view>
@@ -24,6 +25,13 @@ struct CollectionSummary {
     bool taiko{false};
     bool mania{false};
     bool fruits{false};
+    u32 osuCount{0};
+    u32 taikoCount{0};
+    u32 maniaCount{0};
+    u32 fruitsCount{0};
+    u32 uploaderRank{0};
+    std::array<u32, 10> difficultySpread{};
+    std::array<u32, 16> bpmSpread{};
 };
 
 struct CollectionPage {
@@ -39,6 +47,13 @@ struct CollectionDetail {
     std::string uploader;
     u32 beatmapCount{0};
     u32 favourites{0};
+    u32 osuCount{0};
+    u32 taikoCount{0};
+    u32 maniaCount{0};
+    u32 fruitsCount{0};
+    u32 uploaderRank{0};
+    std::array<u32, 10> difficultySpread{};
+    std::array<u32, 16> bpmSpread{};
     std::vector<MD5Hash> checksums;
     std::vector<u32> beatmapsetIds;
     size_t invalidChecksums{0};

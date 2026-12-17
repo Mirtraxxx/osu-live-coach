@@ -1,6 +1,7 @@
 #include "OsuCollectorScreen.h"
 
 #include "AsyncPool.h"
+#include "BeatmapInstaller.h"
 #include "CBaseUIButton.h"
 #include "Collections.h"
 #include "CBaseUILabel.h"
@@ -28,19 +29,171 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cmath>
 #include <string>
 
 namespace {
-constexpr Color SCREEN_BG{rgb(0x0b0f18)};
-constexpr Color HEADER_BG{rgb(0x121622)};
-constexpr Color PANEL_BG{rgb(0x141b2d)};
-constexpr Color CARD_HOVER_BG{rgb(0x192338)};
+constexpr Color SCREEN_BG{rgb(18, 24, 38)};       // #121826
+constexpr Color HEADER_BG{rgb(18, 24, 38)};       // #121826
+constexpr Color PANEL_BG{rgb(30, 38, 56)};        // #1E2638
+constexpr Color CHART_BG{rgb(9, 13, 22)};         // #090D16
+constexpr Color CARD_HOVER_BG{rgb(38, 49, 72)};   // #263148
+constexpr Color BORDER_COL{rgb(42, 53, 77)};      // #2A354D
+constexpr Color ZERO_BAR_COL{rgb(43, 51, 69)};    // #2B3345
 constexpr Color TEXT_MAIN{rgb(0xeef2ff)};
 constexpr Color TEXT_MUTED{rgb(0x91a0b8)};
 constexpr Color ACCENT{rgb(0x38bdf8)};
 constexpr Color ACCENT_PINK{rgb(0xec4899)};
 constexpr Color ACCENT_GREEN{rgb(0x22c55e)};
+constexpr Color ACCENT_RED{rgb(0xef4444)};
+
+constexpr std::array<Color, 10> STAR_COLORS = {{
+    rgb(0x66FF91),  // 1*
+    rgb(0x4FC0FF),  // 2*
+    rgb(0xF6F05C),  // 3*
+    rgb(0xFF8068),  // 4*
+    rgb(0xFF4E6F),  // 5*
+    rgb(0xA558B3),  // 6*
+    rgb(0x6563DE),  // 7*
+    rgb(0xFFFFFF),  // 8*
+    rgb(0xE2E8F0),  // 9*
+    rgb(0xCBD5E1),  // 10*
+}};
+
+[[nodiscard]] Color starColorForRating(f32 stars) {
+    const int idx = std::clamp(static_cast<int>(std::floor(stars)) - 1, 0, 9);
+    return STAR_COLORS[static_cast<size_t>(idx)];
+}
+
+[[nodiscard]] bool containsCaseInsensitiveAscii(std::string_view haystack, std::string_view needle) {
+    if(needle.empty()) return true;
+    if(haystack.size() < needle.size()) return false;
+    for(size_t i = 0; i <= haystack.size() - needle.size(); ++i) {
+        bool match = true;
+        for(size_t j = 0; j < needle.size(); ++j) {
+            const unsigned char a = static_cast<unsigned char>(haystack[i + j]);
+            const unsigned char b = static_cast<unsigned char>(needle[j]);
+            if(std::tolower(a) != std::tolower(b)) {
+                match = false;
+                break;
+            }
+        }
+        if(match) return true;
+    }
+    return false;
+}
+
+void drawDifficultySpreadChart(f32 x, f32 y, f32 w, f32 h, const std::array<u32, 10> &spread, f32 scale,
+                               std::string_view caption) {
+    g->setColor(CHART_BG);
+    g->fillRoundedRect(static_cast<int>(x), static_cast<int>(y), static_cast<int>(w), static_cast<int>(h),
+                       static_cast<int>(std::round(6.f * scale)));
+
+    McFont *font = engine->getDefaultFont();
+    if(font == nullptr) return;
+
+    u32 maxVal = 1;
+    for(const u32 v : spread) {
+        if(v > maxVal) maxVal = v;
+    }
+
+    const f32 padX = std::round(8.f * scale);
+    const f32 topPad = std::round(6.f * scale);
+    const f32 labelH = std::round(14.f * scale);
+    const f32 captionH = caption.empty() ? 0.f : std::round(14.f * scale);
+    const f32 barsY = y + topPad;
+    const f32 barsH = std::max(8.f * scale, h - topPad - labelH - captionH - std::round(4.f * scale));
+    const f32 availW = std::max(20.f, w - padX * 2.f);
+    const f32 slotW = availW / 10.f;
+    const f32 barW = std::max(3.f * scale, slotW - std::round(4.f * scale));
+
+    for(size_t i = 0; i < 10; ++i) {
+        const f32 bx = x + padX + static_cast<f32>(i) * slotW + (slotW - barW) * 0.5f;
+        const u32 val = spread[i];
+        const f32 frac = static_cast<f32>(val) / static_cast<f32>(maxVal);
+        const f32 bh = (val == 0) ? std::max(2.f, 3.f * scale) : std::max(4.f * scale, frac * barsH);
+        const f32 by = barsY + (barsH - bh);
+
+        g->setColor(val == 0 ? ZERO_BAR_COL : STAR_COLORS[i]);
+        g->fillRect(static_cast<int>(bx), static_cast<int>(by), static_cast<int>(barW), static_cast<int>(bh));
+
+        const std::string lbl = std::to_string(i + 1);
+        const f32 lw = font->getStringWidth(lbl);
+        g->setColor(TEXT_MUTED);
+        g->pushTransform();
+        g->translate(bx + (barW - lw) * 0.5f, barsY + barsH + labelH * 0.85f);
+        g->drawString(font, lbl);
+        g->popTransform();
+    }
+
+    if(!caption.empty()) {
+        const std::string capStr(caption);
+        const f32 cw = font->getStringWidth(capStr);
+        g->setColor(TEXT_MUTED);
+        g->pushTransform();
+        g->translate(x + (w - cw) * 0.5f, y + h - std::round(3.f * scale));
+        g->drawString(font, capStr);
+        g->popTransform();
+    }
+}
+
+void drawBpmSpreadChart(f32 x, f32 y, f32 w, f32 h, const std::array<u32, 16> &spread, f32 scale,
+                        std::string_view caption) {
+    g->setColor(CHART_BG);
+    g->fillRoundedRect(static_cast<int>(x), static_cast<int>(y), static_cast<int>(w), static_cast<int>(h),
+                       static_cast<int>(std::round(6.f * scale)));
+
+    McFont *font = engine->getDefaultFont();
+    if(font == nullptr) return;
+
+    u32 maxVal = 1;
+    for(const u32 v : spread) {
+        if(v > maxVal) maxVal = v;
+    }
+
+    const f32 padX = std::round(8.f * scale);
+    const f32 topPad = std::round(6.f * scale);
+    const f32 labelH = std::round(14.f * scale);
+    const f32 captionH = caption.empty() ? 0.f : std::round(14.f * scale);
+    const f32 barsY = y + topPad;
+    const f32 barsH = std::max(8.f * scale, h - topPad - labelH - captionH - std::round(4.f * scale));
+    const f32 availW = std::max(20.f, w - padX * 2.f);
+    const f32 slotW = availW / 16.f;
+    const f32 barW = std::max(2.f * scale, slotW - std::round(3.f * scale));
+
+    for(size_t i = 0; i < 16; ++i) {
+        const f32 bx = x + padX + static_cast<f32>(i) * slotW + (slotW - barW) * 0.5f;
+        const u32 val = spread[i];
+        const f32 frac = static_cast<f32>(val) / static_cast<f32>(maxVal);
+        const f32 bh = (val == 0) ? std::max(2.f, 3.f * scale) : std::max(4.f * scale, frac * barsH);
+        const f32 by = barsY + (barsH - bh);
+
+        g->setColor(val == 0 ? ZERO_BAR_COL : ACCENT);
+        g->fillRect(static_cast<int>(bx), static_cast<int>(by), static_cast<int>(barW), static_cast<int>(bh));
+
+        if(i % 3 == 0 || i == 15) {
+            const std::string lbl = std::to_string(150 + i * 10);
+            const f32 lw = font->getStringWidth(lbl);
+            g->setColor(TEXT_MUTED);
+            g->pushTransform();
+            g->translate(bx + (barW - lw) * 0.5f, barsY + barsH + labelH * 0.85f);
+            g->drawString(font, lbl);
+            g->popTransform();
+        }
+    }
+
+    if(!caption.empty()) {
+        const std::string capStr(caption);
+        const f32 cw = font->getStringWidth(capStr);
+        g->setColor(TEXT_MUTED);
+        g->pushTransform();
+        g->translate(x + (w - cw) * 0.5f, y + h - std::round(3.f * scale));
+        g->drawString(font, capStr);
+        g->popTransform();
+    }
+}
 
 class OsuCollectorCardButton final : public CBaseUIButton {
    public:
@@ -63,73 +216,89 @@ class OsuCollectorCardButton final : public CBaseUIButton {
         g->setColor(hovered ? CARD_HOVER_BG : PANEL_BG);
         g->fillRoundedRect(pos, size, radius);
 
-        g->setColor(hovered ? rgba(56, 189, 248, 190) : rgba(255, 255, 255, 28));
+        g->setColor(hovered ? rgba(56, 189, 248, 190) : BORDER_COL);
         g->drawRoundedRect(pos, size, radius);
 
-        // Left accent strip
-        g->setColor(hovered ? ACCENT : ACCENT_PINK);
-        g->fillRoundedRect(static_cast<int>(pos.x), static_cast<int>(pos.y + 8.f * scale),
-                           static_cast<int>(std::max(3.f, 4.f * scale)),
-                           static_cast<int>(std::max(10.f, size.y - 16.f * scale)), 2);
-
-        McFont *titleFont = osu->getSubTitleFont();
+        McFont *titleFont = osu->getSongBrowserFont() != nullptr ? osu->getSongBrowserFont() : osu->getSubTitleFont();
         McFont *bodyFont = engine->getDefaultFont();
         if(titleFont == nullptr || bodyFont == nullptr) return;
 
-        const f32 padX = std::round(16.f * scale);
-        const f32 padY = std::round(12.f * scale);
+        const f32 padX = std::round(10.f * scale);
+        const f32 padY = std::round(8.f * scale);
 
-        // Row 1: Likes pill on right, Title on left
+        // 1. Top dark box (#090D16): 10-bar difficulty spread histogram
+        const f32 chartH = std::round(64.f * scale);
+        drawDifficultySpreadChart(pos.x + padX, pos.y + padY, size.x - padX * 2.f, chartH,
+                                  this->collection.difficultySpread, scale, "difficulty spread");
+
+        // 2. Stats row: compact mode counts on left + likes on right
+        const f32 statsY = pos.y + padY + chartH + std::round(6.f * scale);
+        std::string modeSummary;
+        auto appendMode = [&](std::string_view tag, u32 cnt) {
+            if(cnt == 0) return;
+            if(!modeSummary.empty()) modeSummary.append("  ");
+            modeSummary.append(fmt::format("{} {}", tag, cnt));
+        };
+        appendMode("STD", this->collection.osuCount);
+        appendMode("TK", this->collection.taikoCount);
+        appendMode("MN", this->collection.maniaCount);
+        appendMode("CTB", this->collection.fruitsCount);
+        if(modeSummary.empty()) {
+            modeSummary = tformat("{} maps", this->collection.beatmapCount);
+        }
+
+        g->setColor(TEXT_MUTED);
+        g->pushTransform();
+        g->translate(pos.x + padX, statsY + bodyFont->getHeight());
+        g->drawString(bodyFont, OsuCollector::truncateAscii(modeSummary, 24));
+        g->popTransform();
+
         const std::string likesText = tformat("{} likes", this->collection.favourites);
-        const f32 likesW = bodyFont->getStringWidth(likesText) + std::round(16.f * scale);
-        const f32 pillH = std::round(22.f * scale);
-        const f32 likesX = pos.x + size.x - padX - likesW;
-        const f32 likesY = pos.y + padY;
-
-        g->setColor(rgba(236, 72, 153, 38));
-        g->fillRoundedRect(static_cast<int>(likesX), static_cast<int>(likesY), static_cast<int>(likesW),
-                           static_cast<int>(pillH), static_cast<int>(pillH * 0.5f));
+        const f32 likesW = bodyFont->getStringWidth(likesText);
         g->setColor(rgb(0xf472b6));
         g->pushTransform();
-        g->translate(likesX + std::round(8.f * scale), likesY + bodyFont->getHeight() + std::round(3.f * scale));
+        g->translate(pos.x + size.x - padX - likesW, statsY + bodyFont->getHeight());
         g->drawString(bodyFont, likesText);
         g->popTransform();
 
-        const std::string titleText = OsuCollector::truncateAscii(this->collection.name, 36);
+        // 3. Title + 1-line description
+        const f32 titleY = statsY + std::round(18.f * scale);
+        const std::string titleText = OsuCollector::truncateAscii(this->collection.name, 26);
         g->setColor(TEXT_MAIN);
         g->pushTransform();
-        g->translate(pos.x + padX, pos.y + padY + titleFont->getHeight() * 0.85f);
-        g->drawString(titleFont, titleText);
+        g->translate(pos.x + padX, titleY + bodyFont->getHeight());
+        g->drawString(bodyFont, titleText);
         g->popTransform();
 
-        // Row 2: Uploader + map count + 1-line description
-        const f32 row2Y = pos.y + padY + std::round(32.f * scale);
-        const std::string uploader = OsuCollector::truncateAscii(
-            this->collection.uploader.empty() ? std::string_view{_("unknown")} : std::string_view{this->collection.uploader},
-            20);
-        const std::string metaText = tformat("by {}  |  {} maps", uploader, this->collection.beatmapCount);
-        g->setColor(ACCENT);
+        const f32 descY = titleY + std::round(18.f * scale);
+        const std::string desc = this->collection.description.empty()
+                                     ? std::string("no description")
+                                     : OsuCollector::truncateAscii(this->collection.description, 32);
+        g->setColor(TEXT_MUTED);
         g->pushTransform();
-        g->translate(pos.x + padX, row2Y + bodyFont->getHeight());
-        g->drawString(bodyFont, metaText);
+        g->translate(pos.x + padX, descY + bodyFont->getHeight());
+        g->drawString(bodyFont, desc);
         g->popTransform();
 
-        if(!this->collection.description.empty()) {
-            const f32 descY = row2Y + std::round(20.f * scale);
-            const std::string desc = OsuCollector::truncateAscii(this->collection.description, 34);
-            g->setColor(TEXT_MUTED);
-            g->pushTransform();
-            g->translate(pos.x + padX, descY + bodyFont->getHeight());
-            g->drawString(bodyFont, desc);
-            g->popTransform();
-        }
-
-        // Row 3: + Add / Merge pill button at bottom right
+        // 4. Footer: uploader + #rank on left, + Add / Merge pill on right
         const std::string btnText = _("+ Add / Merge");
-        const f32 btnW = bodyFont->getStringWidth(btnText) + std::round(20.f * scale);
-        const f32 btnH = std::round(26.f * scale);
+        const f32 btnW = bodyFont->getStringWidth(btnText) + std::round(16.f * scale);
+        const f32 btnH = std::round(24.f * scale);
         const f32 btnX = pos.x + size.x - padX - btnW;
         const f32 btnY = pos.y + size.y - padY - btnH;
+
+        const std::string uploaderName = OsuCollector::truncateAscii(
+            this->collection.uploader.empty() ? std::string_view{_("unknown")} : std::string_view{this->collection.uploader},
+            14);
+        const std::string uploaderText =
+            this->collection.uploaderRank > 0
+                ? fmt::format("{} #{}", uploaderName, this->collection.uploaderRank)
+                : uploaderName;
+        g->setColor(ACCENT);
+        g->pushTransform();
+        g->translate(pos.x + padX, btnY + bodyFont->getHeight() + std::round(4.f * scale));
+        g->drawString(bodyFont, uploaderText);
+        g->popTransform();
 
         Color btnBg = rgb(0x273244);
         if(this->ready && this->isEnabled()) {
@@ -140,7 +309,7 @@ class OsuCollectorCardButton final : public CBaseUIButton {
                            static_cast<int>(btnH), static_cast<int>(btnH * 0.5f));
         g->setColor(this->ready ? TEXT_MAIN : TEXT_MUTED);
         g->pushTransform();
-        g->translate(btnX + std::round(10.f * scale), btnY + bodyFont->getHeight() + std::round(5.f * scale));
+        g->translate(btnX + std::round(8.f * scale), btnY + bodyFont->getHeight() + std::round(4.f * scale));
         g->drawString(bodyFont, btnText);
         g->popTransform();
     }
@@ -151,11 +320,11 @@ class OsuCollectorCardButton final : public CBaseUIButton {
         const vec2 pos = this->getPos();
         const vec2 size = this->getSize();
         const f32 scale = Osu::getUIScale();
-        const f32 padX = std::round(16.f * scale);
-        const f32 padY = std::round(12.f * scale);
+        const f32 padX = std::round(10.f * scale);
+        const f32 padY = std::round(8.f * scale);
         const std::string btnText = _("+ Add / Merge");
-        const f32 btnW = bodyFont->getStringWidth(btnText) + std::round(20.f * scale);
-        const f32 btnH = std::round(26.f * scale);
+        const f32 btnW = bodyFont->getStringWidth(btnText) + std::round(16.f * scale);
+        const f32 btnH = std::round(24.f * scale);
         const f32 btnX = pos.x + size.x - padX - btnW;
         const f32 btnY = pos.y + size.y - padY - btnH;
         const vec2 m = mouse->getPos();
@@ -171,11 +340,14 @@ class OsuCollectorBeatmapRow final : public CBaseUIButton {
    public:
     OsuCollectorBeatmapRow() : CBaseUIButton(0, 0, 0, 0, "osu_collector_beatmap_row", "") {}
 
-    void setBeatmap(const OsuCollector::CollectionBeatmap &bm, bool isOwned, bool isDownloading, bool isDownloaded) {
+    void setBeatmap(const OsuCollector::CollectionBeatmap &bm, bool isOwned, BeatmapInstaller::State state,
+                    bool isQueued, bool isDownloaded, bool isFailed) {
         this->beatmap = bm;
         this->owned = isOwned;
-        this->downloading = isDownloading;
+        this->installState = state;
+        this->queued = isQueued;
         this->downloaded = isDownloaded;
+        this->failed = isFailed;
     }
 
     void draw() override {
@@ -189,35 +361,48 @@ class OsuCollectorBeatmapRow final : public CBaseUIButton {
 
         g->setColor(hovered ? CARD_HOVER_BG : PANEL_BG);
         g->fillRoundedRect(pos, size, radius);
-        g->setColor(hovered ? rgba(56, 189, 248, 170) : rgba(255, 255, 255, 24));
+        g->setColor(hovered ? rgba(56, 189, 248, 170) : BORDER_COL);
         g->drawRoundedRect(pos, size, radius);
 
         McFont *bodyFont = engine->getDefaultFont();
         if(bodyFont == nullptr) return;
 
-        const f32 padX = std::round(14.f * scale);
+        const f32 padX = std::round(12.f * scale);
         const f32 padY = std::round(8.f * scale);
 
         // Right status pill
         std::string pillText = _("Download");
         Color pillBg = rgb(0x0ea5e9);
         Color pillFg = TEXT_MAIN;
-        if(this->owned) {
+        if(this->owned || this->downloaded || this->installState.stage == MapInstallStage::Done) {
             pillText = _("Owned");
             pillBg = rgba(34, 197, 94, 48);
             pillFg = ACCENT_GREEN;
-        } else if(this->downloading) {
-            pillText = _("Downloading...");
+        } else if(this->installState.stage == MapInstallStage::Downloading) {
+            const int pct = std::clamp(static_cast<int>(std::round(this->installState.progress * 100.f)), 0, 100);
+            pillText = fmt::format("DL {}%", pct);
             pillBg = rgba(56, 189, 248, 48);
             pillFg = ACCENT;
-        } else if(this->downloaded) {
-            pillText = _("Downloaded");
-            pillBg = rgba(34, 197, 94, 48);
-            pillFg = ACCENT_GREEN;
+        } else if(this->installState.stage == MapInstallStage::Extracting) {
+            pillText = _("Extracting");
+            pillBg = rgba(56, 189, 248, 48);
+            pillFg = ACCENT;
+        } else if(this->installState.stage == MapInstallStage::Installing) {
+            pillText = _("Installing");
+            pillBg = rgba(56, 189, 248, 48);
+            pillFg = ACCENT;
+        } else if(this->installState.stage == MapInstallStage::Queued || this->queued) {
+            pillText = _("Queued");
+            pillBg = rgba(56, 189, 248, 38);
+            pillFg = ACCENT;
+        } else if(this->installState.stage == MapInstallStage::Failed || this->failed) {
+            pillText = _("Failed");
+            pillBg = rgba(239, 68, 68, 48);
+            pillFg = ACCENT_RED;
         }
 
-        const f32 pillW = bodyFont->getStringWidth(pillText) + std::round(20.f * scale);
-        const f32 pillH = std::round(26.f * scale);
+        const f32 pillW = bodyFont->getStringWidth(pillText) + std::round(18.f * scale);
+        const f32 pillH = std::round(24.f * scale);
         const f32 pillX = pos.x + size.x - padX - pillW;
         const f32 pillY = pos.y + std::round((size.y - pillH) * 0.5f);
 
@@ -226,41 +411,62 @@ class OsuCollectorBeatmapRow final : public CBaseUIButton {
                            static_cast<int>(pillH), static_cast<int>(pillH * 0.5f));
         g->setColor(pillFg);
         g->pushTransform();
-        g->translate(pillX + std::round(10.f * scale), pillY + bodyFont->getHeight() + std::round(5.f * scale));
+        g->translate(pillX + std::round(9.f * scale), pillY + bodyFont->getHeight() + std::round(4.f * scale));
         g->drawString(bodyFont, pillText);
         g->popTransform();
 
-        // Left: Artist - Title [Version]
+        // Left line 1: Artist - Title
         const std::string titleLine = OsuCollector::truncateAscii(
-            tformat("{} - {} [{}]", this->beatmap.artist.empty() ? "Unknown" : this->beatmap.artist,
-                    this->beatmap.title.empty() ? "Unknown" : this->beatmap.title,
-                    this->beatmap.version.empty() ? "Normal" : this->beatmap.version),
-            72);
+            fmt::format("{} - {}", this->beatmap.artist.empty() ? "Unknown" : this->beatmap.artist,
+                        this->beatmap.title.empty() ? "Unknown" : this->beatmap.title),
+            44);
         g->setColor(TEXT_MAIN);
         g->pushTransform();
         g->translate(pos.x + padX, pos.y + padY + bodyFont->getHeight());
         g->drawString(bodyFont, titleLine);
         g->popTransform();
 
-        // Left line 2: by Mapper | stars* | BPM | CS AR OD
-        const std::string creator = OsuCollector::truncateAscii(
-            this->beatmap.creator.empty() ? "unknown" : this->beatmap.creator, 20);
-        const std::string metaLine = OsuCollector::truncateAscii(
-            tformat("by {}  |  {:.2f}*  |  {:.0f} BPM  |  CS{:.1f} AR{:.1f} OD{:.1f}", creator,
-                    this->beatmap.stars, this->beatmap.bpm, this->beatmap.cs, this->beatmap.ar, this->beatmap.od),
-            76);
-        g->setColor(ACCENT);
+        // Left line 2: [Version] by Creator | colored star badge | BPM
+        const std::string versionStr =
+            OsuCollector::truncateAscii(this->beatmap.version.empty() ? "Normal" : this->beatmap.version, 20);
+        const std::string creator =
+            OsuCollector::truncateAscii(this->beatmap.creator.empty() ? "unknown" : this->beatmap.creator, 14);
+        const std::string subLine = fmt::format("[{}] by {}", versionStr, creator);
+        const f32 line2Y = pos.y + padY + std::round(20.f * scale) + bodyFont->getHeight();
+        g->setColor(TEXT_MUTED);
         g->pushTransform();
-        g->translate(pos.x + padX, pos.y + padY + std::round(22.f * scale) + bodyFont->getHeight());
-        g->drawString(bodyFont, metaLine);
+        g->translate(pos.x + padX, line2Y);
+        g->drawString(bodyFont, subLine);
         g->popTransform();
+
+        const f32 starX = pos.x + padX + bodyFont->getStringWidth(subLine) + std::round(10.f * scale);
+        const std::string starText = fmt::format("{:.2f}*", this->beatmap.stars);
+        if(starX + bodyFont->getStringWidth(starText) + std::round(8.f * scale) < pillX) {
+            g->setColor(starColorForRating(this->beatmap.stars));
+            g->pushTransform();
+            g->translate(starX, line2Y);
+            g->drawString(bodyFont, starText);
+            g->popTransform();
+
+            const f32 bpmX = starX + bodyFont->getStringWidth(starText) + std::round(8.f * scale);
+            const std::string bpmText = fmt::format("{:.0f} BPM", this->beatmap.bpm);
+            if(bpmX + bodyFont->getStringWidth(bpmText) < pillX) {
+                g->setColor(ACCENT);
+                g->pushTransform();
+                g->translate(bpmX, line2Y);
+                g->drawString(bodyFont, bpmText);
+                g->popTransform();
+            }
+        }
     }
 
    private:
     OsuCollector::CollectionBeatmap beatmap;
     bool owned{false};
-    bool downloading{false};
+    BeatmapInstaller::State installState{};
+    bool queued{false};
     bool downloaded{false};
+    bool failed{false};
 };
 }  // namespace
 
@@ -302,6 +508,19 @@ OsuCollectorScreen::OsuCollectorScreen() : ScreenBackable() {
         this->requestList(true);
     });
     this->addBaseUIElement(this->recentButton);
+
+    auto makeModeBtn = [this](const char *id, const char *label, ModeFilter filter) -> UIButton * {
+        auto *btn = new UIButton(0, 0, 0, 0, id, _(label));
+        btn->setColor(filter == ModeFilter::ALL ? ACCENT : PANEL_BG);
+        btn->setClickCallback([this, filter] { this->setModeFilter(filter); });
+        this->addBaseUIElement(btn);
+        return btn;
+    };
+    this->modeAllBtn = makeModeBtn("osu_collector_mode_all", "All", ModeFilter::ALL);
+    this->modeOsuBtn = makeModeBtn("osu_collector_mode_osu", "osu!std", ModeFilter::OSU);
+    this->modeTaikoBtn = makeModeBtn("osu_collector_mode_taiko", "taiko", ModeFilter::TAIKO);
+    this->modeManiaBtn = makeModeBtn("osu_collector_mode_mania", "mania", ModeFilter::MANIA);
+    this->modeFruitsBtn = makeModeBtn("osu_collector_mode_ctb", "ctb", ModeFilter::FRUITS);
 
     this->searchButton = new UIButton(0, 0, 0, 0, "osu_collector_search_tab", _("Search"));
     this->searchButton->setColor(PANEL_BG);
@@ -368,8 +587,21 @@ OsuCollectorScreen::OsuCollectorScreen() : ScreenBackable() {
 
     this->detailDownloadBtn = new UIButton(0, 0, 0, 0, "osu_collector_detail_download", _("Download Missing (0 sets)"));
     this->detailDownloadBtn->setColor(ACCENT);
-    this->detailDownloadBtn->setClickCallback([this] { this->queueMissingDownloads(); });
+    this->detailDownloadBtn->setClickCallback([this] {
+        if(!this->pendingDownloadSets.empty() || !this->inFlightDownloadSets.empty()) {
+            this->cancelAllDownloads();
+        } else {
+            this->queueMissingDownloads();
+        }
+    });
     this->addBaseUIElement(this->detailDownloadBtn);
+
+    this->detailFilterTextbox = new CBaseUITextbox(0, 0, 0, 0, "osu_collector_detail_filter");
+    this->detailFilterTextbox->setFont(engine->getDefaultFont());
+    this->detailFilterTextbox->setBackgroundColor(CHART_BG);
+    this->detailFilterTextbox->setFrameColor(BORDER_COL);
+    this->detailFilterTextbox->setTextColor(TEXT_MAIN);
+    this->addBaseUIElement(this->detailFilterTextbox);
 
     this->detailScrollView = new CBaseUIScrollView(0, 0, 0, 0, "osu_collector_detail_list");
     this->detailScrollView->setDrawBackground(false);
@@ -662,7 +894,8 @@ void OsuCollectorScreen::queueMissingDownloads() {
     size_t added = 0;
     for(const u32 setId : this->detailMissingSetIds) {
         if(setId == 0 || this->downloadedSets.contains(setId) || this->queuedOrActiveSets.contains(setId)) continue;
-        this->downloadQueue.push_back(setId);
+        this->failedSets.erase(setId);
+        this->pendingDownloadSets.push_back(setId);
         this->queuedOrActiveSets.emplace(setId);
         ++this->totalQueuedDownloads;
         ++added;
@@ -670,56 +903,139 @@ void OsuCollectorScreen::queueMissingDownloads() {
     if(added > 0 && ui != nullptr && ui->getNotificationOverlay() != nullptr) {
         ui->getNotificationOverlay()->addToast(tformat("Queued {} beatmapsets for download.", added), ToastClr::INFO);
     }
+    this->processDownloadQueue();
     this->updateDetailRows();
     this->updateStatus();
 }
 
 void OsuCollectorScreen::queueBeatmapsetDownload(u32 beatmapsetId) {
     if(beatmapsetId == 0) return;
-    if(this->downloadedSets.contains(beatmapsetId) || this->queuedOrActiveSets.contains(beatmapsetId)) {
-        if(ui != nullptr && ui->getNotificationOverlay() != nullptr)
-            ui->getNotificationOverlay()->addToast(_("Beatmapset already queued or downloaded."), ToastClr::INFO);
+
+    // Clicking an in-flight or queued row cancels it
+    if(this->queuedOrActiveSets.contains(beatmapsetId)) {
+        std::erase(this->pendingDownloadSets, beatmapsetId);
+        if(std::ranges::find(this->inFlightDownloadSets, beatmapsetId) != this->inFlightDownloadSets.end()) {
+            if(osu != nullptr && osu->getBeatmapInstaller() != nullptr) {
+                osu->getBeatmapInstaller()->cancel(static_cast<i32>(beatmapsetId));
+            }
+            std::erase(this->inFlightDownloadSets, beatmapsetId);
+        }
+        this->queuedOrActiveSets.erase(beatmapsetId);
+        this->updateDetailRows();
+        this->updateStatus();
         return;
     }
-    this->downloadQueue.push_back(beatmapsetId);
+
+    if(this->downloadedSets.contains(beatmapsetId)) {
+        if(ui != nullptr && ui->getNotificationOverlay() != nullptr)
+            ui->getNotificationOverlay()->addToast(_("Beatmapset already installed."), ToastClr::INFO);
+        return;
+    }
+
+    this->failedSets.erase(beatmapsetId);
+    this->pendingDownloadSets.push_back(beatmapsetId);
     this->queuedOrActiveSets.emplace(beatmapsetId);
     ++this->totalQueuedDownloads;
+    this->processDownloadQueue();
+    this->updateDetailRows();
+    this->updateStatus();
+}
+
+void OsuCollectorScreen::cancelAllDownloads() {
+    if(osu != nullptr && osu->getBeatmapInstaller() != nullptr) {
+        for(const u32 setId : this->inFlightDownloadSets) {
+            osu->getBeatmapInstaller()->cancel(static_cast<i32>(setId));
+        }
+    }
+    this->pendingDownloadSets.clear();
+    this->inFlightDownloadSets.clear();
+    this->queuedOrActiveSets.clear();
     this->updateDetailRows();
     this->updateStatus();
 }
 
 void OsuCollectorScreen::processDownloadQueue() {
-    if(this->activeDownloadSetId != 0 || this->downloadQueue.empty() || networkHandler == nullptr) return;
+    if(osu == nullptr || osu->getBeatmapInstaller() == nullptr) return;
+    BeatmapInstaller *installer = osu->getBeatmapInstaller();
 
-    const u32 setId = this->downloadQueue.front();
-    this->downloadQueue.pop_front();
-    this->activeDownloadSetId = setId;
-    this->updateDetailRows();
-    this->updateStatus();
+    bool changed = false;
+    bool ownershipChanged = false;
 
-    const std::string url = fmt::format("https://catboy.best/d/{}", setId);
-    Mc::Net::RequestOptions options;
-    options.timeout = 60;
-    options.connect_timeout = 10;
-    options.flags = Mc::Net::RequestOptions::FOLLOW_REDIRECTS;
-    networkHandler->httpRequestAsync(url, std::move(options), [this, setId](Mc::Net::Response response) {
-        this->activeDownloadSetId = 0;
-        this->queuedOrActiveSets.erase(setId);
-        if(response.success && !response.body.empty()) {
+    // Poll in-flight sets
+    for(auto it = this->inFlightDownloadSets.begin(); it != this->inFlightDownloadSets.end();) {
+        const u32 setId = *it;
+        const BeatmapInstaller::State st = installer->get_state(static_cast<i32>(setId));
+        if(st.stage == MapInstallStage::Done) {
             this->downloadedSets.emplace(setId);
+            this->queuedOrActiveSets.erase(setId);
             ++this->completedDownloads;
-            if(ui != nullptr && ui->getNotificationOverlay() != nullptr) {
-                ui->getNotificationOverlay()->addToast(
-                    tformat("Downloaded beatmapset {} ({}/{})", setId, this->completedDownloads, this->totalQueuedDownloads),
-                    ToastClr::SUCCESS);
-            }
-        } else if(ui != nullptr && ui->getNotificationOverlay() != nullptr) {
-            ui->getNotificationOverlay()->addToast(
-                tformat("Failed to download beatmapset {} (HTTP {})", setId, response.response_code), ToastClr::ERROR);
+            it = this->inFlightDownloadSets.erase(it);
+            changed = true;
+            ownershipChanged = true;
+        } else if(st.stage == MapInstallStage::Failed || st.stage == MapInstallStage::None) {
+            this->failedSets.emplace(setId);
+            this->queuedOrActiveSets.erase(setId);
+            it = this->inFlightDownloadSets.erase(it);
+            changed = true;
+        } else {
+            ++it;
         }
+    }
+
+    // Feed up to MAX_CONCURRENT_DOWNLOADS into BeatmapInstaller
+    while(this->inFlightDownloadSets.size() < MAX_CONCURRENT_DOWNLOADS && !this->pendingDownloadSets.empty()) {
+        const u32 setId = this->pendingDownloadSets.front();
+        this->pendingDownloadSets.pop_front();
+        std::string displayName;
+        for(const auto &bm : this->detailMaps) {
+            if(bm.beatmapsetId == setId) {
+                displayName = fmt::format("{} - {}", bm.artist, bm.title);
+                break;
+            }
+        }
+        installer->enqueue(static_cast<i32>(setId), false, displayName);
+        this->inFlightDownloadSets.push_back(setId);
+        changed = true;
+    }
+
+    if(ownershipChanged) {
+        this->recomputeDetailOwnership();
+    }
+    if(changed) {
         this->updateDetailRows();
         this->updateStatus();
-    });
+    }
+}
+
+void OsuCollectorScreen::recomputeDetailOwnership() {
+    if(!this->activeDetail.has_value()) return;
+    this->detailOwnedCount = 0;
+    this->detailMissingCount = 0;
+    this->detailMissingSetIds.clear();
+    if(db != nullptr) {
+        for(const MD5Hash &cs : this->activeDetail->checksums) {
+            if(db->getBeatmapDifficulty(cs) != nullptr) {
+                ++this->detailOwnedCount;
+            } else {
+                ++this->detailMissingCount;
+            }
+        }
+    }
+    for(const u32 setId : this->activeDetail->beatmapsetIds) {
+        if(!this->downloadedSets.contains(setId)) {
+            this->detailMissingSetIds.push_back(setId);
+        }
+    }
+}
+
+void OsuCollectorScreen::setModeFilter(ModeFilter filter) {
+    this->modeFilter = filter;
+    this->modeAllBtn->setColor(filter == ModeFilter::ALL ? ACCENT : PANEL_BG);
+    this->modeOsuBtn->setColor(filter == ModeFilter::OSU ? ACCENT : PANEL_BG);
+    this->modeTaikoBtn->setColor(filter == ModeFilter::TAIKO ? ACCENT : PANEL_BG);
+    this->modeManiaBtn->setColor(filter == ModeFilter::MANIA ? ACCENT : PANEL_BG);
+    this->modeFruitsBtn->setColor(filter == ModeFilter::FRUITS ? ACCENT : PANEL_BG);
+    this->updateRows();
 }
 
 void OsuCollectorScreen::openDestinationMenu() {
@@ -830,7 +1146,14 @@ void OsuCollectorScreen::updateRows() {
 
     for(size_t i = 0; i < this->rowButtons.size(); ++i) {
         auto *card = static_cast<OsuCollectorCardButton *>(this->rowButtons[i]);
-        const bool visible = i < this->results.size();
+        bool visible = i < this->results.size();
+        if(visible && this->modeFilter != ModeFilter::ALL) {
+            const auto &col = this->results[i];
+            if(this->modeFilter == ModeFilter::OSU && !col.osu && col.osuCount == 0) visible = false;
+            if(this->modeFilter == ModeFilter::TAIKO && !col.taiko && col.taikoCount == 0) visible = false;
+            if(this->modeFilter == ModeFilter::MANIA && !col.mania && col.maniaCount == 0) visible = false;
+            if(this->modeFilter == ModeFilter::FRUITS && !col.fruits && col.fruitsCount == 0) visible = false;
+        }
         card->setVisible(visible);
         card->setEnabled(this->localDataReady && !this->detailLoading);
         if(!visible) continue;
@@ -869,23 +1192,45 @@ void OsuCollectorScreen::updateDetailRows() {
         this->detailRowButtons.push_back(row);
     }
 
+    BeatmapInstaller *installer = (osu != nullptr) ? osu->getBeatmapInstaller() : nullptr;
     for(size_t i = 0; i < this->detailRowButtons.size(); ++i) {
         auto *row = static_cast<OsuCollectorBeatmapRow *>(this->detailRowButtons[i]);
-        const bool visible = i < this->detailMaps.size();
+        bool visible = i < this->detailMaps.size();
+        if(visible && !this->detailFilterQuery.empty()) {
+            const auto &bm = this->detailMaps[i];
+            const bool matches = containsCaseInsensitiveAscii(bm.title, this->detailFilterQuery) ||
+                                 containsCaseInsensitiveAscii(bm.artist, this->detailFilterQuery) ||
+                                 containsCaseInsensitiveAscii(bm.version, this->detailFilterQuery) ||
+                                 containsCaseInsensitiveAscii(bm.creator, this->detailFilterQuery);
+            if(!matches) visible = false;
+        }
         row->setVisible(visible);
         if(!visible) continue;
         const auto &bm = this->detailMaps[i];
         const bool owned =
             db != nullptr && !bm.checksum.empty() && db->getBeatmapDifficulty(MD5Hash{bm.checksum.c_str()}) != nullptr;
-        const bool downloading = (this->activeDownloadSetId == bm.beatmapsetId) ||
-                                 this->queuedOrActiveSets.contains(bm.beatmapsetId);
+        const BeatmapInstaller::State st =
+            (installer != nullptr && bm.beatmapsetId > 0)
+                ? installer->get_state(static_cast<i32>(bm.beatmapsetId))
+                : BeatmapInstaller::State{};
+        const bool queued = this->queuedOrActiveSets.contains(bm.beatmapsetId);
         const bool downloaded = this->downloadedSets.contains(bm.beatmapsetId);
-        row->setBeatmap(bm, owned, downloading, downloaded);
+        const bool failed = this->failedSets.contains(bm.beatmapsetId);
+        row->setBeatmap(bm, owned, st, queued, downloaded, failed);
         row->setEnabled(true);
     }
 
-    this->detailDownloadBtn->setText(tformat("Download Missing ({} sets)", this->detailMissingSetIds.size()));
-    this->detailDownloadBtn->setEnabled(!this->detailMissingSetIds.empty());
+    const bool downloadsActive = !this->pendingDownloadSets.empty() || !this->inFlightDownloadSets.empty();
+    if(downloadsActive) {
+        this->detailDownloadBtn->setText(
+            fmt::format("Cancel Downloads ({}/{})", this->completedDownloads, this->totalQueuedDownloads));
+        this->detailDownloadBtn->setColor(ACCENT_RED);
+        this->detailDownloadBtn->setEnabled(true);
+    } else {
+        this->detailDownloadBtn->setText(tformat("Download Missing ({} sets)", this->detailMissingSetIds.size()));
+        this->detailDownloadBtn->setColor(ACCENT);
+        this->detailDownloadBtn->setEnabled(!this->detailMissingSetIds.empty());
+    }
     this->detailMergeBtn->setEnabled(this->localDataReady && this->activeDetail.has_value());
     this->detailLoadMoreBtn->setVisible(this->viewMode == ViewMode::DETAIL && this->detailMapsHasMore);
     this->detailLoadMoreBtn->setEnabled(this->detailMapsHasMore && !this->detailMapsLoading);
@@ -898,6 +1243,11 @@ void OsuCollectorScreen::updateModeVisibility() {
     this->backBtn->setVisible(browse);
     this->popularButton->setVisible(browse);
     this->recentButton->setVisible(browse);
+    this->modeAllBtn->setVisible(browse);
+    this->modeOsuBtn->setVisible(browse);
+    this->modeTaikoBtn->setVisible(browse);
+    this->modeManiaBtn->setVisible(browse);
+    this->modeFruitsBtn->setVisible(browse);
     this->searchButton->setVisible(browse);
     this->searchTextbox->setVisible(browse);
     this->searchSubmitButton->setVisible(browse);
@@ -907,6 +1257,7 @@ void OsuCollectorScreen::updateModeVisibility() {
     this->detailBackBtn->setVisible(!browse);
     this->detailMergeBtn->setVisible(!browse);
     this->detailDownloadBtn->setVisible(!browse);
+    this->detailFilterTextbox->setVisible(!browse);
     this->detailScrollView->setVisible(!browse);
     this->detailLoadMoreBtn->setVisible(!browse && this->detailMapsHasMore);
 }
@@ -945,23 +1296,44 @@ void OsuCollectorScreen::updateLayout() {
     const OsuCollector::LayoutMetrics m = OsuCollector::computeLayout(size.x, size.y, scale);
     this->setSize(size);
 
-    const f32 brandW = std::round(std::clamp(m.maxW * 0.19f, 130.f * scale, 185.f * scale));
-    const f32 backW = std::round(std::clamp(m.maxW * 0.08f, 48.f * scale, 76.f * scale));
+    const f32 brandW = std::round(std::clamp(m.maxW * 0.14f, 110.f * scale, 155.f * scale));
+    const f32 backW = std::round(std::clamp(m.maxW * 0.07f, 44.f * scale, 68.f * scale));
+    const f32 tabW = std::round(std::clamp(m.maxW * 0.075f, 48.f * scale, 72.f * scale));
+    const f32 modePillW = std::round(std::clamp(m.maxW * 0.055f, 36.f * scale, 56.f * scale));
+    const f32 smallGap = std::round(4.f * scale);
 
     this->titleLabel->setRelPos(m.padX, std::round((m.headerH - 34.f * scale) * 0.5f));
     this->titleLabel->setSize(brandW, std::round(34.f * scale));
 
-    const f32 tabsStartX = m.padX + brandW + m.gap;
-    this->popularButton->setRelPos(tabsStartX, m.tabY);
-    this->popularButton->setSize(m.tabW, m.controlH);
-    this->recentButton->setRelPos(tabsStartX + m.tabW + m.gap, m.tabY);
-    this->recentButton->setSize(m.tabW, m.controlH);
-    this->searchButton->setRelPos(tabsStartX + 2.f * (m.tabW + m.gap), m.tabY);
-    this->searchButton->setSize(m.tabW, m.controlH);
+    f32 curX = m.padX + brandW + smallGap;
+    this->popularButton->setRelPos(curX, m.tabY);
+    this->popularButton->setSize(tabW, m.controlH);
+    curX += tabW + smallGap;
+    this->recentButton->setRelPos(curX, m.tabY);
+    this->recentButton->setSize(tabW, m.controlH);
+    curX += tabW + m.gap;
 
-    this->searchTextbox->setRelPos(m.searchX, m.tabY);
-    this->searchTextbox->setSize(m.searchW, m.controlH);
-    this->searchSubmitButton->setRelPos(m.searchX + m.searchW + m.gap, m.tabY);
+    this->modeAllBtn->setRelPos(curX, m.tabY);
+    this->modeAllBtn->setSize(modePillW, m.controlH);
+    curX += modePillW + smallGap;
+    this->modeOsuBtn->setRelPos(curX, m.tabY);
+    this->modeOsuBtn->setSize(modePillW, m.controlH);
+    curX += modePillW + smallGap;
+    this->modeTaikoBtn->setRelPos(curX, m.tabY);
+    this->modeTaikoBtn->setSize(modePillW, m.controlH);
+    curX += modePillW + smallGap;
+    this->modeManiaBtn->setRelPos(curX, m.tabY);
+    this->modeManiaBtn->setSize(modePillW, m.controlH);
+    curX += modePillW + smallGap;
+    this->modeFruitsBtn->setRelPos(curX, m.tabY);
+    this->modeFruitsBtn->setSize(modePillW, m.controlH);
+    curX += modePillW + m.gap;
+
+    this->searchButton->setVisible(false);
+    const f32 searchW = std::max(40.f * scale, m.padX + m.maxW - curX - m.submitW - backW - smallGap * 2.f);
+    this->searchTextbox->setRelPos(curX, m.tabY);
+    this->searchTextbox->setSize(searchW, m.controlH);
+    this->searchSubmitButton->setRelPos(curX + searchW + smallGap, m.tabY);
     this->searchSubmitButton->setSize(m.submitW, m.controlH);
 
     this->backBtn->setRelPos(m.padX + m.maxW - backW, m.tabY);
@@ -978,13 +1350,16 @@ void OsuCollectorScreen::updateLayout() {
     const f32 scrollbarPad = std::round(14.f * scale);
     const f32 availW = Mc::max(120.f, m.maxW - scrollbarPad);
     const u32 cols = m.columns > 0 ? m.columns : 1u;
-    const f32 cardW = (cols == 2u) ? std::floor((availW - m.cardGap) * 0.5f) : availW;
+    const f32 cardW = std::floor((availW - m.cardGap * static_cast<f32>(cols - 1u)) / static_cast<f32>(cols));
+    size_t visIdx = 0;
     for(size_t i = 0; i < this->results.size() && i < this->rowButtons.size(); ++i) {
-        const size_t col = i % cols;
-        const size_t row = i / cols;
+        if(!this->rowButtons[i]->isVisible()) continue;
+        const size_t col = visIdx % cols;
+        const size_t row = visIdx / cols;
         this->rowButtons[i]->setRelPos(static_cast<f32>(col) * (cardW + m.cardGap),
                                        static_cast<f32>(row) * (m.cardH + m.cardGap));
         this->rowButtons[i]->setSize(cardW, m.cardH);
+        ++visIdx;
     }
 
     const f32 loadMoreW = std::round(std::clamp(m.maxW * 0.25f, 140.f * scale, 240.f * scale));
@@ -996,34 +1371,50 @@ void OsuCollectorScreen::updateLayout() {
     this->detailBackBtn->setRelPos(m.padX, m.tabY);
     this->detailBackBtn->setSize(detailBackW, m.controlH);
 
-    const f32 summaryCardY = m.headerH + std::round(12.f * scale);
-    const f32 summaryCardH = std::round(124.f * scale);
-    const f32 actionY = summaryCardY + summaryCardH - m.controlH - std::round(12.f * scale);
+    const f32 summaryCardY = m.headerH + std::round(10.f * scale);
+    const f32 summaryCardH = std::round(128.f * scale);
+    const f32 chartPanelY = summaryCardY + summaryCardH + std::round(10.f * scale);
+    const f32 chartPanelH = std::round(96.f * scale);
+    const f32 filterY = chartPanelY + chartPanelH + std::round(10.f * scale);
+
     if(this->viewMode == ViewMode::DETAIL) {
         const f32 actionPad = std::round(14.f * scale);
-        const f32 destW = std::round(std::clamp(m.maxW * 0.38f, 180.f * scale, 380.f * scale));
-        const f32 mergeW = std::round(std::clamp(m.maxW * 0.24f, 160.f * scale, 240.f * scale));
-        const f32 dlW = std::round(std::clamp(m.maxW * 0.26f, 170.f * scale, 260.f * scale));
-        this->destinationButton->setRelPos(m.padX + actionPad, actionY);
-        this->destinationButton->setSize(destW, m.controlH);
-        this->detailMergeBtn->setRelPos(m.padX + actionPad + destW + m.gap, actionY);
-        this->detailMergeBtn->setSize(mergeW, m.controlH);
-        this->detailDownloadBtn->setRelPos(m.padX + actionPad + destW + mergeW + m.gap * 2.f, actionY);
-        this->detailDownloadBtn->setSize(dlW, m.controlH);
-        this->statusLabel->setRelPos(m.padX + actionPad, summaryCardY + std::round(50.f * scale));
-        this->statusLabel->setSize(m.maxW - actionPad * 2.f, std::round(24.f * scale));
+        const f32 rightColW = std::round(std::clamp(m.maxW * 0.28f, 190.f * scale, 280.f * scale));
+        const f32 rightColX = m.padX + m.maxW - actionPad - rightColW;
+        const f32 leftColW = std::max(140.f, rightColX - m.padX - actionPad * 2.f);
+
+        this->detailDownloadBtn->setRelPos(rightColX, summaryCardY + actionPad);
+        this->detailDownloadBtn->setSize(rightColW, m.controlH);
+        this->detailMergeBtn->setRelPos(rightColX, summaryCardY + actionPad + m.controlH + m.gap);
+        this->detailMergeBtn->setSize(rightColW, m.controlH);
+
+        this->destinationButton->setRelPos(m.padX + actionPad, summaryCardY + summaryCardH - m.controlH - std::round(10.f * scale));
+        this->destinationButton->setSize(std::min(leftColW, std::round(360.f * scale)), m.controlH);
+        this->statusLabel->setRelPos(m.padX + actionPad, summaryCardY + std::round(64.f * scale));
+        this->statusLabel->setSize(leftColW, std::round(20.f * scale));
     }
 
-    const f32 detailListY = summaryCardY + summaryCardH + std::round(12.f * scale);
+    this->detailFilterTextbox->setRelPos(m.padX, filterY);
+    this->detailFilterTextbox->setSize(m.maxW, m.controlH);
+
+    const f32 detailListY = filterY + m.controlH + std::round(8.f * scale);
     const f32 detailListH = Mc::max(m.controlH, m.loadMoreY - m.gap - detailListY);
     this->detailScrollView->setRelPos(m.padX, detailListY);
     this->detailScrollView->setSize(m.maxW, detailListH);
 
-    const f32 detailRowH = std::round(58.f * scale);
+    const u32 detailCols = (m.maxW >= 980.f) ? 2u : 1u;
     const f32 detailRowGap = std::round(8.f * scale);
+    const f32 detailRowW = (detailCols == 2u) ? std::floor((availW - detailRowGap) * 0.5f) : availW;
+    const f32 detailRowH = std::round(58.f * scale);
+    size_t detailVisIdx = 0;
     for(size_t i = 0; i < this->detailMaps.size() && i < this->detailRowButtons.size(); ++i) {
-        this->detailRowButtons[i]->setRelPos(0.f, static_cast<f32>(i) * (detailRowH + detailRowGap));
-        this->detailRowButtons[i]->setSize(availW, detailRowH);
+        if(!this->detailRowButtons[i]->isVisible()) continue;
+        const size_t col = detailVisIdx % detailCols;
+        const size_t row = detailVisIdx / detailCols;
+        this->detailRowButtons[i]->setRelPos(static_cast<f32>(col) * (detailRowW + detailRowGap),
+                                             static_cast<f32>(row) * (detailRowH + detailRowGap));
+        this->detailRowButtons[i]->setSize(detailRowW, detailRowH);
+        ++detailVisIdx;
     }
 
     this->detailLoadMoreBtn->setRelPos(m.padX + std::round((m.maxW - loadMoreW) * 0.5f), m.loadMoreY);
@@ -1078,38 +1469,65 @@ void OsuCollectorScreen::draw() {
             g->drawString(bodyFont, likesText);
             g->popTransform();
 
-            // Summary & Actions card
-            const f32 summaryCardY = m.headerH + std::round(12.f * scale);
-            const f32 summaryCardH = std::round(124.f * scale);
+            // Summary & Actions card (2-column split)
+            const f32 summaryCardY = m.headerH + std::round(10.f * scale);
+            const f32 summaryCardH = std::round(128.f * scale);
             g->setColor(PANEL_BG);
             g->fillRoundedRect(static_cast<int>(m.padX), static_cast<int>(summaryCardY), static_cast<int>(m.maxW),
                                static_cast<int>(summaryCardH), static_cast<int>(std::round(8.f * scale)));
-            g->setColor(rgba(255, 255, 255, 28));
+            g->setColor(BORDER_COL);
             g->drawRoundedRect(static_cast<int>(m.padX), static_cast<int>(summaryCardY), static_cast<int>(m.maxW),
                                static_cast<int>(summaryCardH), static_cast<int>(std::round(8.f * scale)));
 
             const f32 cardPadX = m.padX + std::round(14.f * scale);
             const std::string uploader = OsuCollector::truncateAscii(
                 this->activeSummary.uploader.empty() ? "unknown" : this->activeSummary.uploader, 24);
-            const std::string statsLine =
+            const std::string uploaderRankStr =
+                this->activeSummary.uploaderRank > 0
+                    ? fmt::format("by {} #{}", uploader, this->activeSummary.uploaderRank)
+                    : fmt::format("by {}", uploader);
+            const std::string modeBreakdown = fmt::format(
+                "Standard {} | Taiko {} | Mania {} | Catch {}",
+                this->activeSummary.osuCount, this->activeSummary.taikoCount,
+                this->activeSummary.maniaCount, this->activeSummary.fruitsCount);
+            const std::string ownershipStr =
                 this->activeDetail.has_value()
-                    ? tformat("by {}  |  {} maps  |  {} owned locally  |  {} missing", uploader,
-                              this->activeDetail->checksums.size(), this->detailOwnedCount, this->detailMissingCount)
-                    : tformat("by {}  |  {} maps  |  Loading ownership...", uploader, this->activeSummary.beatmapCount);
+                    ? fmt::format("Owned: {} / {} maps | Missing: {} sets", this->detailOwnedCount,
+                                  this->activeDetail->checksums.size(), this->detailMissingSetIds.size())
+                    : fmt::format("{} maps | Loading ownership...", this->activeSummary.beatmapCount);
+
             g->setColor(ACCENT);
             g->pushTransform();
-            g->translate(cardPadX, summaryCardY + std::round(12.f * scale) + bodyFont->getHeight());
-            g->drawString(bodyFont, statsLine);
+            g->translate(cardPadX, summaryCardY + std::round(10.f * scale) + bodyFont->getHeight());
+            g->drawString(bodyFont, fmt::format("{}  |  {}", uploaderRankStr, modeBreakdown));
+            g->popTransform();
+
+            g->setColor(TEXT_MAIN);
+            g->pushTransform();
+            g->translate(cardPadX, summaryCardY + std::round(28.f * scale) + bodyFont->getHeight());
+            g->drawString(bodyFont, ownershipStr);
             g->popTransform();
 
             if(!this->activeSummary.description.empty()) {
-                const std::string desc = OsuCollector::truncateAscii(this->activeSummary.description, 110);
+                const std::string desc = OsuCollector::truncateAscii(this->activeSummary.description, 88);
                 g->setColor(TEXT_MUTED);
                 g->pushTransform();
-                g->translate(cardPadX, summaryCardY + std::round(32.f * scale) + bodyFont->getHeight());
+                g->translate(cardPadX, summaryCardY + std::round(46.f * scale) + bodyFont->getHeight());
                 g->drawString(bodyFont, desc);
                 g->popTransform();
             }
+
+            // Two side-by-side histogram panels: Star Rating Spread & BPM Spread
+            const f32 chartPanelY = summaryCardY + summaryCardH + std::round(10.f * scale);
+            const f32 chartPanelH = std::round(96.f * scale);
+            const f32 halfW = std::floor((m.maxW - m.gap) * 0.5f);
+            const auto &starSpread = this->activeDetail.has_value() ? this->activeDetail->difficultySpread
+                                                                    : this->activeSummary.difficultySpread;
+            const auto &bpmSpread =
+                this->activeDetail.has_value() ? this->activeDetail->bpmSpread : this->activeSummary.bpmSpread;
+            drawDifficultySpreadChart(m.padX, chartPanelY, halfW, chartPanelH, starSpread, scale,
+                                      "Star Rating Spread");
+            drawBpmSpreadChart(m.padX + halfW + m.gap, chartPanelY, halfW, chartPanelH, bpmSpread, scale, "BPM Spread");
         }
     }
 
@@ -1166,7 +1584,25 @@ void OsuCollectorScreen::tick() {
         }
     }
     this->applyPendingMerge();
-    this->processDownloadQueue();
+
+    if(this->viewMode == ViewMode::DETAIL || !this->inFlightDownloadSets.empty() || !this->pendingDownloadSets.empty()) {
+        this->downloadPollTimer += static_cast<f32>(engine->getFrameTime());
+        if(this->downloadPollTimer >= 0.15f) {
+            this->downloadPollTimer = 0.f;
+            this->processDownloadQueue();
+            if(this->viewMode == ViewMode::DETAIL && !this->inFlightDownloadSets.empty()) {
+                this->updateDetailRows();
+            }
+        }
+    }
+
+    if(this->viewMode == ViewMode::DETAIL && this->detailFilterTextbox != nullptr) {
+        const std::string curFilter = this->detailFilterTextbox->getText();
+        if(curFilter != this->detailFilterQuery) {
+            this->detailFilterQuery = curFilter;
+            this->updateDetailRows();
+        }
+    }
 
     if(this->searchTextbox->hitEnter()) this->requestSearch();
 }

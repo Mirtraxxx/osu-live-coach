@@ -132,6 +132,24 @@ bool isValidMd5(std::string_view checksum) noexcept {
     });
 }
 
+void parseDifficultySpread(const rapidjson::Value &obj, std::array<u32, 10> &out) {
+    const auto it = obj.FindMember("difficultySpread");
+    if(it == obj.MemberEnd() || !it->value.IsObject()) return;
+    for(size_t i = 0; i < out.size(); ++i) {
+        const std::string key = std::to_string(i + 1);
+        out[i] = memberU32(it->value, key.c_str());
+    }
+}
+
+void parseBpmSpread(const rapidjson::Value &obj, std::array<u32, 16> &out) {
+    const auto it = obj.FindMember("bpmSpread");
+    if(it == obj.MemberEnd() || !it->value.IsObject()) return;
+    for(size_t i = 0; i < out.size(); ++i) {
+        const std::string key = std::to_string(150 + i * 10);
+        out[i] = memberU32(it->value, key.c_str());
+    }
+}
+
 bool parseCollectionPage(std::string_view json, CollectionPage &out, std::string *error) {
     rapidjson::Document document;
     document.Parse(json.data(), json.size());
@@ -153,8 +171,10 @@ bool parseCollectionPage(std::string_view json, CollectionPage &out, std::string
         item.id = memberString(value, "id");
         item.name = memberString(value, "name");
         item.description = memberString(value, "description");
-        if(const auto uploader = value.FindMember("uploader"); uploader != value.MemberEnd())
+        if(const auto uploader = value.FindMember("uploader"); uploader != value.MemberEnd()) {
             item.uploader = memberString(uploader->value, "username");
+            item.uploaderRank = memberU32(uploader->value, "rank");
+        }
         if(const auto count = value.FindMember("beatmapCount"); count != value.MemberEnd())
             item.beatmapCount = valueAsU32(count->value);
         if(const auto count = value.FindMember("favourites"); count != value.MemberEnd())
@@ -164,7 +184,13 @@ bool parseCollectionPage(std::string_view json, CollectionPage &out, std::string
             item.taiko = memberModeActive(modes->value, "taiko");
             item.mania = memberModeActive(modes->value, "mania");
             item.fruits = memberModeActive(modes->value, "fruits");
+            item.osuCount = memberU32(modes->value, "osu");
+            item.taikoCount = memberU32(modes->value, "taiko");
+            item.maniaCount = memberU32(modes->value, "mania");
+            item.fruitsCount = memberU32(modes->value, "fruits");
         }
+        parseDifficultySpread(value, item.difficultySpread);
+        parseBpmSpread(value, item.bpmSpread);
         if(!item.id.empty() && !item.name.empty()) parsed.collections.push_back(std::move(item));
     }
 
@@ -187,10 +213,23 @@ bool parseCollectionDetail(std::string_view json, CollectionDetail &out, std::st
     parsed.id = memberString(document, "id");
     parsed.name = memberString(document, "name");
     parsed.description = memberString(document, "description");
-    if(const auto uploader = document.FindMember("uploader"); uploader != document.MemberEnd())
+    if(const auto uploader = document.FindMember("uploader"); uploader != document.MemberEnd()) {
         parsed.uploader = memberString(uploader->value, "username");
+        parsed.uploaderRank = memberU32(uploader->value, "rank");
+    }
     parsed.beatmapCount = memberU32(document, "beatmapCount");
     parsed.favourites = memberU32(document, "favourites");
+    if(parsed.favourites == 0) {
+        parsed.favourites = memberU32(document, "favouritesCount");
+    }
+    if(const auto modes = document.FindMember("modes"); modes != document.MemberEnd()) {
+        parsed.osuCount = memberU32(modes->value, "osu");
+        parsed.taikoCount = memberU32(modes->value, "taiko");
+        parsed.maniaCount = memberU32(modes->value, "mania");
+        parsed.fruitsCount = memberU32(modes->value, "fruits");
+    }
+    parseDifficultySpread(document, parsed.difficultySpread);
+    parseBpmSpread(document, parsed.bpmSpread);
 
     Hash::flat::set<MD5Hash> unique;
     Hash::flat::set<u32> uniqueSets;
@@ -363,10 +402,10 @@ LayoutMetrics computeLayout(f32 width, f32 height, f32 scale) {
     m.loadMoreY = std::max(m.listY + m.controlH + m.gap, safeH - bottomPad - m.controlH);
     m.listH = std::max(m.controlH, m.loadMoreY - m.gap - m.listY);
 
-    m.columns = (safeW >= 900.f) ? 2u : 1u;
+    m.columns = (safeW >= 1100.f) ? 4u : (safeW >= 820.f ? 3u : (safeW >= 560.f ? 2u : 1u));
     m.cardGap = std::round(14.f * safeScale);
-    m.cardW = (m.columns == 2u) ? std::floor((m.maxW - m.cardGap) * 0.5f) : m.maxW;
-    m.cardH = std::round(116.f * safeScale);
+    m.cardW = std::floor((m.maxW - m.cardGap * static_cast<f32>(m.columns - 1u)) / static_cast<f32>(m.columns));
+    m.cardH = std::round(196.f * safeScale);
     m.rowH = m.cardH;
     return m;
 }
