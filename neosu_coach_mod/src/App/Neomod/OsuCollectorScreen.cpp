@@ -508,7 +508,7 @@ OsuCollectorScreen::OsuCollectorScreen() : ScreenBackable() {
     });
     this->addBaseUIElement(this->recentButton);
 
-    auto makeModeBtn = [this](const char *id, std::string_view label, ModeFilter filter) -> UIButton * {
+    auto makeModeBtn = [this](const char *id, const auto &label, ModeFilter filter) -> UIButton * {
         auto *btn = new UIButton(0, 0, 0, 0, id, label);
         btn->setColor(filter == ModeFilter::ALL ? ACCENT : PANEL_BG);
         btn->setClickCallback([this, filter] { this->setModeFilter(filter); });
