@@ -21,13 +21,17 @@ index 0260a76..a03f8f3 100644
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
 diff --git a/src/App/Neomod/AboutScreen.cpp b/src/App/Neomod/AboutScreen.cpp
-index 7fbf2c8..adbcde3 100644
+index 7fbf2c8..35ecf12 100644
 --- a/src/App/Neomod/AboutScreen.cpp
 +++ b/src/App/Neomod/AboutScreen.cpp
-@@ -83,6 +83,10 @@ class ChangelogTitleLabel final : public CBaseUILabel {
+@@ -83,6 +83,14 @@ class ChangelogTitleLabel final : public CBaseUILabel {
          : CBaseUILabel(0, 0, 0, 0, "", std::string{text}) {
          if(text.empty()) return;
  
++        if(text.starts_with("DesgracadaoOsu! 0.0.2 beta")) {
++            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.0.2-beta";
++            return;
++        }
 +        if(text.starts_with("DesgracadaoOsu!")) {
 +            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.0.1-beta";
 +            return;
@@ -35,12 +39,25 @@ index 7fbf2c8..adbcde3 100644
          const auto [curVerStr, curVerNum] = parseVerFromText(text);
  
          // NOTE: PACKAGE_URL should point to https://github.com/neomodnet/neomod
-@@ -395,6 +399,20 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
+@@ -395,6 +403,33 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
  void AboutScreen::buildChangelog() {
      std::vector<CHANGELOG> changelogs;
  
++    CHANGELOG desgracadao_0_0_2_beta;
++    desgracadao_0_0_2_beta.title = "DesgracadaoOsu! 0.0.2 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_0_2_beta.changes = {
++        R"(- Replaced the Windows app icon (.exe, taskbar, shortcut) and Discord Rich Presence icon with the new D! Neon Pro emblem while keeping the original Main Menu logo intact)",
++        R"(- Updated Discord Rich Presence to display "neomod - <server>" (e.g. "neomod - desgracadaoosu.games") while connected)",
++        R"(- Added strictly permission-gated in-game right-click menus: "Manage permissions" on online users (Moderator/Admin/Developer only) and "Manage ranked status" on online beatmaps (Nominator/Mod/Admin/Developer only))",
++        R"(- Added "Show average frametime (ms)" option (hud_fps_avg_frametime) under Options -> Graphics for McOsu-style 1000 / FPS readout)",
++        R"(- Fixed Exclusive Fullscreen vs. Borderless Windowed Fullscreen toggling in both directions via SDL_GetClosestFullscreenDisplayMode)",
++        R"(- Isolated DrunkDeer HID discovery (setupapi.dll / hid.dll) into neomod_gamma.exe --find-drunkdeer to prevent Windows 11 mimalloc-redirect heap crashes while keeping full analog depth support)",
++        R"(- Improved Spectator feedback to show a clear beatmap version mismatch message when a player uses an edited/different .osu file)",
++    };
++    changelogs.push_back(std::move(desgracadao_0_0_2_beta));
++
 +    CHANGELOG desgracadao_0_0_1_beta;
-+    desgracadao_0_0_1_beta.title = "DesgracadaoOsu! 0.0.1 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_0_1_beta.title = "DesgracadaoOsu! 0.0.1 beta (2026-12-17)";
 +    desgracadao_0_0_1_beta.changes = {
 +        R"(- Added native 1:1 osu!Collector screen on the Main Menu (full-width 4-column grid, 1*-10* difficulty spread charts, mode filters, uploader rank, and 1-click Add / Merge without breaking local collections))",
 +        R"(- Added osu!Collector Collection Detail View with Star Rating & BPM spread charts, live beatmap search filter, Owned/Missing counters, and real Download Missing via BeatmapInstaller)",
@@ -697,7 +714,7 @@ index 49f0e7c..7fd6220 100644
 +    CoachLiveTelemetry coachTelemetry;
  };
 diff --git a/src/App/Neomod/MainMenu.cpp b/src/App/Neomod/MainMenu.cpp
-index 6a65d7d..fb3635a 100644
+index 6a65d7d..bddaef5 100644
 --- a/src/App/Neomod/MainMenu.cpp
 +++ b/src/App/Neomod/MainMenu.cpp
 @@ -43,12 +43,14 @@
@@ -784,7 +801,7 @@ index 6a65d7d..fb3635a 100644
 -        this->versionButton->setTextColor(rgb(255, 220, 220))->setText(versionString);
 -    } else {
 -        static std::string versionString = tformat("Version {:.2f}", cv::version.getFloat());
-+            tformat("DesgracadaoOsu! 0.0.1 beta ({:s})", cv::build_timestamp.getString());
++            tformat("DesgracadaoOsu! 0.0.2 beta ({:s})", cv::build_timestamp.getString());
          this->versionButton->setTextColor(rgb(255, 255, 255))->setText(versionString);
      }
  
@@ -1913,7 +1930,7 @@ index d013f9d..5e2366f 100644
  }
  
 diff --git a/src/App/Neomod/RichPresence.cpp b/src/App/Neomod/RichPresence.cpp
-index 3662401..f0048d7 100644
+index 3662401..f18aa8a 100644
 --- a/src/App/Neomod/RichPresence.cpp
 +++ b/src/App/Neomod/RichPresence.cpp
 @@ -77,10 +77,24 @@ void set_activity_with_image(const DatabaseBeatmap* map, DiscordActivity& to_set

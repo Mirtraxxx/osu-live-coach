@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.0.2-beta (2026-12-17)
+
+### Added
+- **New App & Discord Icon (`D!` Neon Pro):** multi-resolution Windows icon (`16px`–`256px`) embedded into `neomod.exe` (exe, taskbar, shortcut) and displayed in Discord Rich Presence, while keeping the original Main Menu logo intact.
+- **Discord Rich Presence server tag:** displays `neomod - <server>` (e.g., `neomod - desgracadaoosu.games`) while connected.
+- **In-Game Admin & Nominator Right-Click Menus (strictly permission-gated):**
+  - Right-click an online player -> **Manage permissions** (visible only to `Moderator`, `Administrator`, or `Developer`; role toggles restricted to `Developer`, `Restrict/Unrestrict` to `Administrator+`, `Silence/Unsilence` to `Moderator+`).
+  - Right-click an online beatmap -> **Manage ranked status** (visible only to `Nominator`, `Moderator`, `Administrator`, or `Developer`; sends `/np` + `!map <rank|love|unrank> <map|set>` via `BanchoBot` and refreshes the leaderboard).
+- **HUD Average Frametime Option (`hud_fps_avg_frametime`):** **Show average frametime (ms)** checkbox under *Options -> Graphics* (McOsu-style `1000 / FPS`, toggleable back to worst-frame readout anytime).
+
+### Fixed
+- **Exclusive vs. Borderless Fullscreen:** `Borderless Windowed Fullscreen` now genuinely toggles between native Exclusive Fullscreen (`SDL_GetClosestFullscreenDisplayMode`) and Borderless Desktop Fullscreen in both directions immediately.
+- **DrunkDeer Windows 11 Stability:** isolated `setupapi.dll` / `hid.dll` discovery into `neomod_gamma.exe --find-drunkdeer` so `neomod.exe` never loads those system DLLs alongside `mimalloc-redirect.dll`, keeping full analog depth support without heap-corruption crashes.
+- **Spectator version mismatch message:** clearly reports when a spectated player is playing a different/edited `.osu` version instead of showing a generic download failure.
+
 ## v0.0.1-beta (2026-12-17)
 
 ### Added
