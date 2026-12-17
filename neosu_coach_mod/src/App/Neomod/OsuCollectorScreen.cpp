@@ -8,9 +8,11 @@
 #include "Font.h"
 #include "Graphics.h"
 #include "i18n.h"
+#include "MainMenu.h"
 #include "NetworkHandler.h"
 #include "NotificationOverlay.h"
 #include "Osu.h"
+#include "Skin.h"
 #include "SongBrowser/SongBrowser.h"
 #include "SoundEngine.h"
 #include "UIButton.h"
@@ -127,7 +129,7 @@ void OsuCollectorScreen::openFrom(UIScreen *returnTo) {
 }
 
 CBaseUIContainer *OsuCollectorScreen::setVisible(bool visible) {
-    CBaseUIContainer *container = UIScreen::setVisible(visible);
+    UIScreen::setVisible(visible);
     if(visible) {
         this->ensureDatabaseLoadStarted();
         if(!this->pageRequested) {
@@ -135,7 +137,7 @@ CBaseUIContainer *OsuCollectorScreen::setVisible(bool visible) {
             this->requestList(true);
         }
     }
-    return container;
+    return this;
 }
 
 void OsuCollectorScreen::ensureDatabaseLoadStarted() {
@@ -352,7 +354,8 @@ void OsuCollectorScreen::updateRows() {
         if(!visible) continue;
 
         const auto &collection = this->results[i];
-        const std::string uploader = collection.uploader.empty() ? _("unknown uploader") : collection.uploader;
+        const std::string uploader =
+            collection.uploader.empty() ? std::string{_("unknown uploader")} : collection.uploader;
         button->setText(tformat("Add / Merge | {} | {} maps | by {} | {} likes", collection.name,
                                 collection.beatmapCount, uploader, collection.favourites));
         button->setColor(this->localDataReady ? PANEL_BG : rgb(0x20242b));
@@ -384,10 +387,13 @@ void OsuCollectorScreen::updateStatus() {
             this->statusLabel->setText(_("Loading the local song library and collections... imports are disabled until this finishes."));
         }
     } else if(this->statusText.empty()) {
-        this->statusLabel->setText(tformat("Destination: {}{} | {} local collections",
-                                           this->destinationOverride.empty() ? _("same name") : this->destinationOverride,
-                                           this->destinationOverride.empty() ? _(" (create if missing)") : "",
-                                           Collections::get_loaded().size()));
+        this->statusLabel->setText(
+            tformat("Destination: {}{} | {} local collections",
+                    this->destinationOverride.empty() ? std::string_view{_("same name")}
+                                                      : std::string_view{this->destinationOverride},
+                    this->destinationOverride.empty() ? std::string_view{_(" (create if missing)")}
+                                                      : std::string_view{""},
+                    Collections::get_loaded().size()));
     } else {
         this->statusLabel->setText(tformat("{} | {}", this->statusText,
                                            this->localDataReady ? _("Local collections ready") : _("Loading local collections")));
