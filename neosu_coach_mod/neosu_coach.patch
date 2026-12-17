@@ -643,6 +643,119 @@ index 49f0e7c..7fd6220 100644
 +
 +    CoachLiveTelemetry coachTelemetry;
  };
+diff --git a/src/App/Neomod/Lobby.cpp b/src/App/Neomod/Lobby.cpp
+index 7a8ac2d..1d99a80 100644
+--- a/src/App/Neomod/Lobby.cpp
++++ b/src/App/Neomod/Lobby.cpp
+@@ -31,6 +31,8 @@
+ #include "Environment.h"
+ #include "MakeDelegateWrapper.h"
+ #include "DatabaseBeatmap.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerMultiplayerStyle.h"
+ 
+ RoomUIElement::RoomUIElement(Lobby* multi, const Room& room, float x, float y, float width)
+     : CBaseUIScrollView(x, y, width, 0.f, {}) {
+@@ -40,7 +42,8 @@ RoomUIElement::RoomUIElement(Lobby* multi, const Room& room, float x, float y, f
+     this->has_password = room.has_password;
+ 
+     this->setBlockScrolling(true);
+-    this->setDrawFrame(true);
++    this->setDrawFrame(!ThemeManager::isLazer());
++    this->setDrawBackground(false);
+ 
+     const f32 margin = 10.f * Osu::getUIScale();
+     const f32 line_padding = 6.f * Osu::getUIScale();
+@@ -66,7 +69,10 @@ RoomUIElement::RoomUIElement(Lobby* multi, const Room& room, float x, float y, f
+     this->join_btn = new UIButton(margin, line_y, 0.f, 0.f, {}, _("Join room"));
+     this->join_btn->setSizeToContent((i32)(2 * margin), (i32)line_padding);
+     this->join_btn->setUseDefaultSkin();
+-    this->join_btn->setColor(rgb(0x00d900));
++    this->join_btn->setColor(ThemeManager::isLazer()
++                                 ? (room.has_password ? Lazer::MultiplayerStyle::accentPink()
++                                                      : Lazer::MultiplayerStyle::accentGreen())
++                                 : rgb(0x00d900));
+     this->join_btn->setClickCallback(SA::MakeDelegate<&RoomUIElement::onRoomJoinButtonClick>(this));
+     this->container.addBaseUIElement(this->join_btn);
+ 
+@@ -82,6 +88,14 @@ RoomUIElement::RoomUIElement(Lobby* multi, const Room& room, float x, float y, f
+     this->setSizeY(line_y + this->join_btn->getSize().y + margin);
+ }
+ 
++void RoomUIElement::draw() {
++    if(ThemeManager::isLazer()) {
++        Lazer::MultiplayerStyle::drawRoomCard(this->getPos().x, this->getPos().y, this->getSize().x, this->getSize().y,
++                                              this->has_password, this->isMouseInside());
++    }
++    CBaseUIScrollView::draw();
++}
++
+ void RoomUIElement::onRoomJoinButtonClick(CBaseUIButton* /*btn*/) {
+     if(this->has_password) {
+         this->multi->room_to_join = this->room_id;
+@@ -116,6 +130,14 @@ Lobby::Lobby() : UIScreen() {
+     this->updateLayout(osu->getVirtScreenSize());
+ }
+ 
++void Lobby::draw() {
++    if(!this->bVisible) return;
++    UIScreen::draw();
++    if(ThemeManager::isLazer()) {
++        Lazer::MultiplayerStyle::drawLoungeHeader(this->getSize().x, this->getSize().y, Osu::getUIScale());
++    }
++}
++
+ void Lobby::onKeyDown(KeyboardEvent& key) {
+     if(!this->bVisible) return;
+ 
+@@ -181,8 +203,13 @@ void Lobby::updateLayout(vec2 newResolution) {
+ 
+     this->list->freeElements();
+     const f32 chat_width = Chat::getSmallChatWidth(newResolution);
+-    this->list->setPos(chat_width, 0);
+-    this->list->setSize(newResolution.x - chat_width, newResolution.y);
++    const bool isLazer = ThemeManager::isLazer();
++    const f32 top_offset =
++        isLazer ? (LazerToolbar::HEIGHT + Lazer::MultiplayerStyle::LOUNGE_HEADER_HEIGHT * Osu::getUIScale()) : 0.f;
++    this->list->setPos(chat_width, top_offset);
++    this->list->setSize(newResolution.x - chat_width, newResolution.y - top_offset);
++    this->list->setBackgroundColor(isLazer ? Lazer::MultiplayerStyle::loungeListBg() : rgba(0x000000, 0xdd));
++    this->heading->setVisible(!isLazer);
+ 
+     const i32 padding = static_cast<int>(20.f * Osu::getUIScale());
+ 
+@@ -200,9 +227,11 @@ void Lobby::updateLayout(vec2 newResolution) {
+     float free_ratio = 1.f - (heading_ratio + chat_ratio);
+     this->create_room_btn->onResized();
+     this->create_room_btn->setSizeToContent(padding, padding);
++    this->create_room_btn->setColor(isLazer ? Lazer::MultiplayerStyle::accentGreen() : rgb(0x00d900));
+     this->create_room_btn->setPos(
+         std::round(chat_width / 2.f - this->create_room_btn->getSize().x / 2),
+-        70 + std::round(newResolution.y * free_ratio / 2) - this->create_room_btn->getSize().y / 2);
++        isLazer ? (top_offset + 20.f * Osu::getUIScale())
++                : (70 + std::round(newResolution.y * free_ratio / 2) - this->create_room_btn->getSize().y / 2));
+ 
+     const f32 room_margin = 20.f * Osu::getUIScale();
+     f32 y = room_margin / 2.f;
+diff --git a/src/App/Neomod/Lobby.h b/src/App/Neomod/Lobby.h
+index af56e20..5264d56 100644
+--- a/src/App/Neomod/Lobby.h
++++ b/src/App/Neomod/Lobby.h
+@@ -29,12 +29,14 @@ struct RoomUIElement : CBaseUIScrollView {
+     bool has_password;
+ 
+     void onRoomJoinButtonClick(CBaseUIButton* btn);
++    void draw() override;
+ };
+ 
+ class Lobby final : public UIScreen {
+    public:
+     Lobby();
+ 
++    void draw() override;
+     void onKeyDown(KeyboardEvent& e) override;
+     void onKeyUp(KeyboardEvent& e) override;
+     void onResolutionChange(vec2 newResolution) override;
 diff --git a/src/App/Neomod/MainMenu.cpp b/src/App/Neomod/MainMenu.cpp
 index 6a65d7d..8eebd5b 100644
 --- a/src/App/Neomod/MainMenu.cpp
@@ -1380,7 +1493,7 @@ index c1e9080..66c8f4f 100644
      [[nodiscard]] bool isLooped() const { return this->loop; }
      [[nodiscard]] bool isSlowedDown() const { return this->slowdown < 1.f; }
 diff --git a/src/App/Neomod/OptionsOverlay.cpp b/src/App/Neomod/OptionsOverlay.cpp
-index ff072b2..2898b15 100644
+index ff072b2..6ff1465 100644
 --- a/src/App/Neomod/OptionsOverlay.cpp
 +++ b/src/App/Neomod/OptionsOverlay.cpp
 @@ -33,6 +33,9 @@
@@ -1411,14 +1524,15 @@ index ff072b2..2898b15 100644
      void onSliderChangeOneDecimalPlaceMeters(CBaseUISlider *slider);
      void onSliderChangeInt(CBaseUISlider *slider);
      void onSliderChangeIntMS(CBaseUISlider *slider);
-@@ -808,6 +815,15 @@ class CategoryButton final : public CBaseUIButton {
+@@ -808,6 +815,16 @@ class CategoryButton final : public CBaseUIButton {
          this->setDrawShadow(false);
      }
  
 +    void draw() override {
 +        if(ThemeManager::isLazer()) {
-+            LazerSettingsStyle::drawCategoryButton(this->vPos.x, this->vPos.y, this->vSize.x, this->vSize.y,
-+                                                     this->bActiveCategory, this->bMouseInside, this->sText, this->font);
++            LazerSettingsStyle::drawCategoryButton(this->getPos().x, this->getPos().y, this->getSize().x,
++                                                   this->getSize().y, this->bActiveCategory, this->isMouseInside(),
++                                                   this->sText, this->font);
 +            return;
 +        }
 +        CBaseUIButton::draw();
@@ -1427,7 +1541,7 @@ index ff072b2..2898b15 100644
      void setActiveCategory(bool activeCategory) { this->bActiveCategory = activeCategory; }
  
      [[nodiscard]] inline CBaseUIElement *getSection() const { return this->section; }
-@@ -1132,6 +1148,11 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+@@ -1132,6 +1149,11 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
      if constexpr(Env::cfg(OS::WASM)) resolutionSelect->render_condition = {[]() { return !cv::fullscreen.getBool(); }};
      this->fullscreenCheckbox = this->addCheckbox(_("Fullscreen"), &cv::fullscreen);
      this->fullscreenCheckbox->setChangeCallback(SA::MakeDelegate<&OptionsOverlayImpl::onFullscreenChange>(this));
@@ -1439,7 +1553,7 @@ index ff072b2..2898b15 100644
      {
          auto *minimizeOnAltTabCbx =
              this->addCheckbox(_("Minimize on ALT+TAB"), &cv::minimize_on_focus_lost_if_fullscreen);
-@@ -1169,6 +1190,24 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+@@ -1169,6 +1191,24 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
          this->elemContainers.back()->render_condition = letterboxingCondition;
      }
  
@@ -1464,7 +1578,7 @@ index ff072b2..2898b15 100644
      // TRANSLATORS: Global UI scale, to make text bigger on big screens
      this->addSubSection(_("UI scaling"));
      this->addCheckbox(
-@@ -1440,6 +1479,22 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+@@ -1440,6 +1480,22 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
      //**************************************************************************************************************************//
  
      this->skinSection = this->addSection(_("Skin"));
@@ -1487,7 +1601,7 @@ index ff072b2..2898b15 100644
  
      this->addSubSection(_("Skin"));
      this->addSkinPreview();
-@@ -1635,6 +1690,15 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+@@ -1635,6 +1691,15 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
                  &cv::win_global_media_hotkeys);
          }
      }
@@ -1503,7 +1617,7 @@ index ff072b2..2898b15 100644
      UIButton *resetAllKeyBindingsButton = this->addButton(_("Reset all key bindings"));
      resetAllKeyBindingsButton->setColor(rgb(0xd90000));
      resetAllKeyBindingsButton->setClickCallback(
-@@ -2180,7 +2244,13 @@ void OptionsOverlayImpl::draw() {
+@@ -2180,7 +2245,13 @@ void OptionsOverlayImpl::draw() {
  
      this->sliderPreviewElement->setDrawSliderHack(!isAnimating);
  
@@ -1518,7 +1632,7 @@ index ff072b2..2898b15 100644
          osu->getSliderFrameBuffer()->enable();
  
          g->setBlendMode(DrawBlendMode::PREMUL_ALPHA);
-@@ -2226,13 +2296,21 @@ void OptionsOverlayImpl::draw() {
+@@ -2226,13 +2297,21 @@ void OptionsOverlayImpl::draw() {
          ui->getHUD()->drawPlayfieldBorder(GameRules::getPlayfieldCenter(), GameRules::getPlayfieldSize(), 100);
      }
  
@@ -1542,7 +1656,7 @@ index ff072b2..2898b15 100644
          // HACKHACK:
          if(!parent->bVisible) parent->backButton->draw();
  
-@@ -2303,6 +2381,13 @@ void OptionsOverlayImpl::updateInput(CBaseUIEventCtx &c) {
+@@ -2303,6 +2382,13 @@ void OptionsOverlayImpl::updateInput(CBaseUIEventCtx &c) {
      this->contextMenu->updateInput(c);
      if(onlyContextMenuVisible) return;  // HACK: not returning early if options menu is hidden, for skins menu dropdown
  
@@ -1556,7 +1670,7 @@ index ff072b2..2898b15 100644
      parent->ScreenBackable::updateInput(c);
  
      // and show a single "forced by ..." tooltip when hovering any locked widget
-@@ -2562,9 +2647,16 @@ void OptionsOverlayImpl::setVisibleInt(bool visible, bool fromOnBack) {
+@@ -2562,9 +2648,16 @@ void OptionsOverlayImpl::setVisibleInt(bool visible, bool fromOnBack) {
  }
  
  bool OptionsOverlayImpl::isMouseInside() {
@@ -1576,7 +1690,7 @@ index ff072b2..2898b15 100644
  }
  
  bool OptionsOverlayImpl::isBusy() {
-@@ -2704,14 +2796,82 @@ void OptionsOverlayImpl::updateLayout() {
+@@ -2704,14 +2797,82 @@ void OptionsOverlayImpl::updateLayout() {
  
      const int categoriesWidth = optionsWidth * categoriesOptionsPercent;
  
@@ -1665,7 +1779,7 @@ index ff072b2..2898b15 100644
  
      // reset
      this->options->invalidate();
-@@ -3247,6 +3407,30 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
+@@ -3247,6 +3408,30 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
      }
  }
  
@@ -1696,7 +1810,7 @@ index ff072b2..2898b15 100644
  void OptionsOverlayImpl::onDPIScalingChange(CBaseUICheckbox *checkbox) {
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(checkbox);
-@@ -3861,6 +4045,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
+@@ -3861,6 +4046,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
      }
  }
  
@@ -2174,6 +2288,88 @@ index d013f9d..5e2366f 100644
      return true;
  }
  
+diff --git a/src/App/Neomod/RoomScreen.cpp b/src/App/Neomod/RoomScreen.cpp
+index f9aa6c9..d33b859 100644
+--- a/src/App/Neomod/RoomScreen.cpp
++++ b/src/App/Neomod/RoomScreen.cpp
+@@ -1,5 +1,7 @@
+ // Copyright (c) 2024, kiwec, All rights reserved.
+ #include "RoomScreen.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerMultiplayerStyle.h"
+ #include "Algorithms.h"
+ 
+ #include <cmath>
+@@ -327,6 +329,12 @@ void RoomScreen::draw() {
+                 this->getSize().y - settings_bottom);
+ 
+     UIScreen::draw();
++
++    if(ThemeManager::isLazer()) {
++        Lazer::MultiplayerStyle::drawMatchHeader(
++            this->getSize().x, this->getSize().y, Osu::getUIScale(), BanchoState::room.name,
++            BanchoState::room.is_host() ? "Host" : "Participant");
++    }
+ }
+ 
+ void RoomScreen::tick() {
+@@ -427,9 +435,19 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
+     int settings_y = 10.f * Osu::getUIScale();
+ 
+     const f32 chat_width = Chat::getSmallChatWidth(newResolution);
++    const bool isLazer = ThemeManager::isLazer();
++    const f32 top_offset =
++        isLazer ? (LazerToolbar::HEIGHT + Lazer::MultiplayerStyle::MATCH_HEADER_HEIGHT * Osu::getUIScale()) : 0.f;
+     this->settings->invalidate();
+-    this->settings->setPos(chat_width, 0);
+-    this->settings->setSize(newResolution.x - chat_width, newResolution.y);
++    this->settings->setPos(chat_width, top_offset);
++    this->settings->setSize(newResolution.x - chat_width, newResolution.y - top_offset);
++    this->settings->setDrawFrame(!isLazer);
++    if(isLazer) {
++        this->settings->setBackgroundColor(Lazer::MultiplayerStyle::matchPanelBg());
++        this->ready_btn->setColor(Lazer::MultiplayerStyle::accentGreen());
++    } else {
++        this->settings->setBackgroundColor(rgba(0x000000, 0xdd));
++    }
+ 
+     // buttons go right of their label and wrap below it when the panel is too narrow
+     const auto add_buttons = [&](CBaseUILabel *label, std::initializer_list<UIButton *> buttons) {
+@@ -579,26 +597,31 @@ void RoomScreen::updateLayout(vec2 newResolution) {
+     this->updateSettingsLayout(newResolution);
+ 
+     const float dpiScale = Osu::getUIScale();
++    const bool isLazer = ThemeManager::isLazer();
++    const f32 top_offset =
++        isLazer ? (LazerToolbar::HEIGHT + Lazer::MultiplayerStyle::MATCH_HEADER_HEIGHT * dpiScale) : 0.f;
+     const f32 column_width = this->settings->getPos().x;
+     const f32 margin = std::round(Mc::min(50.f * dpiScale, newResolution.x * 0.05f));
+ 
+     this->player_list_label->onResized();
+     this->player_list_label->setSizeToContent(0, 0);
+-    this->player_list_label->setPos(margin, margin);
++    this->player_list_label->setPos(margin, top_offset + margin);
+ 
+     this->pauseButton->setSize(30 * dpiScale, 30 * dpiScale);
+     this->pauseButton->setPos(
+         column_width - margin - this->pauseButton->getSize().x,
+-        margin + std::round((this->player_list_label->getSize().y - this->pauseButton->getSize().y) / 2.f));
++        top_offset + margin + std::round((this->player_list_label->getSize().y - this->pauseButton->getSize().y) / 2.f));
+ 
+     // HACK: the chat takes the bottom of the column unless it is hidden in the discord activity
+-    const f32 slotlist_y = margin + this->player_list_label->getSize().y + 10.f * dpiScale;
++    const f32 slotlist_y = top_offset + margin + this->player_list_label->getSize().y + 10.f * dpiScale;
+     const f32 slotlist_bottom =
+         Osu::isDiscordActivity() ? newResolution.y - margin : std::round(newResolution.y * 0.6f) - 10.f * dpiScale;
+ 
+     // XXX: Display detailed user presence
+     this->slotlist->setPos(margin, slotlist_y);
+     this->slotlist->setSize(column_width - 2.f * margin, slotlist_bottom - slotlist_y);
++    this->slotlist->setDrawFrame(!isLazer);
++    this->slotlist->setBackgroundColor(isLazer ? Lazer::MultiplayerStyle::matchPanelBg() : rgba(0x000000, 0xdd));
+     this->slotlist->freeElements();
+     i32 y_total = 10.f * dpiScale;
+     u32 nb_shown = 0;
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
 index d6d1ea9..8403f19 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
