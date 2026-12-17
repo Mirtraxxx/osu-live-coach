@@ -254,7 +254,7 @@ LayoutMetrics computeLayout(f32 width, f32 height, f32 scale) {
     m.controlH = std::round(34.f * safeScale);
     m.headerH = std::round(60.f * safeScale);
 
-    const f32 brandW = std::round(std::clamp(m.maxW * 0.16f, 96.f * safeScale, 155.f * safeScale));
+    const f32 brandW = std::round(std::clamp(m.maxW * 0.19f, 130.f * safeScale, 185.f * safeScale));
     m.tabY = std::round((m.headerH - m.controlH) * 0.5f);
     m.tabW = std::round(std::clamp(m.maxW * 0.09f, 54.f * safeScale, 88.f * safeScale));
     m.submitW = std::round(std::clamp(m.maxW * 0.08f, 48.f * safeScale, 78.f * safeScale));

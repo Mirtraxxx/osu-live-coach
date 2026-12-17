@@ -115,7 +115,7 @@ class OsuCollectorCardButton final : public CBaseUIButton {
 
         if(!this->collection.description.empty()) {
             const f32 descY = row2Y + std::round(20.f * scale);
-            const std::string desc = OsuCollector::truncateAscii(this->collection.description, 48);
+            const std::string desc = OsuCollector::truncateAscii(this->collection.description, 34);
             g->setColor(TEXT_MUTED);
             g->pushTransform();
             g->translate(pos.x + padX, descY + bodyFont->getHeight());
@@ -245,7 +245,12 @@ OsuCollectorScreen::OsuCollectorScreen() : ScreenBackable() {
 
 void OsuCollectorScreen::openFrom(UIScreen *returnTo) {
     this->returnScreen = returnTo;
-    ui->setScreen(this);
+    if(db != nullptr &&
+       (!db->isFinished() || db->isCancelled() || !Collections::is_loaded() || !ui->getSongBrowser()->isCarouselBuilt())) {
+        ui->getSongBrowser()->refreshBeatmaps(this);
+    } else {
+        ui->setScreen(this);
+    }
 }
 
 CBaseUIContainer *OsuCollectorScreen::setVisible(bool visible) {
@@ -551,7 +556,7 @@ void OsuCollectorScreen::updateLayout() {
     const OsuCollector::LayoutMetrics m = OsuCollector::computeLayout(size.x, size.y, scale);
     this->setSize(size);
 
-    const f32 brandW = std::round(std::clamp(m.maxW * 0.16f, 96.f * scale, 155.f * scale));
+    const f32 brandW = std::round(std::clamp(m.maxW * 0.19f, 130.f * scale, 185.f * scale));
     const f32 backW = std::round(std::clamp(m.maxW * 0.08f, 48.f * scale, 76.f * scale));
 
     this->titleLabel->setRelPos(m.padX, std::round((m.headerH - 34.f * scale) * 0.5f));

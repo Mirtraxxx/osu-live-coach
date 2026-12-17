@@ -122,7 +122,7 @@ jobs:
           echo "build_ts=$BUILD_TS" >> "$GITHUB_OUTPUT"
 
           export PATH="/opt/llvm-mingw/bin:$PATH"
-          x86_64-w64-mingw32-clang++ -O2 -std=c++20 -municode -mwindows -Wall -Wextra \
+          x86_64-w64-mingw32-clang++ -O2 -std=c++20 -static -municode -mwindows -Wall -Wextra \
             -o "$DIST_DIR/neomod_gamma.exe" \
             "$GITHUB_WORKSPACE/neosu_coach_mod/tools/neomod_gamma.cpp" \
             -lgdi32 -luser32 -lshell32
