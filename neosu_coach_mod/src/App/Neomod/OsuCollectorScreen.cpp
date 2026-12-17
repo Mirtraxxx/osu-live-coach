@@ -312,7 +312,7 @@ void OsuCollectorScreen::openDestinationMenu() {
         Mc::clamp(this->destinationMenu->getPos().x, margin, Mc::max(margin, screenSize.x - margin - clampedW));
     this->destinationMenu->setSize(clampedW, this->destinationMenu->getSize().y);
     this->destinationMenu->setPos(clampedX, this->destinationMenu->getPos().y);
-    this->destinationMenu->update_pos();
+    this->destinationMenu->container.update_pos();
 }
 
 void OsuCollectorScreen::onDestinationSelected(std::string_view /*text*/, int id) {
