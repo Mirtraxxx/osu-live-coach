@@ -13,7 +13,7 @@
 ### Fixed
 - **Exclusive vs. Borderless Fullscreen:** `Borderless Windowed Fullscreen` now genuinely toggles between native Exclusive Fullscreen (`SDL_GetClosestFullscreenDisplayMode`) and Borderless Desktop Fullscreen in both directions immediately.
 - **DrunkDeer Windows 11 Stability:** isolated `setupapi.dll` / `hid.dll` discovery into `neomod_gamma.exe --find-drunkdeer` so `neomod.exe` never loads those system DLLs alongside `mimalloc-redirect.dll`, keeping full analog depth support without heap-corruption crashes.
-- **Spectator version mismatch message:** clearly reports when a spectated player is playing a different/edited `.osu` version instead of showing a generic download failure.
+- **Spectator black screen & osu!lazer-style flow:** stays on the Spectator lobby screen (with beatmap background & live status) while the player is in Song Select / AFK / Results instead of entering a black gameplay screen with 0 buffered frames, draws a clear translucent buffering/paused progress card during playback (visible even with 100% background dim and `draw_hud 0`), and clarifies beatmap version mismatches.
 
 ## v0.0.1-beta (2026-12-17)
 

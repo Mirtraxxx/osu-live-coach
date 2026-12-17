@@ -21,7 +21,7 @@ index 0260a76..a03f8f3 100644
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
 diff --git a/src/App/Neomod/AboutScreen.cpp b/src/App/Neomod/AboutScreen.cpp
-index 7fbf2c8..35ecf12 100644
+index 7fbf2c8..8212108 100644
 --- a/src/App/Neomod/AboutScreen.cpp
 +++ b/src/App/Neomod/AboutScreen.cpp
 @@ -83,6 +83,14 @@ class ChangelogTitleLabel final : public CBaseUILabel {
@@ -52,7 +52,7 @@ index 7fbf2c8..35ecf12 100644
 +        R"cl(- Added "Show average frametime (ms)" option (hud_fps_avg_frametime) under Options -> Graphics for McOsu-style 1000 / FPS readout)cl",
 +        R"(- Fixed Exclusive Fullscreen vs. Borderless Windowed Fullscreen toggling in both directions via SDL_GetClosestFullscreenDisplayMode)",
 +        R"(- Isolated DrunkDeer HID discovery (setupapi.dll / hid.dll) into neomod_gamma.exe --find-drunkdeer to prevent Windows 11 mimalloc-redirect heap crashes while keeping full analog depth support)",
-+        R"(- Improved Spectator feedback to show a clear beatmap version mismatch message when a player uses an edited/different .osu file)",
++        R"(- Improved Spectator mode (osu!lazer-style): stays on the Spectator lobby screen with background and live status while the player is in Song Select/AFK instead of showing a black gameplay screen, shows a crisp buffering/paused progress card during playback, and clarifies beatmap version mismatches)",
 +    };
 +    changelogs.push_back(std::move(desgracadao_0_0_2_beta));
 +
@@ -161,7 +161,7 @@ index fdf9f74..32a1a26 100644
  
      // cached uuid
 diff --git a/src/App/Neomod/BeatmapInterface.cpp b/src/App/Neomod/BeatmapInterface.cpp
-index e8ac795..243905f 100644
+index e8ac795..3ad1aa4 100644
 --- a/src/App/Neomod/BeatmapInterface.cpp
 +++ b/src/App/Neomod/BeatmapInterface.cpp
 @@ -10,6 +10,8 @@
@@ -324,7 +324,83 @@ index e8ac795..243905f 100644
          // back to the screen it was started from (see start()), closing what a screen switch closes
          ui->setScreen(ui->getActiveScreen());
          osu->updateConfineCursor();
-@@ -2020,6 +2083,16 @@ void BeatmapInterface::update() {
+@@ -1560,25 +1623,59 @@ void BeatmapInterface::draw() {
+     // draw background
+     this->drawBackground();
+ 
+-    // draw loading circle
+-    if(this->isLoading()) {
+-        if(this->is_buffering) {
+-            i32 leeway = Mc::min(this->getSpectatingLeeway(), cv::spec_buffer.getInt());
+-            f32 pct = (f32)leeway / (cv::spec_buffer.getFloat()) * 100.f;
+-            std::string loadingMessage = _("Buffering ...");
+-            if(pct > 0.f) {
+-                loadingMessage.append(fmt::format(" ({:.2f}%)", pct));
+-            }
++    // draw loading / osu!lazer-style spectator buffering or paused card
++    if(this->isLoading() || (this->kind == PlayKind::SPECTATE && this->spectate_pause)) {
++        if(this->is_buffering || (this->kind == PlayKind::SPECTATE && this->spectate_pause)) {
++            const f32 bufMax = Mc::max(1.f, cv::spec_buffer.getFloat());
++            const i32 leeway = Mc::min(this->getSpectatingLeeway(), cv::spec_buffer.getInt());
++            const f32 frac = Mc::clamp((f32)leeway / bufMax, 0.f, 1.f);
++            const auto *info = BANCHO::User::get_user_info(BanchoState::spectated_player_id);
++            const std::string playerName = (info && !info->name.empty()) ? info->name : std::string{"Player"};
++
++            std::string titleMsg =
++                this->spectate_pause
++                    ? tformat("{} has paused", playerName.c_str())
++                    : (frac > 0.f ? fmt::format("Buffering {}'s play... ({:.0f}%)", playerName, frac * 100.f)
++                                  : fmt::format("Waiting for {}'s live frames...", playerName));
++
++            const f32 s = Osu::getUIScale();
++            const vec2 screen = osu->getVirtScreenSize();
++            const f32 cardW = 420.f * s;
++            const f32 cardH = 112.f * s;
++            const f32 cardX = (screen.x - cardW) * 0.5f;
++            const f32 cardY = (screen.y - cardH) * 0.5f;
++            const int rad = (int)std::round(10.f * s);
++
++            g->setColor(rgba(12, 16, 26, 225));
++            g->fillRoundedRect(vec2{cardX, cardY}, vec2{cardW, cardH}, rad);
++            g->setColor(rgba(255, 255, 255, 48));
++            g->drawRoundedRect(vec2{cardX, cardY}, vec2{cardW, cardH}, rad);
++
++            McFont *titleFont = osu->getSubTitleFont();
++            const f32 titleW = titleFont->getStringWidth(titleMsg);
++            g->pushTransform();
++            g->translate((i32)std::round(cardX + (cardW - titleW) * 0.5f), (i32)std::round(cardY + 38.f * s));
++            g->drawString(titleFont, titleMsg, TextFX{.col_text = rgb(0xf8fafc), .offs_px = 1.f});
++            g->popTransform();
+ 
+-            // show "paused" rather than "buffering" when applicable.
+-            // note that depending on server implementation, there are cases where we can miss the unpause packet.
+-            // we would then show "paused" while buffering even though they aren't actually paused, but it is what it is...
+-            if(this->spectate_pause) {
+-                auto info = BANCHO::User::get_user_info(BanchoState::spectated_player_id);
+-                loadingMessage = tformat("{} has paused", info->name.c_str());
++            const f32 barX = cardX + 28.f * s;
++            const f32 barY = cardY + 56.f * s;
++            const f32 barW = cardW - 56.f * s;
++            const f32 barH = 10.f * s;
++            g->setColor(rgba(255, 255, 255, 26));
++            g->fillRoundedRect(vec2{barX, barY}, vec2{barW, barH}, (int)std::round(5.f * s));
++            if(frac > 0.01f && !this->spectate_pause) {
++                g->setColor(rgb(0xff4da6));
++                g->fillRoundedRect(vec2{barX, barY}, vec2{barW * frac, barH}, (int)std::round(5.f * s));
+             }
+ 
+-            ui->getHUD()->drawLoadingSmall(loadingMessage);
++            McFont *hintFont = engine->getDefaultFont();
++            const std::string hint = "Press ESC to stop spectating";
++            const f32 hintW = hintFont->getStringWidth(hint);
++            g->pushTransform();
++            g->translate((i32)std::round(cardX + (cardW - hintW) * 0.5f), (i32)std::round(cardY + 92.f * s));
++            g->drawString(hintFont, hint, TextFX{.col_text = rgb(0x94a3b8), .offs_px = 1.f});
++            g->popTransform();
+ 
+             // draw the rest of the playfield while buffering/paused
+         } else if(BanchoState::is_playing_a_multi_map() && !this->all_players_loaded) {
+@@ -2020,6 +2117,16 @@ void BeatmapInterface::update() {
          return;
      }
  
@@ -341,7 +417,7 @@ index e8ac795..243905f 100644
      // @PPV3: also calculate live ppv3
      if(ui->getHUD()->getScoringMetric() == WinCondition::PP || cv::draw_statistics_pp.getBool() ||
         cv::draw_statistics_livestars.getBool()) {
-@@ -2137,6 +2210,21 @@ void BeatmapInterface::update2() {
+@@ -2137,6 +2244,21 @@ void BeatmapInterface::update2() {
          return;
      }
  
@@ -363,7 +439,7 @@ index e8ac795..243905f 100644
      // detect and handle music end (the music track's virtual time goes on past it until the last hitobject is done, plus
      // end_delay_time, because some beatmaps have hitobjects going until >= the exact end of the music ffs)
      if(!this->bIsWaiting && this->music.isReady()) {
-@@ -2662,6 +2750,10 @@ void BeatmapInterface::onModUpdate(bool rebuildSliderVertexBuffers, bool recompu
+@@ -2662,6 +2784,10 @@ void BeatmapInterface::onModUpdate(bool rebuildSliderVertexBuffers, bool recompu
      // Updates not just speed but also nightcore state
      this->setMusicSpeed(this->getSpeedMultiplier());
  
@@ -2455,13 +2531,72 @@ index 58b6f54..866a7d8 100644
      // place, removed) onto its buttons, keeping the selection where possible
      void applyReconcile(const ReconcileResult &r);
 diff --git a/src/App/Neomod/SpectatorScreen.cpp b/src/App/Neomod/SpectatorScreen.cpp
-index 76ad793..6ca6365 100644
+index 76ad793..84b245b 100644
 --- a/src/App/Neomod/SpectatorScreen.cpp
 +++ b/src/App/Neomod/SpectatorScreen.cpp
-@@ -254,12 +254,22 @@ void SpectatorScreen::controlClientState() {
-             auto *diff = map_fetcher.result();
-             map_fetcher.clear();
-             ui->getSongBrowser()->onDifficultySelected(diff, false);
+@@ -240,26 +240,71 @@ void SpectatorScreen::controlClientState() {
+                                   [&](const RemotePlayerUpdate &u) { return u.map_md5 == user_info->map_md5; });
+     this->player_updates.erase(this->player_updates.begin(), it);
+ 
+-    // check if we need to switch map
+-    if(can_load_maps && (map_iface->beatmap == nullptr || map_iface->beatmap->getMD5() != user_info->map_md5)) {
++    const bool has_live_frames = Mc::ranges::any_of(this->player_updates, [&](const RemotePlayerUpdate &u) {
++        return u.map_md5 == user_info->map_md5 && !u.replay_frames.empty();
++    });
++    const bool is_playing_action =
++        user_info->mode == GameMode::STANDARD && user_info->spec_action != LiveReplayAction::SONG_SELECT &&
++        user_info->spec_action != LiveReplayAction::WATCHING_OTHER &&
++        (user_info->action == Action::PLAYING || user_info->action == Action::MULTIPLAYER ||
++         user_info->action == Action::TESTING);
++    const bool should_be_in_gameplay =
++        !user_info->map_md5.empty() && user_info->mode == GameMode::STANDARD &&
++        (has_live_frames || (is_playing_action && osu->isInPlayMode()));
++
++    if(!should_be_in_gameplay) {
++        // Stay on SpectatorScreen (like osu!lazer) while the player is in Song Select / AFK / Results
++        // instead of entering a black gameplay screen with 0 buffered frames.
+         if(osu->isInPlayMode()) {
+-            // this will also send us back to the spectator screen, if user quits the map
+             map_iface->stop(true);
+         }
+ 
+-        // drive the spectated user's map through the fetcher (retargeting is implicit when they
+-        // change maps under us); start spectating once it lands.
+-        map_fetcher.target_map(user_info->map_id, user_info->map_md5);
+-        if(map_fetcher.tick().status == MapFetcher::Status::Found) {
+-            auto *diff = map_fetcher.result();
+-            map_fetcher.clear();
+-            ui->getSongBrowser()->onDifficultySelected(diff, false);
++        // Pre-fetch / pre-select the highlighted map in the background so its background shows on SpectatorScreen
++        // and gameplay starts immediately once live frames arrive.
++        if(can_load_maps && !user_info->map_md5.empty() && user_info->mode == GameMode::STANDARD &&
++           (map_iface->beatmap == nullptr || map_iface->beatmap->getMD5() != user_info->map_md5)) {
++            map_fetcher.target_map(user_info->map_id, user_info->map_md5);
++            if(map_fetcher.tick().status == MapFetcher::Status::Found) {
++                auto *diff = map_fetcher.result();
++                map_fetcher.clear();
++                ui->getSongBrowser()->onDifficultySelected(diff, false);
++            }
++        }
++    } else {
++        // Player is actively playing with live frames: ensure we're on the matching map and in spectate gameplay.
++        const bool need_map_switch =
++            (map_iface->beatmap == nullptr || map_iface->beatmap->getMD5() != user_info->map_md5);
++        if(need_map_switch) {
++            if(osu->isInPlayMode()) {
++                map_iface->stop(true);
++            }
++            if(can_load_maps) {
++                map_fetcher.target_map(user_info->map_id, user_info->map_md5);
++                if(map_fetcher.tick().status == MapFetcher::Status::Found) {
++                    auto *diff = map_fetcher.result();
++                    map_fetcher.clear();
++                    ui->getSongBrowser()->onDifficultySelected(diff, false);
++                    this->last_spectated_mods = user_info->mods;
++                    osu->getMapInterface()->spectate();
++                }
++            }
++        } else if(!osu->isInPlayMode()) {
 +            this->last_spectated_mods = user_info->mods;
              osu->getMapInterface()->spectate();
          }
@@ -2482,7 +2617,7 @@ index 76ad793..6ca6365 100644
      if(this->player_updates.empty()) return;
      const auto &update = this->player_updates[0];
  
-@@ -273,7 +283,10 @@ void SpectatorScreen::controlClientState() {
+@@ -273,7 +318,10 @@ void SpectatorScreen::controlClientState() {
              map_iface->judge->replay.clear();
              map_iface->score_frames.clear();
              map_iface->is_buffering = true;
@@ -2493,7 +2628,45 @@ index 76ad793..6ca6365 100644
          } else {
              debugLog("Remote player seeked backwards, seeking to {:d}ms", target);
              map_iface->judge->bTempSeekNF = true;
-@@ -356,8 +369,12 @@ void SpectatorScreen::tick() {
+@@ -335,16 +383,29 @@ void SpectatorScreen::tick() {
+     this->spectating->setText(tformat("Spectating {:s}", user_info->name));
+ 
+     {
+-        using enum LiveReplayAction;
+-        if(LiveReplayAction action = user_info->spec_action;
+-           action == NONE || action == SONG_SELECT || action == WATCHING_OTHER) {
+-            if(action == NONE)
+-                // TRANSLATORS: {:s} is the name of the spectated player
++        using enum Action;
++        switch(user_info->action) {
++            case AFK:
+                 this->status->setText(tformat("{:s} is AFK", user_info->name));
+-            else if(action == SONG_SELECT)
+-                this->status->setText(tformat("{:s} is picking a map...", user_info->name));
+-            else
++                break;
++            case PLAYING:
++            case MULTIPLAYER:
++            case TESTING:
++                this->status->setText(tformat("Waiting for {:s}'s live frames...", user_info->name));
++                break;
++            case SUBMITTING:
++                this->status->setText(tformat("{:s} finished playing...", user_info->name));
++                break;
++            case EDITING:
++            case MODDING:
++                this->status->setText(tformat("{:s} is editing a map...", user_info->name));
++                break;
++            case WATCHING:
+                 this->status->setText(tformat("{:s} is spectating someone else", user_info->name));
++                break;
++            default:
++                this->status->setText(tformat("{:s} is picking a map...", user_info->name));
++                break;
+         }
+     }
+ 
+@@ -356,8 +417,12 @@ void SpectatorScreen::tick() {
              // this text shouldn't be visible, it's a failsafe in case we fucked up the complex db loading logic
              this->status->setText(tformat("Database not loaded, cannot install map"));
          } else if(fs.status == MapFetcher::Status::NotFound) {
