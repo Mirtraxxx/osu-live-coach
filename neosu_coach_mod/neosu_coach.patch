@@ -361,6 +361,57 @@ index 126038b..b10bd1c 100644
  
      // playfield
      f32 fScaleFactor;
+diff --git a/src/App/Neomod/Chat.cpp b/src/App/Neomod/Chat.cpp
+index 78712b0..d513ac3 100644
+--- a/src/App/Neomod/Chat.cpp
++++ b/src/App/Neomod/Chat.cpp
+@@ -1,5 +1,7 @@
+ // Copyright (c) 2024, kiwec, All rights reserved.
+ #include "Chat.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerOverlaysStyle.h"
+ 
+ #include "AnimationHandler.h"
+ #include "Bancho.h"
+@@ -459,16 +461,30 @@ void Chat::draw() {
+         g->setBlendMode(DrawBlendMode::PREMUL_ALPHA);
+     }
+ 
+-    g->setColor(argb(100, 0, 10, 50));
+-    g->fillRect(this->button_container->getPos().x, this->button_container->getPos().y,
+-                this->button_container->getSize().x, this->button_container->getSize().y);
+-    this->button_container->draw();
+-
+-    if(this->selected_channel == nullptr) {
++    if(ThemeManager::isLazer()) {
+         const f32 chat_h = std::round(this->getSize().y * 0.3f);
+         const f32 chat_y = this->getSize().y - chat_h;
+-        g->setColor(argb(150, 0, 0, 0));
+-        g->fillRect(0, chat_y, this->getSize().x, chat_h);
++        const vec2 inputPos = this->input_box != nullptr ? this->input_box->getPos() : vec2(0.f, 0.f);
++        const vec2 inputSize = this->input_box != nullptr ? this->input_box->getSize() : vec2(0.f, 0.f);
++        LazerOverlaysStyle::drawChatOverlayChrome(this->button_container->getPos(),
++                                                  this->button_container->getSize(),
++                                                  vec2(0.f, chat_y), vec2(this->getSize().x, chat_h),
++                                                  inputPos, inputSize);
++        this->button_container->draw();
++    } else {
++        g->setColor(argb(100, 0, 10, 50));
++        g->fillRect(this->button_container->getPos().x, this->button_container->getPos().y,
++                    this->button_container->getSize().x, this->button_container->getSize().y);
++        this->button_container->draw();
++    }
++
++    if(this->selected_channel == nullptr) {
++        if(!ThemeManager::isLazer()) {
++            const f32 chat_h = std::round(this->getSize().y * 0.3f);
++            const f32 chat_y = this->getSize().y - chat_h;
++            g->setColor(argb(150, 0, 0, 0));
++            g->fillRect(0, chat_y, this->getSize().x, chat_h);
++        }
+     } else {
+         UIScreen::draw();
+         this->selected_channel->ui->draw();
 diff --git a/src/App/Neomod/Collections.cpp b/src/App/Neomod/Collections.cpp
 index 1217905..314348b 100644
 --- a/src/App/Neomod/Collections.cpp
@@ -1577,6 +1628,44 @@ index c1e9080..66c8f4f 100644
      [[nodiscard]] bool isFinished() const;
      [[nodiscard]] bool isLooped() const { return this->loop; }
      [[nodiscard]] bool isSlowedDown() const { return this->slowdown < 1.f; }
+diff --git a/src/App/Neomod/NotificationOverlay.cpp b/src/App/Neomod/NotificationOverlay.cpp
+index 2ce49c1..3c73b0e 100644
+--- a/src/App/Neomod/NotificationOverlay.cpp
++++ b/src/App/Neomod/NotificationOverlay.cpp
+@@ -1,5 +1,7 @@
+ // Copyright (c) 2016, PG, All rights reserved.
+ #include "NotificationOverlay.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerOverlaysStyle.h"
+ 
+ #include "AnimationHandler.h"
+ #include "ContainerRanges.h"
+@@ -128,13 +130,18 @@ void ToastElement::draw() {
+     const f32 alpha =
+         0.9f * static_cast<f32>(Mc::max(0.0, (this->creation_time + (this->timeout - 0.5)) - engine->getTime()));
+ 
+-    // background
+-    g->setColor(Color(this->isMouseInside() ? rgb(0x222222) : rgb(0x111111)).setA(alpha));
+-    g->fillRect(this->getPos(), this->getSize());
+-
+-    // border
+-    g->setColor(Color(this->isMouseInside() ? rgb(255, 255, 255) : this->frameColor).setA(alpha));
+-    draw_border_rect(g, this->getPos(), this->getSize(), Osu::getUIScale());
++    if(ThemeManager::isLazer()) {
++        LazerOverlaysStyle::drawToastCard(this->getPos(), this->getSize(), this->frameColor, alpha,
++                                          this->isMouseInside());
++    } else {
++        // background
++        g->setColor(Color(this->isMouseInside() ? rgb(0x222222) : rgb(0x111111)).setA(alpha));
++        g->fillRect(this->getPos(), this->getSize());
++
++        // border
++        g->setColor(Color(this->isMouseInside() ? rgb(255, 255, 255) : this->frameColor).setA(alpha));
++        draw_border_rect(g, this->getPos(), this->getSize(), Osu::getUIScale());
++    }
+ 
+     // text
+     f32 y = this->getPos().y;
 diff --git a/src/App/Neomod/OptionsOverlay.cpp b/src/App/Neomod/OptionsOverlay.cpp
 index ff072b2..6ff1465 100644
 --- a/src/App/Neomod/OptionsOverlay.cpp
@@ -2046,6 +2135,27 @@ index ac12391..ca0f886 100644
  // NOLINTEND(misc-definitions-in-headers)
  
  }  // namespace cv
+diff --git a/src/App/Neomod/OsuDirectScreen.cpp b/src/App/Neomod/OsuDirectScreen.cpp
+index f9bd71d..dd8c847 100644
+--- a/src/App/Neomod/OsuDirectScreen.cpp
++++ b/src/App/Neomod/OsuDirectScreen.cpp
+@@ -1,4 +1,6 @@
+ #include "OsuDirectScreen.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerOverlaysStyle.h"
+ 
+ #include "AnimationHandler.h"
+ #include "ContainerRanges.h"
+@@ -1155,6 +1157,9 @@ void OsuDirectScreen::draw() {
+     if(!this->isVisible()) return;
+ 
+     osu->getBackgroundImageHandler()->draw(osu->getMapInterface()->getBeatmap());
++    if(ThemeManager::isLazer()) {
++        LazerOverlaysStyle::drawBeatmapListingHeader(osu->getVirtScreenSize(), osu->getSubTitleFont());
++    }
+     ScreenBackable::draw();
+ 
+     if(this->loading) {
 diff --git a/src/App/Neomod/PauseOverlay.cpp b/src/App/Neomod/PauseOverlay.cpp
 index 1598f01..72daeb4 100644
 --- a/src/App/Neomod/PauseOverlay.cpp
@@ -2112,6 +2222,37 @@ index 1598f01..72daeb4 100644
      const float height = (osu->getVirtScreenHeight() / (float)this->buttons.size());
      const float half = (this->buttons.size() - 1) / 2.0f;
  
+diff --git a/src/App/Neomod/PromptOverlay.cpp b/src/App/Neomod/PromptOverlay.cpp
+index 6c4757a..b87cb5f 100644
+--- a/src/App/Neomod/PromptOverlay.cpp
++++ b/src/App/Neomod/PromptOverlay.cpp
+@@ -1,5 +1,7 @@
+ // Copyright (c) 2024, kiwec, All rights reserved.
+ #include "PromptOverlay.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerOverlaysStyle.h"
+ 
+ #include "CBaseUILabel.h"
+ #include "CBaseUITextbox.h"
+@@ -54,8 +56,16 @@ void PromptOverlay::onResolutionChange(vec2 newResolution) {
+ void PromptOverlay::draw() {
+     if(!this->bVisible) return;
+ 
+-    g->setColor(argb(200, 0, 0, 0));
+-    g->fillRect(0, 0, this->getSize().x, this->getSize().y);
++    if(ThemeManager::isLazer()) {
++        const vec2 screen = this->getSize();
++        const f32 cardW = 460.0f;
++        const f32 cardH = 180.0f;
++        const vec2 cardPos((screen.x - cardW) * 0.5f, (screen.y - cardH) * 0.5f);
++        LazerOverlaysStyle::drawPromptDialog(screen, cardPos, vec2(cardW, cardH));
++    } else {
++        g->setColor(argb(200, 0, 0, 0));
++        g->fillRect(0, 0, this->getSize().x, this->getSize().y);
++    }
+ 
+     UIScreen::draw();
+ }
 diff --git a/src/App/Neomod/RankingScreen.cpp b/src/App/Neomod/RankingScreen.cpp
 index ab7ef24..1750fd1 100644
 --- a/src/App/Neomod/RankingScreen.cpp
@@ -3580,6 +3721,62 @@ index ee8253e..ae72f71 100644
          HUD::drawComboSimple(numHits, scale);
      }
      g->popTransform();
+diff --git a/src/App/Neomod/UserStatsScreen.cpp b/src/App/Neomod/UserStatsScreen.cpp
+index cd364ff..de0b83f 100644
+--- a/src/App/Neomod/UserStatsScreen.cpp
++++ b/src/App/Neomod/UserStatsScreen.cpp
+@@ -1,5 +1,7 @@
+ // Copyright (c) 2019, PG, All rights reserved.
+ #include "UserStatsScreen.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerOverlaysStyle.h"
+ 
+ #include "Bancho.h"
+ #include "CBaseUIContainer.h"
+@@ -44,8 +46,12 @@ void UserStatsScreen::draw() {
+     if(!this->isVisible()) return;
+ 
+     auto screen = osu->getVirtScreenSize();
+-    g->setColor(rgb(0, 0, 0));
+-    g->fillRect(0, 0, screen.x, screen.y);
++    if(ThemeManager::isLazer()) {
++        LazerOverlaysStyle::drawUserProfileBackdrop(screen);
++    } else {
++        g->setColor(rgb(0, 0, 0));
++        g->fillRect(0, 0, screen.x, screen.y);
++    }
+ 
+     ScreenBackable::draw();
+     m_contextMenu->draw();
+diff --git a/src/App/Neomod/VolumeOverlay.cpp b/src/App/Neomod/VolumeOverlay.cpp
+index 26bcd9b..58a6e45 100644
+--- a/src/App/Neomod/VolumeOverlay.cpp
++++ b/src/App/Neomod/VolumeOverlay.cpp
+@@ -1,4 +1,6 @@
+ #include "VolumeOverlay.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerOverlaysStyle.h"
+ 
+ #include "Osu.h"
+ #include "OsuConVars.h"
+@@ -124,6 +126,17 @@ void VolumeOverlay::draw() {
+         this->speedSlider->setPos(this->volumeMaster->getPos() +
+                                   vec2(0, this->volumeMaster->getSize().y - this->speedSlider->getSize().y));
+         this->speedSlider->draw();
++    } else if(ThemeManager::isLazer()) {
++        McFont *font = engine->getDefaultFont();
++        LazerOverlaysStyle::drawVolumeMeter(this->volumeMaster->getPos(), this->volumeMaster->getSize(),
++                                            this->volumeMaster->getFloat(), LazerOverlaysStyle::VOL_MASTER,
++                                            "Master", font, this->fVolumeChangeFade);
++        LazerOverlaysStyle::drawVolumeMeter(this->volumeEffects->getPos(), this->volumeEffects->getSize(),
++                                            this->volumeEffects->getFloat(), LazerOverlaysStyle::VOL_EFFECTS,
++                                            "Effects", font, this->fVolumeChangeFade);
++        LazerOverlaysStyle::drawVolumeMeter(this->volumeMusic->getPos(), this->volumeMusic->getSize(),
++                                            this->volumeMusic->getFloat(), LazerOverlaysStyle::VOL_MUSIC,
++                                            "Music", font, this->fVolumeChangeFade);
+     } else {
+         this->volumeSliderOverlayContainer->draw();
+     }
 diff --git a/src/Engine/Sound/BASS/BassSoundEngine.cpp b/src/Engine/Sound/BASS/BassSoundEngine.cpp
 index c00f4c7..997ba9f 100644
 --- a/src/Engine/Sound/BASS/BassSoundEngine.cpp

@@ -1,4 +1,6 @@
 #include "StudioScreen.h"
+#include "Themes/ThemeManager.h"
+#include "Themes/Lazer/LazerToolbar.h"
 
 #include "Algorithms.h"
 #include "BeatmapInterface.h"
@@ -2180,13 +2182,14 @@ void StudioScreen::updateLayout() {
     const f32 colGap = 10.f * s;
     const f32 innerGap = 8.f * s;
 
-    this->topBarRect = McRect{0.f, 0.f, screenSize.x, topBarH};
+    const f32 topOffset = ThemeManager::isLazer() ? LazerToolbar::HEIGHT : 0.f;
+    this->topBarRect = McRect{0.f, topOffset, screenSize.x, topBarH};
 
     // Top bar right buttons
     const f32 backW = 76.f * s;
     const f32 zoomW = 136.f * s;
     const f32 topBtnH = 28.f * s;
-    const f32 topBtnY = (topBarH - topBtnH) * 0.5f;
+    const f32 topBtnY = topOffset + (topBarH - topBtnH) * 0.5f;
     this->backBtn->setRelPos(screenSize.x - outerPad - backW, topBtnY);
     this->backBtn->setSize(backW, topBtnH);
     this->zoomBtn->setRelPos(screenSize.x - outerPad - backW - 8.f * s - zoomW, topBtnY);
@@ -2481,14 +2484,14 @@ void StudioScreen::draw() {
     const f32 s = Osu::getUIScale();
 
     // Full-screen dark studio backdrop
-    g->setColor(COL_STUDIO_BG);
+    g->setColor(ThemeManager::isLazer() ? rgb(0x1A1822) : COL_STUDIO_BG);
     g->fillRect(0.f, 0.f, screenSize.x, screenSize.y);
 
     // Top bar
-    g->setColor(COL_TOPBAR_BG);
-    g->fillRect(0.f, 0.f, screenSize.x, this->topBarRect.getHeight());
-    g->setColor(COL_BORDER);
-    g->fillRectf(0.f, this->topBarRect.getHeight(), screenSize.x, 1.f);
+    g->setColor(ThemeManager::isLazer() ? rgb(0x23202D) : COL_TOPBAR_BG);
+    g->fillRect(0.f, this->topBarRect.getY(), screenSize.x, this->topBarRect.getHeight());
+    g->setColor(ThemeManager::isLazer() ? rgb(0xFF66AB) : COL_BORDER);
+    g->fillRectf(0.f, this->topBarRect.getY() + this->topBarRect.getHeight(), screenSize.x, 1.f);
 
     McFont *boldFont = osu->getSongBrowserFontBold();
     McFont *smallFont = engine->getDefaultFont();

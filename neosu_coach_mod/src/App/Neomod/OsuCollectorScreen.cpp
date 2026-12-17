@@ -1,4 +1,6 @@
 #include "OsuCollectorScreen.h"
+#include "Themes/ThemeManager.h"
+#include "Themes/Lazer/LazerToolbar.h"
 
 #include "AsyncPool.h"
 #include "BeatmapInstaller.h"
@@ -1339,14 +1341,15 @@ void OsuCollectorScreen::updateLayout() {
     const f32 modeOsuW = std::round(std::clamp(m.maxW * 0.062f, 68.f * scale, 92.f * scale));
     const f32 smallGap = std::round(6.f * scale);
 
-    this->titleLabel->setRelPos(m.padX, std::round((m.headerH - 36.f * scale) * 0.5f));
+    const f32 topOffset = ThemeManager::isLazer() ? LazerToolbar::HEIGHT : 0.f;
+    this->titleLabel->setRelPos(m.padX, topOffset + std::round((m.headerH - 36.f * scale) * 0.5f));
     this->titleLabel->setSize(brandW, std::round(36.f * scale));
 
     f32 curX = m.padX + brandW + m.gap;
-    this->popularButton->setRelPos(curX, m.tabY);
+    this->popularButton->setRelPos(curX, topOffset + m.tabY);
     this->popularButton->setSize(tabW, m.controlH);
     curX += tabW + smallGap;
-    this->recentButton->setRelPos(curX, m.tabY);
+    this->recentButton->setRelPos(curX, topOffset + m.tabY);
     this->recentButton->setSize(tabW, m.controlH);
     curX += tabW + m.gap * 1.5f;
 
@@ -1473,12 +1476,13 @@ void OsuCollectorScreen::draw() {
     const f32 scale = Osu::getUIScale();
     const OsuCollector::LayoutMetrics m = OsuCollector::computeLayout(size.x, size.y, scale);
     const f32 headerH = m.headerH;
-    g->setColor(SCREEN_BG);
+    const f32 topOffset = ThemeManager::isLazer() ? LazerToolbar::HEIGHT : 0.f;
+    g->setColor(ThemeManager::isLazer() ? rgb(0x1A1822) : SCREEN_BG);
     g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = 0.f, .width = size.x, .height = size.y});
-    g->setColor(HEADER_BG);
-    g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = 0.f, .width = size.x, .height = headerH});
-    g->setColor(rgba(56, 189, 248, 80));
-    g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = headerH - 1.f, .width = size.x, .height = 1.f});
+    g->setColor(ThemeManager::isLazer() ? rgb(0x23202D) : HEADER_BG);
+    g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = topOffset, .width = size.x, .height = headerH});
+    g->setColor(ThemeManager::isLazer() ? rgb(0xFF66AB) : rgba(56, 189, 248, 80));
+    g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = topOffset + headerH - 1.f, .width = size.x, .height = 1.f});
 
     if(this->viewMode == ViewMode::DETAIL) {
         McFont *titleFont = osu->getSubTitleFont();
