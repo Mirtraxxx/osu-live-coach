@@ -177,7 +177,7 @@ void OsuCollectorScreen::requestList(bool reset) {
     }
 
     this->listLoading = true;
-    this->statusText = this->feed == OsuCollector::Feed::SEARCH ? _("Searching collections…") : _("Loading collections…");
+    this->statusText = this->feed == OsuCollector::Feed::SEARCH ? _("Searching collections...") : _("Loading collections...");
     this->updateRows();
     this->updateStatus();
 
@@ -236,7 +236,7 @@ void OsuCollectorScreen::requestDetail(size_t index) {
     const OsuCollector::CollectionSummary collection = this->results[index];
     this->pendingTargetName = this->destinationOverride.empty() ? collection.name : this->destinationOverride;
     this->detailLoading = true;
-    this->statusText = tformat("Loading {} for merge…", collection.name);
+    this->statusText = tformat("Loading {} for merge...", collection.name);
     this->updateRows();
     this->updateStatus();
 
@@ -258,7 +258,7 @@ void OsuCollectorScreen::requestDetail(size_t index) {
 
         std::string body{response.text()};
         this->detailParsePending = true;
-        this->statusText = _("Processing collection checksums…");
+        this->statusText = _("Processing collection checksums...");
         this->updateStatus();
         this->detailParseFuture = Async::submit(
             [body = std::move(body)] {
@@ -353,7 +353,7 @@ void OsuCollectorScreen::updateRows() {
 
         const auto &collection = this->results[i];
         const std::string uploader = collection.uploader.empty() ? _("unknown uploader") : collection.uploader;
-        button->setText(tformat("Add / Merge  ·  {}  ·  {} maps  ·  by {}  ·  ♥ {}", collection.name,
+        button->setText(tformat("Add / Merge | {} | {} maps | by {} | {} likes", collection.name,
                                 collection.beatmapCount, uploader, collection.favourites));
         button->setColor(this->localDataReady ? PANEL_BG : rgb(0x20242b));
     }
@@ -381,15 +381,15 @@ void OsuCollectorScreen::updateStatus() {
         if(db != nullptr && db->isFinished() && (db->isCancelled() || !Collections::is_loaded())) {
             this->statusLabel->setText(_("Local database loading did not complete. Imports stay disabled until collections load."));
         } else {
-            this->statusLabel->setText(_("Loading the local song library and collections… imports are disabled until this finishes."));
+            this->statusLabel->setText(_("Loading the local song library and collections... imports are disabled until this finishes."));
         }
     } else if(this->statusText.empty()) {
-        this->statusLabel->setText(tformat("Destination: {}{}   ·   {} local collections",
+        this->statusLabel->setText(tformat("Destination: {}{} | {} local collections",
                                            this->destinationOverride.empty() ? _("same name") : this->destinationOverride,
                                            this->destinationOverride.empty() ? _(" (create if missing)") : "",
                                            Collections::get_loaded().size()));
     } else {
-        this->statusLabel->setText(tformat("{}   ·   {}", this->statusText,
+        this->statusLabel->setText(tformat("{} | {}", this->statusText,
                                            this->localDataReady ? _("Local collections ready") : _("Loading local collections")));
     }
 }
