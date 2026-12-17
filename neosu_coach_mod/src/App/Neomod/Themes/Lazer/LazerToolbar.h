@@ -34,4 +34,6 @@ class LazerToolbar {
     void onItemClick(const std::string &id);
 
     std::vector<ToolbarItem> items;
+    float slideY{-HEIGHT};
+    float gradientAlpha{0.0f};
 };

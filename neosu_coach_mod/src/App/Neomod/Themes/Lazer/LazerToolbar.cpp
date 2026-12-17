@@ -46,11 +46,26 @@ LazerToolbar::LazerToolbar() {
 
 void LazerToolbar::rebuildLayout() {
     const float w = osu->getVirtScreenWidth();
+    McFont *font = osu->getSubTitleFont();
+    McFont *iconFont = osu->getFontIcons();
+
+    for(auto &item : this->items) {
+        if(item.id == "user") {
+            const float iconW = (iconFont && item.icon != 0)
+                                    ? iconFont->getStringWidth(UniString::to_utf8(std::u32string_view{&item.icon, 1}))
+                                    : 18.0f;
+            const float textW = font ? font->getStringWidth(item.label) : 48.0f;
+            item.width = std::max(116.0f, iconW + 8.0f + textW + 24.0f);
+        } else if(item.id == "clock") {
+            item.width = 68.0f;
+        }
+    }
+
     float leftX = 6.0f;
     for(auto &item : this->items) {
         if(!item.isRightAligned) {
             item.x = leftX;
-            leftX += item.width + 2.0f;
+            leftX += item.width + 4.0f;
         }
     }
 
@@ -60,7 +75,7 @@ void LazerToolbar::rebuildLayout() {
         if(item.isRightAligned) {
             rightX -= item.width;
             item.x = rightX;
-            rightX -= 2.0f;
+            rightX -= 4.0f;
         }
     }
 }
@@ -96,8 +111,14 @@ void LazerToolbar::update(CBaseUIEventCtx &c) {
     }
 
     const vec2 m = mouse->getPos();
-    const bool inBar = (m.y >= 0.0f && m.y <= HEIGHT && m.x >= 0.0f && m.x <= osu->getVirtScreenWidth());
     const float dt = static_cast<float>(engine->getFrameTime());
+    const bool inBar = (m.y >= this->slideY && m.y <= this->slideY + HEIGHT && m.x >= 0.0f && m.x <= osu->getVirtScreenWidth());
+    const bool hideOnInitial = (ui && ui->getActiveScreen() == ui->getMainMenu() && ui->getMainMenu()->isLazerInitialState());
+    const float targetSlideY = (hideOnInitial && !(m.y < 8.0f || inBar)) ? -HEIGHT : 0.0f;
+    this->slideY += (targetSlideY - this->slideY) * std::min(1.0f, dt * 14.0f);
+
+    const float targetGrad = inBar ? 1.0f : 0.0f;
+    this->gradientAlpha += (targetGrad - this->gradientAlpha) * std::min(1.0f, dt * (inBar ? 3.5f : 8.0f));
 
     for(auto &item : this->items) {
         item.hovered = inBar && (m.x >= item.x && m.x <= item.x + item.width);
@@ -166,14 +187,18 @@ void LazerToolbar::draw() {
 
     this->rebuildLayout();
     const float w = osu->getVirtScreenWidth();
+    if(this->slideY <= -HEIGHT + 0.5f) return;
 
-    // Base toolbar background: Gray(0.1f)
-    g->setColor(Color(Lazer::OsuColour::Gray(0.1f)).setA(0.95f));
-    g->fillRectf(0.0f, 0.0f, w, HEIGHT);
+    // 80px vertical black drop-gradient below toolbar on hover
+    if(this->gradientAlpha > 0.005f) {
+        const Color gradTop = rgba(0x000000, 0.7f * this->gradientAlpha);
+        const Color gradBot = rgba(0x000000, 0.0f);
+        g->fillGradient(0, static_cast<int>(this->slideY + HEIGHT), static_cast<int>(w), 80, gradTop, gradTop, gradBot, gradBot);
+    }
 
-    // Subtle bottom accent line
-    g->setColor(Color(Lazer::OsuColour::Pink).setA(0.35f));
-    g->fillRectf(0.0f, HEIGHT - 1.5f, w, 1.5f);
+    // Base toolbar background: solid Gray(0.1f) (#191919)
+    g->setColor(Color(Lazer::OsuColour::Gray(0.1f)).setA(0.98f));
+    g->fillRectf(0.0f, this->slideY, w, HEIGHT);
 
     McFont *font = osu->getSubTitleFont();
     McFont *iconFont = osu->getFontIcons();
@@ -181,8 +206,8 @@ void LazerToolbar::draw() {
         if(item.hoverAnim > 0.01f) {
             const Color topCol = Color(Lazer::OsuColour::Gray(0.25f)).setA(0.55f * item.hoverAnim);
             const Color botCol = Color(Lazer::OsuColour::Pink).setA(0.25f * item.hoverAnim);
-            g->fillGradient(static_cast<int>(item.x), 0, static_cast<int>(item.width), static_cast<int>(HEIGHT), topCol,
-                            topCol, botCol, botCol);
+            g->fillGradient(static_cast<int>(item.x), static_cast<int>(this->slideY), static_cast<int>(item.width),
+                            static_cast<int>(HEIGHT), topCol, topCol, botCol, botCol);
         }
 
         const Color fgCol = item.hovered ? Lazer::OsuColour::GrayF : Lazer::OsuColour::GrayC;
@@ -198,12 +223,12 @@ void LazerToolbar::draw() {
             const float startX = item.x + (item.width - totalW) * 0.5f;
 
             g->pushTransform();
-            g->translate(startX, (HEIGHT + ih) * 0.5f - 2.0f);
+            g->translate(startX, this->slideY + (HEIGHT + ih) * 0.5f - 2.0f);
             g->drawString(iconFont, iconUtf8);
             g->popTransform();
 
             g->pushTransform();
-            g->translate(startX + iw + 6.0f, (HEIGHT + th) * 0.5f - 2.0f);
+            g->translate(startX + iw + 6.0f, this->slideY + (HEIGHT + th) * 0.5f - 2.0f);
             g->drawString(font, item.label);
             g->popTransform();
         } else if(item.icon != 0 && iconFont) {
@@ -211,14 +236,14 @@ void LazerToolbar::draw() {
             const float iw = iconFont->getStringWidth(iconUtf8);
             const float ih = iconFont->getHeight();
             g->pushTransform();
-            g->translate(item.x + (item.width - iw) * 0.5f, (HEIGHT + ih) * 0.5f - 2.0f);
+            g->translate(item.x + (item.width - iw) * 0.5f, this->slideY + (HEIGHT + ih) * 0.5f - 2.0f);
             g->drawString(iconFont, iconUtf8);
             g->popTransform();
         } else if(font && !item.label.empty()) {
             const float textW = font->getStringWidth(item.label);
             const float textH = font->getHeight();
             const float tx = item.x + (item.width - textW) * 0.5f;
-            const float ty = (HEIGHT + textH) * 0.5f - 2.0f;
+            const float ty = this->slideY + (HEIGHT + textH) * 0.5f - 2.0f;
             g->pushTransform();
             g->translate(tx, ty);
             g->drawString(font, item.label);

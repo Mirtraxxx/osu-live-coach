@@ -1,4 +1,4 @@
-#include "Themes/Lazer/LazerButtonSystem.h"
+#include "LazerButtonSystem.h"
 
 #include "EditorScreen.h"
 #include "Engine.h"
@@ -11,20 +11,48 @@
 #include "OptionsOverlay.h"
 #include "Osu.h"
 #include "OsuCollectorScreen.h"
+#include "ResourceManager.h"
+#include "Sound.h"
+#include "SoundEngine.h"
+#include "StudioScreen.h"
 #include "OsuDirectScreen.h"
 #include "SongBrowser/SongBrowser.h"
-#include "SoundEngine.h"
-#include "Skin.h"
-#include "StudioScreen.h"
-#include "Themes/Lazer/OsuColour.h"
 #include "UI.h"
 #include "UniString.h"
 #include "VertexArrayObject.h"
 
 #include <algorithm>
+#include <cmath>
+
+namespace {
+Sound *loadLazerSound(const char *path, const char *name) {
+    return resourceManager->loadSound(path, name, false, true);
+}
+
+void playLazerSound(Sound *snd) {
+    if(snd != nullptr && snd->isReady()) {
+        soundEngine->play(snd);
+    }
+}
+}  // namespace
 
 LazerButtonSystem::LazerButtonSystem() {
     this->rebuildButtons();
+}
+
+void LazerButtonSystem::triggerBeat() {
+    this->beatBounce = 1.0f;
+    this->beatTiltDir = !this->beatTiltDir;
+}
+
+void LazerButtonSystem::triggerFirstRightButton() {
+    for(auto &b : this->buttons) {
+        if(!b.isLeftSide && b.onClick) {
+            b.pressAnim = 1.0f;
+            b.onClick();
+            return;
+        }
+    }
 }
 
 void LazerButtonSystem::setState(State s) {
@@ -36,201 +64,374 @@ void LazerButtonSystem::setState(State s) {
 
 void LazerButtonSystem::rebuildButtons() {
     this->buttons.clear();
+    if(this->state == State::Initial) return;
 
-    switch(this->state) {
-        case State::Initial:
-            break;
+    auto playHover = []() {
+        static Sound *s = loadLazerSound("lazer/button-hover.wav", "LAZER_SND_BTN_HOVER");
+        playLazerSound(s);
+    };
+    (void)playHover;
 
-        case State::TopLevel:
-            this->buttons.push_back({"settings", Icons::GEAR, "settings", rgb(85, 85, 85), true, 1.0f, 0.f, 0.f, false, []() {
-                                         if(ui && ui->getOptionsOverlay()) ui->getOptionsOverlay()->setVisible(true);
-                                     }});
-            this->buttons.push_back({"play", Icons::CIRCLE, "play", rgb(102, 68, 204), false, 1.0f, 0.f, 0.f, false, [this]() {
-                                         this->setState(State::Play);
-                                     }});
-            this->buttons.push_back({"edit", Icons::MUSIC, "edit", rgb(238, 170, 0), false, 1.0f, 0.f, 0.f, false, [this]() {
-                                         this->setState(State::Edit);
-                                     }});
-            this->buttons.push_back({"browse", Icons::ARROW_DOWN, "browse", rgb(165, 204, 0), false, 1.0f, 0.f, 0.f, false, []() {
-                                         if(ui && ui->getOsuDirectScreen()) ui->setScreen(ui->getOsuDirectScreen());
-                                     }});
-            this->buttons.push_back({"collector", Icons::TROPHY, "collector", rgb(255, 102, 171), false, 1.0f, 0.f, 0.f, false, []() {
-                                         if(ui && ui->getOsuCollectorScreen()) ui->getOsuCollectorScreen()->openFrom(ui->getActiveScreen());
-                                     }});
-            this->buttons.push_back({"exit", Icons::TIMES, "exit", rgb(238, 51, 153), false, 1.0f, 0.f, 0.f, false, []() {
-                                         engine->shutdown();
-                                     }});
-            break;
+    if(this->state == State::TopLevel) {
+        Button settings;
+        settings.id = "settings";
+        settings.icon = Icons::GEAR;
+        settings.label = "settings";
+        settings.color = rgb(85, 85, 85);
+        settings.isLeftSide = true;
+        settings.onClick = []() {
+            static Sound *s = loadLazerSound("lazer/button-default-select.wav", "LAZER_SND_BTN_DEF");
+            playLazerSound(s);
+            if(ui && ui->getOptionsOverlay()) ui->getOptionsOverlay()->setVisible(true);
+        };
+        this->buttons.push_back(settings);
 
-        case State::Play:
-            this->buttons.push_back({"back", Icons::STEP_BACKWARD, "back", rgb(51, 58, 94), true, 1.0f, 0.f, 0.f, false, [this]() {
-                                         this->setState(State::TopLevel);
-                                     }});
-            this->buttons.push_back({"solo", Icons::USER, "solo", rgb(102, 68, 204), false, 1.0f, 0.f, 0.f, false, []() {
-                                         if(ui && ui->getSongBrowser()) ui->setScreen(ui->getSongBrowser());
-                                     }});
-            this->buttons.push_back({"multi", Icons::GLOBE, "multi", rgb(0, 136, 204), false, 1.0f, 0.f, 0.f, false, [this]() {
-                                         this->setState(State::Multi);
-                                     }});
-            this->buttons.push_back({"collector", Icons::TROPHY, "collector", rgb(255, 102, 171), false, 1.0f, 0.f, 0.f, false, []() {
-                                         if(ui && ui->getOsuCollectorScreen()) ui->getOsuCollectorScreen()->openFrom(ui->getActiveScreen());
-                                     }});
-            break;
+        Button play;
+        play.id = "play";
+        play.icon = Icons::CIRCLE;
+        play.label = "play";
+        play.color = rgb(102, 68, 204);
+        play.onClick = [this]() {
+            static Sound *s = loadLazerSound("lazer/button-play-select.wav", "LAZER_SND_BTN_PLAY");
+            playLazerSound(s);
+            this->setState(State::Play);
+        };
+        this->buttons.push_back(play);
 
-        case State::Multi:
-            this->buttons.push_back({"back", Icons::STEP_BACKWARD, "back", rgb(51, 58, 94), true, 1.0f, 0.f, 0.f, false, [this]() {
-                                         this->setState(State::TopLevel);
-                                     }});
-            this->buttons.push_back({"lobby", Icons::GLOBE, "lounge", rgb(0, 136, 204), false, 1.0f, 0.f, 0.f, false, []() {
-                                         if(ui && ui->getLobby()) ui->setScreen(ui->getLobby());
-                                     }});
-            break;
+        Button edit;
+        edit.id = "edit";
+        edit.icon = Icons::PAINTBRUSH;
+        edit.label = "edit";
+        edit.color = rgb(238, 170, 0);
+        edit.onClick = [this]() {
+            static Sound *s = loadLazerSound("lazer/button-default-select.wav", "LAZER_SND_BTN_DEF");
+            playLazerSound(s);
+            this->setState(State::Edit);
+        };
+        this->buttons.push_back(edit);
 
-        case State::Edit:
-            this->buttons.push_back({"back", Icons::STEP_BACKWARD, "back", rgb(51, 58, 94), true, 1.0f, 0.f, 0.f, false, [this]() {
-                                         this->setState(State::TopLevel);
-                                     }});
-            this->buttons.push_back({"editor", Icons::MUSIC, "beatmap editor", rgb(238, 170, 0), false, 1.0f, 0.f, 0.f, false, []() {
-                                         if(ui && ui->getEditorScreen()) ui->setScreen(ui->getEditorScreen());
-                                     }});
-            this->buttons.push_back({"studio", Icons::PLAY, "studio", rgb(165, 204, 0), false, 1.0f, 0.f, 0.f, false, []() {
-                                         if(ui && ui->getStudioScreen()) ui->setScreen(ui->getStudioScreen());
-                                     }});
-            break;
+        Button browse;
+        browse.id = "browse";
+        browse.icon = Icons::ARROW_DOWN;
+        browse.label = "browse";
+        browse.color = rgb(165, 204, 0);
+        browse.onClick = []() {
+            static Sound *s = loadLazerSound("lazer/button-default-select.wav", "LAZER_SND_BTN_DEF");
+            playLazerSound(s);
+            if(ui && ui->getOsuDirectScreen()) ui->setScreen(ui->getOsuDirectScreen());
+        };
+        this->buttons.push_back(browse);
+
+        Button collector;
+        collector.id = "collector";
+        collector.icon = Icons::TROPHY;
+        collector.label = "collector";
+        collector.color = rgb(255, 102, 171);
+        collector.onClick = []() {
+            static Sound *s = loadLazerSound("lazer/button-default-select.wav", "LAZER_SND_BTN_DEF");
+            playLazerSound(s);
+            if(ui && ui->getOsuCollectorScreen()) ui->getOsuCollectorScreen()->openFrom(ui->getActiveScreen());
+        };
+        this->buttons.push_back(collector);
+
+        Button exitBtn;
+        exitBtn.id = "exit";
+        exitBtn.icon = Icons::TIMES;
+        exitBtn.label = "exit";
+        exitBtn.color = rgb(238, 51, 153);
+        exitBtn.onClick = []() {
+            static Sound *s = loadLazerSound("lazer/button-default-select.wav", "LAZER_SND_BTN_DEF");
+            playLazerSound(s);
+            engine->shutdown();
+        };
+        this->buttons.push_back(exitBtn);
+    } else if(this->state == State::Play) {
+        Button back;
+        back.id = "back";
+        back.icon = Icons::STEP_BACKWARD;
+        back.label = "back";
+        back.color = rgb(51, 58, 94);
+        back.isLeftSide = true;
+        back.onClick = [this]() {
+            static Sound *s = loadLazerSound("lazer/back-to-top.wav", "LAZER_SND_BACK_TOP");
+            playLazerSound(s);
+            this->setState(State::TopLevel);
+        };
+        this->buttons.push_back(back);
+
+        Button solo;
+        solo.id = "solo";
+        solo.icon = Icons::USER;
+        solo.label = "solo";
+        solo.color = rgb(102, 68, 204);
+        solo.onClick = []() {
+            static Sound *s = loadLazerSound("lazer/button-play-select.wav", "LAZER_SND_BTN_PLAY");
+            playLazerSound(s);
+            if(ui && ui->getSongBrowser()) ui->setScreen(ui->getSongBrowser());
+        };
+        this->buttons.push_back(solo);
+
+        Button multi;
+        multi.id = "multi";
+        multi.icon = Icons::GLOBE;
+        multi.label = "multi";
+        multi.color = rgb(94, 63, 186);
+        multi.onClick = [this]() {
+            static Sound *s = loadLazerSound("lazer/button-default-select.wav", "LAZER_SND_BTN_DEF");
+            playLazerSound(s);
+            this->setState(State::Multi);
+        };
+        this->buttons.push_back(multi);
+    } else if(this->state == State::Multi) {
+        Button back;
+        back.id = "back";
+        back.icon = Icons::STEP_BACKWARD;
+        back.label = "back";
+        back.color = rgb(51, 58, 94);
+        back.isLeftSide = true;
+        back.onClick = [this]() {
+            static Sound *s = loadLazerSound("lazer/back-to-top.wav", "LAZER_SND_BACK_TOP");
+            playLazerSound(s);
+            this->setState(State::Play);
+        };
+        this->buttons.push_back(back);
+
+        Button lounge;
+        lounge.id = "lounge";
+        lounge.icon = Icons::GLOBE;
+        lounge.label = "lounge";
+        lounge.color = rgb(94, 63, 186);
+        lounge.onClick = []() {
+            static Sound *s = loadLazerSound("lazer/button-play-select.wav", "LAZER_SND_BTN_PLAY");
+            playLazerSound(s);
+            if(ui && ui->getLobby()) ui->setScreen(ui->getLobby());
+        };
+        this->buttons.push_back(lounge);
+    } else if(this->state == State::Edit) {
+        Button back;
+        back.id = "back";
+        back.icon = Icons::STEP_BACKWARD;
+        back.label = "back";
+        back.color = rgb(51, 58, 94);
+        back.isLeftSide = true;
+        back.onClick = [this]() {
+            static Sound *s = loadLazerSound("lazer/back-to-top.wav", "LAZER_SND_BACK_TOP");
+            playLazerSound(s);
+            this->setState(State::TopLevel);
+        };
+        this->buttons.push_back(back);
+
+        Button editor;
+        editor.id = "editor";
+        editor.icon = Icons::MUSIC;
+        editor.label = "editor";
+        editor.color = rgb(238, 170, 0);
+        editor.onClick = []() {
+            static Sound *s = loadLazerSound("lazer/button-play-select.wav", "LAZER_SND_BTN_PLAY");
+            playLazerSound(s);
+            if(ui && ui->getEditorScreen()) ui->setScreen(ui->getEditorScreen());
+        };
+        this->buttons.push_back(editor);
+
+        Button studio;
+        studio.id = "studio";
+        studio.icon = Icons::PLAY;
+        studio.label = "studio";
+        studio.color = rgb(220, 160, 0);
+        studio.onClick = []() {
+            static Sound *s = loadLazerSound("lazer/button-play-select.wav", "LAZER_SND_BTN_PLAY");
+            playLazerSound(s);
+            if(ui && ui->getStudioScreen()) ui->setScreen(ui->getStudioScreen());
+        };
+        this->buttons.push_back(studio);
     }
 }
 
 void LazerButtonSystem::update(CBaseUIEventCtx &c, float dt, vec2 logoCenter, float logoRadius) {
     const float targetExpand = (this->state == State::Initial) ? 0.0f : 1.0f;
-    this->areaExpand += (targetExpand - this->areaExpand) * std::min(1.0f, dt * 12.0f);
+    this->areaExpand += (targetExpand - this->areaExpand) * std::min(1.0f, dt * 14.0f);
+    this->beatBounce = std::max(0.0f, this->beatBounce - dt * 6.0f);
 
-    if(this->state != State::Initial) {
-        this->idleTimer += dt;
-        if(this->idleTimer >= IDLE_RETURN_SECONDS) {
-            this->setState(State::Initial);
-            return;
-        }
+    if(this->state == State::Initial) return;
+
+    this->idleTimer += dt;
+    if(this->idleTimer >= IDLE_RETURN_SECONDS) {
+        static Sound *s = loadLazerSound("lazer/back-to-logo.wav", "LAZER_SND_BACK_LOGO");
+        playLazerSound(s);
+        this->setState(State::Initial);
+        return;
     }
 
-    if(this->state == State::Initial || this->buttons.empty()) return;
+    const vec2 mousePos = mouse->getPos();
+    const float areaH = BUTTON_AREA_HEIGHT * this->areaExpand;
+    const float topY = logoCenter.y - areaH * 0.5f;
+    const float botY = topY + areaH;
+    const float tuck = 25.0f;
 
-    const vec2 m = mouse->getPos();
-    const float y0 = logoCenter.y - BUTTON_AREA_HEIGHT * 0.5f;
-    const float y1 = logoCenter.y + BUTTON_AREA_HEIGHT * 0.5f;
+    float rightX = logoCenter.x + logoRadius - tuck;
+    bool firstRight = true;
 
-    float leftX = logoCenter.x - logoRadius * 0.65f;
-    float rightX = logoCenter.x + logoRadius * 0.65f;
     for(auto &b : this->buttons) {
-        const float w = BUTTON_WIDTH * b.widthScale;
         float bx = 0.0f;
+        float bw = BUTTON_WIDTH * b.widthScale;
         if(b.isLeftSide) {
-            leftX -= w;
-            bx = leftX;
+            bw = (BUTTON_WIDTH + WEDGE_WIDTH) * b.widthScale;
+            bx = (logoCenter.x - logoRadius + tuck) - bw;
         } else {
+            if(firstRight) {
+                bw = (BUTTON_WIDTH + WEDGE_WIDTH) * b.widthScale;
+                firstRight = false;
+            }
             bx = rightX;
-            rightX += w;
+            rightX += bw;
         }
 
-        const bool inRect = (m.y >= y0 && m.y <= y1 && m.x >= bx && m.x <= bx + w);
-        b.hovered = inRect;
-        if(b.hovered) this->idleTimer = 0.0f;
+        const bool inY = (mousePos.y >= topY && mousePos.y <= botY);
+        const bool inX = (mousePos.x >= bx && mousePos.x <= bx + bw);
+        const bool nowHovered = inX && inY && this->areaExpand > 0.5f;
 
-        const float targetScale = b.hovered ? 1.2f : 1.0f;
+        if(nowHovered && !b.hovered) {
+            static Sound *s = loadLazerSound("lazer/button-hover.wav", "LAZER_SND_BTN_HOVER");
+            playLazerSound(s);
+            this->idleTimer = 0.0f;
+        }
+        b.hovered = nowHovered;
+
+        const float targetScale = b.hovered ? 1.5f : 1.0f;
         b.widthScale += (targetScale - b.widthScale) * std::min(1.0f, dt * 14.0f);
         b.hoverAnim += ((b.hovered ? 1.0f : 0.0f) - b.hoverAnim) * std::min(1.0f, dt * 14.0f);
-        b.pressAnim = std::max(0.0f, b.pressAnim - dt * 6.0f);
+        b.pressAnim = std::max(0.0f, b.pressAnim - dt * 4.5f);
 
         if(b.hovered && mouse->isLeftPressed() && !c.mouse_consumed()) {
             b.pressAnim = 1.0f;
-            if(osu && osu->getSkin() && osu->getSkin()->s_menu_hit) {
-                soundEngine->play(osu->getSkin()->s_menu_hit);
-            }
-            if(b.onClick) b.onClick();
+            this->idleTimer = 0.0f;
             c.consume_mouse();
-            break;
+            if(b.onClick) b.onClick();
+            return;
         }
     }
 }
 
 void LazerButtonSystem::drawParallelogram(float x, float y, float w, float h, Color col) {
     auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
-    const vec2 tl(x + WEDGE_WIDTH, y);
-    const vec2 tr(x + w + WEDGE_WIDTH, y);
-    const vec2 br(x + w, y + h);
-    const vec2 bl(x, y + h);
-
-    vao->addVertex(tl.x, tl.y, 0.0f);
+    vao->addVertex(x + WEDGE_WIDTH, y, 0.0f);
     vao->addColor(col);
-    vao->addVertex(tr.x, tr.y, 0.0f);
+    vao->addVertex(x + w + WEDGE_WIDTH, y, 0.0f);
     vao->addColor(col);
-    vao->addVertex(br.x, br.y, 0.0f);
+    vao->addVertex(x, y + h, 0.0f);
     vao->addColor(col);
 
-    vao->addVertex(tl.x, tl.y, 0.0f);
+    vao->addVertex(x, y + h, 0.0f);
     vao->addColor(col);
-    vao->addVertex(br.x, br.y, 0.0f);
+    vao->addVertex(x + w + WEDGE_WIDTH, y, 0.0f);
     vao->addColor(col);
-    vao->addVertex(bl.x, bl.y, 0.0f);
+    vao->addVertex(x + w, y + h, 0.0f);
     vao->addColor(col);
-
     g->drawVAO(vao.get());
 }
 
 void LazerButtonSystem::draw(vec2 logoCenter, float logoRadius, float alpha) {
-    if(this->areaExpand <= 0.01f || this->buttons.empty()) return;
+    if(this->areaExpand <= 0.01f || alpha <= 0.001f) return;
 
-    const float h = BUTTON_AREA_HEIGHT * this->areaExpand;
-    const float y = logoCenter.y - h * 0.5f;
+    const float screenW = static_cast<float>(osu->getVirtScreenWidth());
+    const float areaH = BUTTON_AREA_HEIGHT * this->areaExpand;
+    const float topY = logoCenter.y - areaH * 0.5f;
 
-    // Background strip
-    g->setColor(Color(Lazer::OsuColour::Gray(0.15f)).setA(0.85f * alpha * this->areaExpand));
-    g->fillRectf(0.0f, y, osu->getVirtScreenWidth(), h);
+    // 1. Opaque #323232 ButtonArea strip
+    g->setColor(rgba(0x323232, alpha));
+    g->fillRectf(0.0f, topY, screenW, areaH);
+
+    // 2. Buttons
+    const float tuck = 25.0f;
+    float rightX = logoCenter.x + logoRadius - tuck;
+    bool firstRight = true;
 
     McFont *font = osu->getSubTitleFont();
     McFont *iconFont = osu->getFontIcons();
-    float leftX = logoCenter.x - logoRadius * 0.65f;
-    float rightX = logoCenter.x + logoRadius * 0.65f;
 
     for(const auto &b : this->buttons) {
-        const float pressScale = 1.0f - 0.1f * b.pressAnim;  // 0.9f bounce compression
-        const float w = BUTTON_WIDTH * b.widthScale * pressScale;
         float bx = 0.0f;
+        float bw = BUTTON_WIDTH * b.widthScale;
+        float contentCenterX = 0.0f;
+
         if(b.isLeftSide) {
-            leftX -= w;
-            bx = leftX;
+            bw = (BUTTON_WIDTH + WEDGE_WIDTH) * b.widthScale;
+            bx = (logoCenter.x - logoRadius + tuck) - bw;
+            contentCenterX = bx + (bw - WEDGE_WIDTH) * 0.5f;
         } else {
             bx = rightX;
-            rightX += w;
+            if(firstRight) {
+                bw = (BUTTON_WIDTH + WEDGE_WIDTH) * b.widthScale;
+                contentCenterX = bx + WEDGE_WIDTH + (bw - WEDGE_WIDTH) * 0.5f;
+                firstRight = false;
+            } else {
+                contentCenterX = bx + bw * 0.5f;
+            }
+            rightX += bw;
         }
 
-        const Color col = Color(b.color).setA(alpha * this->areaExpand);
-        this->drawParallelogram(bx, y, w, h, col);
+        // Left-edge drop shadow
+        this->drawParallelogram(bx - 6.0f, topY, 6.0f, areaH, rgba(0x000000, 0.22f * alpha));
 
+        // Main parallelogram
+        Color col = b.color;
         if(b.hoverAnim > 0.01f) {
+            const float boost = 1.0f + 0.14f * b.hoverAnim;
+            col = rgba(
+                static_cast<u8>(std::min(255.0f, col.r * boost)),
+                static_cast<u8>(std::min(255.0f, col.g * boost)),
+                static_cast<u8>(std::min(255.0f, col.b * boost)),
+                alpha
+            );
+        } else {
+            col = col.setA(alpha);
+        }
+        this->drawParallelogram(bx, topY, bw, areaH, col);
+
+        // Additive white flash on click
+        if(b.pressAnim > 0.01f) {
             g->setBlendMode(DrawBlendMode::ADDITIVE);
-            this->drawParallelogram(bx, y, w, h, rgba(1.0f, 1.0f, 1.0f, 0.18f * b.hoverAnim * alpha * this->areaExpand));
+            this->drawParallelogram(bx, topY, bw, areaH, rgba(0xFFFFFF, 0.9f * b.pressAnim * alpha));
             g->setBlendMode(DrawBlendMode::ALPHA);
         }
 
-        g->setColor(Color(Lazer::OsuColour::GrayF).setA(alpha * this->areaExpand));
-        if(b.icon != 0 && iconFont) {
-            const std::string iconUtf8 = UniString::to_utf8(std::u32string_view{&b.icon, 1});
-            const float iw = iconFont->getStringWidth(iconUtf8);
-            const float ih = iconFont->getHeight();
+        // Icon + Label with 1px dark drop shadow
+        const float bounceY = -this->beatBounce * 3.0f;
+        if(iconFont != nullptr && b.icon != 0) {
+            const std::string iconStr = UniString::to_utf8(std::u32string_view{&b.icon, 1});
+            const float iw = iconFont->getStringWidth(iconStr);
+            const float ix = contentCenterX - iw * 0.5f + WEDGE_WIDTH * 0.5f;
+            const float iy = topY + areaH * 0.42f + bounceY;
+
+            g->setColor(rgba(0x000000, 0.55f * alpha));
             g->pushTransform();
-            g->translate(bx + (w + WEDGE_WIDTH - iw) * 0.5f, y + h * 0.42f + ih * 0.25f);
-            g->drawString(iconFont, iconUtf8);
+            g->translate(ix + 1.0f, iy + 1.0f);
+            g->drawString(iconFont, iconStr);
+            g->popTransform();
+
+            g->setColor(rgba(0xFFFFFF, alpha));
+            g->pushTransform();
+            g->translate(ix, iy);
+            g->drawString(iconFont, iconStr);
             g->popTransform();
         }
 
-        if(font) {
-            const float tw = font->getStringWidth(b.label);
-            const float th = font->getHeight();
-            const float tx = bx + (w + WEDGE_WIDTH - tw) * 0.5f;
-            const float ty = y + h * 0.74f + th * 0.25f;
+        if(font != nullptr && !b.label.empty()) {
+            const std::string &labelStr = b.label;
+            const float tw = font->getStringWidth(labelStr);
+            const float tx = contentCenterX - tw * 0.5f + WEDGE_WIDTH * 0.5f;
+            const float ty = topY + areaH * 0.78f;
+
+            g->setColor(rgba(0x000000, 0.55f * alpha));
+            g->pushTransform();
+            g->translate(tx + 1.0f, ty + 1.0f);
+            g->drawString(font, labelStr);
+            g->popTransform();
+
+            g->setColor(rgba(0xFFFFFF, alpha));
             g->pushTransform();
             g->translate(tx, ty);
-            g->drawString(font, b.label);
+            g->drawString(font, labelStr);
             g->popTransform();
         }
     }

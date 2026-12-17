@@ -127,6 +127,10 @@ jobs:
             "$GITHUB_WORKSPACE/neosu_coach_mod/tools/neomod_gamma.cpp" \
             -lgdi32 -luser32 -lshell32
 
+          mkdir -p "$DIST_DIR/materials" "$DIST_DIR/sounds/lazer"
+          cp -a "$GITHUB_WORKSPACE/neosu_coach_mod/assets/materials/." "$DIST_DIR/materials/"
+          cp -a "$GITHUB_WORKSPACE/neosu_coach_mod/assets/sounds/lazer/." "$DIST_DIR/sounds/lazer/"
+
           python3 "$GITHUB_WORKSPACE/neosu_coach_mod/scripts/package_release.py" \
             --dist "$DIST_DIR" \
             --output-dir "$GITHUB_WORKSPACE/release-assets" \

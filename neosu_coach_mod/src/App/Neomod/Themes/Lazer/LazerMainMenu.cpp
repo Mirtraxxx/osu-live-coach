@@ -1,100 +1,216 @@
-#include "Themes/Lazer/LazerMainMenu.h"
+#include "LazerMainMenu.h"
 
+#include "BackgroundImageHandler.h"
 #include "BeatmapInterface.h"
 #include "DatabaseBeatmap.h"
 #include "Engine.h"
 #include "Font.h"
 #include "Graphics.h"
+#include "Image.h"
 #include "Mouse.h"
 #include "Osu.h"
-#include "Skin.h"
+#include "ResourceManager.h"
+#include "Sound.h"
 #include "SoundEngine.h"
 #include "Themes/Lazer/LazerToolbar.h"
 #include "Themes/Lazer/OsuColour.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
-
-namespace {
-constexpr std::array<const char *, 5> MENU_TIPS = {
-    "Press F1 to open Options, or use the top toolbar.",
-    "Click the osu! logo to open the main menu.",
-    "Visit osu!Collector to browse curated beatmap collections.",
-    "You can switch between Lazer and Neomod themes live in Options.",
-    "Use Z / X / C / V / B or F1-F5 shortcuts anytime.",
-};
-}  // namespace
+#include <cstdlib>
 
 LazerMainMenu::LazerMainMenu() = default;
 
+void LazerMainMenu::stepBack() {
+    using State = LazerButtonSystem::State;
+    const State s = this->buttons.getState();
+    if(s == State::Multi) {
+        this->buttons.setState(State::Play);
+    } else if(s == State::Play || s == State::Edit) {
+        this->buttons.setState(State::TopLevel);
+    } else if(s == State::TopLevel) {
+        this->buttons.setState(State::Initial);
+    }
+}
+
 void LazerMainMenu::onBeat(bool isKiai) {
     this->logo.triggerBeat(isKiai);
+    this->buttons.triggerBeat();
     if(isKiai) {
-        this->sideFlashAlpha = 0.35f;
+        this->sideFlashAlpha = 0.25f;
+        const float w = static_cast<float>(osu->getVirtScreenWidth());
+        const float h = static_cast<float>(osu->getVirtScreenHeight());
+        for(int side = 0; side < 2; side++) {
+            for(int i = 0; i < 4; i++) {
+                FountainStar st;
+                st.x = (side == 0) ? 20.0f : (w - 20.0f);
+                st.y = h - 10.0f;
+                const float speedX = 120.0f + static_cast<float>(std::rand() % 180);
+                st.vx = (side == 0) ? speedX : -speedX;
+                st.vy = -(380.0f + static_cast<float>(std::rand() % 220));
+                st.rot = static_cast<float>(std::rand() % 360);
+                st.vrot = -180.0f + static_cast<float>(std::rand() % 360);
+                st.scale = 0.45f + static_cast<float>(std::rand() % 45) / 100.0f;
+                st.alpha = 0.85f;
+                this->fountainStars.push_back(st);
+            }
+        }
     }
 }
 
 void LazerMainMenu::update(CBaseUIEventCtx &c) {
     const float dt = static_cast<float>(engine->getFrameTime());
-    const float w = osu->getVirtScreenWidth();
-    const float h = osu->getVirtScreenHeight();
+    const float w = static_cast<float>(osu->getVirtScreenWidth());
+    const float h = static_cast<float>(osu->getVirtScreenHeight());
 
-    const float targetShift = (this->buttons.getState() == LazerButtonSystem::State::Initial) ? 0.0f : -w * 0.22f;
-    this->logoShiftX += (targetShift - this->logoShiftX) * std::min(1.0f, dt * 10.0f);
+    if(!this->assetsRequested) {
+        this->assetsRequested = true;
+        this->fallbackBg = resourceManager->loadImage("lazer_menu_bg_1.jpg", "LAZER_MENU_BG_1", true);
+        this->fountainStarImg = resourceManager->loadImage("lazer_fountain_star.png", "LAZER_FOUNTAIN_STAR", true);
+    }
 
-    const vec2 m = mouse->getPos();
-    const vec2 parallax = (m - vec2(w * 0.5f, h * 0.5f)) * 0.01f;
+    const bool isInitial = (this->buttons.getState() == LazerButtonSystem::State::Initial);
+    const float targetDim = isInitial ? 1.0f : 0.8f;
+    this->bgDim += (targetDim - this->bgDim) * std::min(1.0f, dt * 6.0f);
 
-    const float baseRadius = std::min(w, h) * 0.22f;
-    const vec2 logoCenter = vec2(w * 0.5f + this->logoShiftX, h * 0.5f + LazerToolbar::HEIGHT * 0.25f) + parallax;
+    const float targetRadius = isInitial ? (h * 0.31f) : (h * 0.155f);
+    if(this->logoRadiusAnim <= 0.0f) this->logoRadiusAnim = targetRadius;
+    this->logoRadiusAnim += (targetRadius - this->logoRadiusAnim) * std::min(1.0f, dt * 12.0f);
 
-    const bool logoHovered = std::hypot(m.x - logoCenter.x, m.y - logoCenter.y) <= baseRadius;
+    float targetShiftX = 0.0f;
+    if(this->buttons.getState() == LazerButtonSystem::State::TopLevel) {
+        targetShiftX = -w * 0.22f;
+    } else if(!isInitial) {
+        targetShiftX = -w * 0.08f;
+    }
+    this->logoShiftX += (targetShiftX - this->logoShiftX) * std::min(1.0f, dt * 10.0f);
+
+    const vec2 logoCenter(w * 0.5f + this->logoShiftX, h * 0.5f);
+    const vec2 mousePos = mouse->getPos();
+    const float distSq = (mousePos.x - logoCenter.x) * (mousePos.x - logoCenter.x) +
+                         (mousePos.y - logoCenter.y) * (mousePos.y - logoCenter.y);
+    const bool logoHovered = (distSq <= this->logoRadiusAnim * this->logoRadiusAnim);
+
     if(logoHovered && mouse->isLeftPressed() && !c.mouse_consumed()) {
+        c.consume_mouse();
         this->logo.triggerClick();
-        if(osu && osu->getSkin() && osu->getSkin()->s_menu_hit) {
-            soundEngine->play(osu->getSkin()->s_menu_hit);
-        }
-        if(this->buttons.getState() == LazerButtonSystem::State::Initial) {
+        if(isInitial) {
+            static Sound *s = resourceManager->loadSound("lazer/osu-logo-select.wav", "LAZER_SND_LOGO_SELECT", false, true);
+            if(s != nullptr && s->isReady()) soundEngine->play(s);
+            this->logo.triggerImpact();
             this->buttons.setState(LazerButtonSystem::State::TopLevel);
         } else {
-            this->buttons.setState(LazerButtonSystem::State::Initial);
+            this->buttons.triggerFirstRightButton();
         }
-        c.consume_mouse();
     }
 
-    this->logo.update(dt, logoCenter, baseRadius, logoHovered);
-    this->buttons.update(c, dt, logoCenter, baseRadius);
+    this->buttons.update(c, dt, logoCenter, this->logoRadiusAnim);
 
-    if(this->sideFlashAlpha > 0.0f) {
-        this->sideFlashAlpha = std::max(0.0f, this->sideFlashAlpha - dt * 1.5f);
-    }
+    this->logo.update(dt, logoCenter, this->logoRadiusAnim, logoHovered);
 
     this->tipTimer += dt;
     if(this->tipTimer >= 8.0f) {
-        this->tipTimer = 0.0f;
-        this->tipIndex = (this->tipIndex + 1) % static_cast<int>(MENU_TIPS.size());
+        this->tipTimer -= 8.0f;
+        this->tipIndex = (this->tipIndex + 1) % 4;
+    }
+
+    this->sideFlashAlpha = std::max(0.0f, this->sideFlashAlpha - dt * 1.2f);
+    for(auto it = this->fountainStars.begin(); it != this->fountainStars.end();) {
+        it->x += it->vx * dt;
+        it->y += it->vy * dt;
+        it->vy += 650.0f * dt;
+        it->rot += it->vrot * dt;
+        it->alpha -= dt * 0.7f;
+        if(it->alpha <= 0.01f || it->y > h + 40.0f) {
+            it = this->fountainStars.erase(it);
+        } else {
+            ++it;
+        }
     }
 }
 
+void LazerMainMenu::drawBackground(float w, float h) {
+    const Image *bg = nullptr;
+    if(osu->getMapInterface() && osu->getMapInterface()->getBeatmap() && osu->getBackgroundImageHandler()) {
+        bg = osu->getBackgroundImageHandler()->getLoadBackgroundImage(osu->getMapInterface()->getBeatmap(), false, false);
+    }
+    if(bg == nullptr || !bg->isReady()) {
+        bg = this->fallbackBg;
+    }
+
+    if(bg != nullptr && bg->isReady()) {
+        const float imgW = static_cast<float>(bg->getWidth());
+        const float imgH = static_cast<float>(bg->getHeight());
+        const float scale = std::max(w / imgW, h / imgH) * 1.03f;
+        const vec2 mousePos = mouse->getPos();
+        const float px = ((mousePos.x / std::max(1.0f, w)) - 0.5f) * -w * 0.015f;
+        const float py = ((mousePos.y / std::max(1.0f, h)) - 0.5f) * -h * 0.015f;
+
+        g->setColor(rgb(
+            static_cast<u8>(255.0f * this->bgDim),
+            static_cast<u8>(255.0f * this->bgDim),
+            static_cast<u8>(255.0f * this->bgDim)
+        ));
+        g->pushTransform();
+        g->scale(scale, scale);
+        g->translate(w * 0.5f + px, h * 0.5f + py);
+        g->drawImage(bg);
+        g->popTransform();
+    } else {
+        g->setColor(rgb(0x141218));
+        g->fillRectf(0.0f, 0.0f, w, h);
+    }
+}
+
+void LazerMainMenu::drawFountains(float /*w*/, float /*h*/) {
+    if(this->fountainStarImg == nullptr || !this->fountainStarImg->isReady()) return;
+    g->setBlendMode(DrawBlendMode::ADDITIVE);
+    for(const auto &st : this->fountainStars) {
+        g->setColor(rgba(0xFFFFFF, st.alpha));
+        g->pushTransform();
+        g->scale(st.scale, st.scale);
+        g->rotate(st.rot);
+        g->translate(st.x, st.y);
+        g->drawImage(this->fountainStarImg);
+        g->popTransform();
+    }
+    g->setBlendMode(DrawBlendMode::ALPHA);
+}
+
 void LazerMainMenu::drawSideFlashes(float w, float h) {
-    if(this->sideFlashAlpha <= 0.005f) return;
+    if(this->sideFlashAlpha <= 0.001f) return;
     const float flashW = w * 0.14f;
-    const Color cEdge = Color(Lazer::OsuColour::Pink).setA(this->sideFlashAlpha);
-    const Color cClear = Color(Lazer::OsuColour::Pink).setA(0.0f);
-    g->fillGradient(0, 0, static_cast<int>(flashW), static_cast<int>(h), cEdge, cClear, cEdge, cClear);
-    g->fillGradient(static_cast<int>(w - flashW), 0, static_cast<int>(flashW), static_cast<int>(h), cClear, cEdge,
-                    cClear, cEdge);
+    const Color edgeCol = rgba(0xFF66AB, this->sideFlashAlpha);
+    const Color clearCol = rgba(0xFF66AB, 0.0f);
+    g->setBlendMode(DrawBlendMode::ADDITIVE);
+    g->fillGradient(0, 0, static_cast<int>(flashW), static_cast<int>(h), edgeCol, clearCol, edgeCol, clearCol);
+    g->fillGradient(static_cast<int>(w - flashW), 0, static_cast<int>(flashW), static_cast<int>(h), clearCol, edgeCol,
+                    clearCol, edgeCol);
+    g->setBlendMode(DrawBlendMode::ALPHA);
 }
 
 void LazerMainMenu::drawTipDisplay(float w, float h) {
     McFont *font = osu->getSubTitleFont();
-    if(!font) return;
-    const char *tip = MENU_TIPS[this->tipIndex];
+    if(font == nullptr) return;
+
+    static const char *TIPS[] = {
+        "Click the osu! logo to begin",
+        "Press Esc to return to the previous menu",
+        "Use F10 to toggle mouse buttons in gameplay",
+        "Press Ctrl+O anytime to open settings"
+    };
+    const std::string tip = TIPS[this->tipIndex % 4];
     const float tw = font->getStringWidth(tip);
     const float tx = (w - tw) * 0.5f;
-    const float ty = h - 24.0f;
-    g->setColor(Color(Lazer::OsuColour::GrayC).setA(0.75f));
+    const float ty = h - 36.0f;
+
+    g->setColor(rgba(0x000000, 0.35f));
+    g->pushTransform();
+    g->translate(tx + 1.0f, ty + 1.0f);
+    g->drawString(font, tip);
+    g->popTransform();
+
+    g->setColor(rgba(0xFFFFFF, 0.65f));
     g->pushTransform();
     g->translate(tx, ty);
     g->drawString(font, tip);
@@ -102,18 +218,29 @@ void LazerMainMenu::drawTipDisplay(float w, float h) {
 }
 
 void LazerMainMenu::drawSongTicker(float w, float /*h*/) {
+    if(!osu->getMapInterface() || !osu->getMapInterface()->getBeatmap()) return;
+    const DatabaseBeatmap *bm = osu->getMapInterface()->getBeatmap();
     McFont *font = osu->getSubTitleFont();
-    if(!font || !osu->getMapInterface() || !osu->getMapInterface()->getBeatmap()) return;
-    const auto *bm = osu->getMapInterface()->getBeatmap();
+    if(font == nullptr || bm == nullptr) return;
+
     std::string text;
     text.reserve(bm->getArtist().size() + 3 + bm->getTitle().size());
     text.append(bm->getArtist());
     text.append(" - ");
     text.append(bm->getTitle());
+    if(text.size() <= 3) return;
+
     const float tw = font->getStringWidth(text);
-    const float tx = w - tw - 16.0f;
+    const float tx = w - tw - 20.0f;
     const float ty = LazerToolbar::HEIGHT + 24.0f;
-    g->setColor(Color(Lazer::OsuColour::GrayF).setA(0.85f));
+
+    g->setColor(rgba(0x000000, 0.45f));
+    g->pushTransform();
+    g->translate(tx + 1.0f, ty + 1.0f);
+    g->drawString(font, text);
+    g->popTransform();
+
+    g->setColor(rgba(0xFFFFFF, 0.85f));
     g->pushTransform();
     g->translate(tx, ty);
     g->drawString(font, text);
@@ -121,17 +248,17 @@ void LazerMainMenu::drawSongTicker(float w, float /*h*/) {
 }
 
 void LazerMainMenu::draw() {
-    const float w = osu->getVirtScreenWidth();
-    const float h = osu->getVirtScreenHeight();
-    const vec2 m = mouse->getPos();
-    const vec2 parallax = (m - vec2(w * 0.5f, h * 0.5f)) * 0.01f;
+    const float w = static_cast<float>(osu->getVirtScreenWidth());
+    const float h = static_cast<float>(osu->getVirtScreenHeight());
+    const vec2 logoCenter(w * 0.5f + this->logoShiftX, h * 0.5f);
 
-    const float baseRadius = std::min(w, h) * 0.22f;
-    const vec2 logoCenter = vec2(w * 0.5f + this->logoShiftX, h * 0.5f + LazerToolbar::HEIGHT * 0.25f) + parallax;
-
+    this->drawBackground(w, h);
+    this->drawFountains(w, h);
     this->drawSideFlashes(w, h);
-    this->buttons.draw(logoCenter, baseRadius, 1.0f);
-    this->logo.draw(logoCenter, baseRadius, 1.0f);
+
+    // Draw ButtonArea BEFORE OsuLogo so shrunk logo sits cleanly on top of tucked inner edges
+    this->buttons.draw(logoCenter, this->logoRadiusAnim, 1.0f);
+    this->logo.draw(logoCenter, this->logoRadiusAnim, 1.0f);
     this->drawSongTicker(w, h);
     this->drawTipDisplay(w, h);
 }

@@ -844,9 +844,13 @@ index 6a65d7d..3b5c3c2 100644
  
      // update and focus handling
      UIScreen::updateInput(c);
-@@ -982,6 +1059,7 @@ void MainMenu::updateInput(CBaseUIEventCtx &c) {
+@@ -982,6 +1059,11 @@ void MainMenu::updateInput(CBaseUIEventCtx &c) {
  }
  
++bool MainMenu::isLazerInitialState() const {
++    return ThemeManager::isLazer() && (!this->lazer_menu || this->lazer_menu->isInInitialState());
++}
++
  void MainMenu::selectRandomBeatmap() {
 +    this->bMusicStoppedByUser = false;
      if(db->isFinished() && !db->getBeatmapSets().empty() && ui->getSongBrowser()->isCarouselBuilt()) {
@@ -885,8 +889,13 @@ index 6a65d7d..3b5c3c2 100644
      music->setPosition(0);
  }
  
-@@ -1094,20 +1186,22 @@ void MainMenu::onKeyDown(KeyboardEvent &e) {
+@@ -1094,20 +1190,27 @@ void MainMenu::onKeyDown(KeyboardEvent &e) {
      if(!this->bVisible || e.isConsumed()) return;
++    if(ThemeManager::isLazer() && e == KEY_ESCAPE && !this->isLazerInitialState()) {
++        if(this->lazer_menu) this->lazer_menu->stepBack();
++        e.consume();
++        return;
++    }
  
      if(!ui->getOptionsOverlay()->isMouseInside()) {
 -        const bool shiftF2 = e == KEY_F2 && keyboard->isShiftDown();
@@ -1036,7 +1045,7 @@ index 08eaf00..270bc7b 100644
  
  class MainMenu final : public UIScreen, public MouseListener {
      NOCOPY_NOMOVE(MainMenu)
-@@ -46,6 +49,8 @@ class MainMenu final : public UIScreen, public MouseListener {
+@@ -46,6 +49,9 @@ class MainMenu final : public UIScreen, public MouseListener {
      // both play the current song again when there's no other one to go to
      void selectRandomBeatmap();
      void selectPreviousRandomBeatmap();
@@ -1044,6 +1053,7 @@ index 08eaf00..270bc7b 100644
 +    void stopMusic();
  
      void onKeyDown(KeyboardEvent &e) override;
++    bool isLazerInitialState() const;
  
 @@ -56,6 +61,7 @@ class MainMenu final : public UIScreen, public MouseListener {
      CBaseUIContainer *setVisible(bool visible) override;

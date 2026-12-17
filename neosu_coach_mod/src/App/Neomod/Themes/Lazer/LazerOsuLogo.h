@@ -7,18 +7,22 @@
 #include <array>
 #include <vector>
 
+class Image;
+
 class LazerOsuLogo {
    public:
     static constexpr int VIS_BARS = 200;
     static constexpr int VIS_ROUNDS = 5;
     static constexpr float DECAY_PER_MS = 0.0024f;
     static constexpr float TIME_BETWEEN_UPDATES_MS = 50.0f;
+    static constexpr float SCALE_ADJUST = 0.94f;
 
     LazerOsuLogo();
     void update(float dt, vec2 center, float baseRadius, bool isHovered);
     void draw(vec2 center, float baseRadius, float alpha = 1.0f);
     void triggerClick();
     void triggerBeat(bool isKiai);
+    void triggerImpact();
 
    private:
     struct Triangle {
@@ -37,11 +41,17 @@ class LazerOsuLogo {
 
     std::array<float, VIS_BARS> visBins{};
     std::vector<Triangle> triangles;
+    Image *logoImg{nullptr};
+    bool logoImgRequested{false};
+    int indexOffset{0};
+    bool kiaiActive{false};
     float visUpdateAccumMs{0.0f};
+    float visualizerAlpha{0.5f};
     float beatScale{1.0f};
     float hoverScale{1.0f};
     float rippleProgress{1.0f};
     float kiaiFlash{0.0f};
+    float clickFlash{0.0f};
     float impactRingProgress{1.0f};
     float rotation{0.0f};
 };

@@ -46,6 +46,8 @@ class LazerButtonSystem {
     void draw(vec2 logoCenter, float logoRadius, float alpha = 1.0f);
 
     void resetIdleTimer() { this->idleTimer = 0.0f; }
+    void triggerFirstRightButton();
+    void triggerBeat();
 
    private:
     void rebuildButtons();
@@ -55,4 +57,6 @@ class LazerButtonSystem {
     std::vector<Button> buttons;
     float idleTimer{0.0f};
     float areaExpand{0.0f};
+    float beatBounce{0.0f};
+    bool beatTiltDir{false};
 };
