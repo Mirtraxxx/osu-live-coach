@@ -1387,7 +1387,7 @@ index ac12391..99217fb 100644
 +       "copy saved replays into <osu_folder>/Replays/ for external X-Ray & Pro Ghost analysis");
 +
 +// Auto Gamma (High AR)
-+CONVAR(auto_gamma_enable, false, CLIENT, "automatically apply display gamma boost on high-AR beatmaps during gameplay");
++CONVAR(auto_gamma_enable, true, CLIENT, "automatically apply display gamma boost on high-AR beatmaps during gameplay");
 +CONVAR(auto_gamma_ar_threshold, 10.3f, CLIENT, "effective AR threshold at which Auto Gamma activates",
 +       Range{8.0, 11.5});
 +CONVAR(auto_gamma_value, 1.6f, CLIENT, "display gamma value applied when Auto Gamma is active", Range{0.5, 3.5});

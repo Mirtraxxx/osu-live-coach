@@ -1,5 +1,6 @@
 #include "AutoGamma.h"
 
+#include "Directories.h"
 #include "Environment.h"
 #include "Logging.h"
 #include "OsuConVars.h"
@@ -8,6 +9,8 @@
 #include <array>
 #include <cmath>
 #include <cwchar>
+#include <filesystem>
+#include <string>
 
 #ifdef MCENGINE_PLATFORM_WINDOWS
 #include "WinDebloatDefs.h"
@@ -22,21 +25,83 @@ namespace {
 
 struct GammaState {
     bool isApplied{false};
+    bool appliedViaHelper{false};
     bool gameplayActive{false};
     bool hasSavedRamp{false};
     bool loggedMimallocSkip{false};
     f32 lastEffectiveAR{0.0f};
+    f32 appliedGamma{0.0f};
+    f32 appliedBrightness{0.0f};
+    f32 appliedContrast{0.0f};
     std::array<wchar_t, CCHDEVICENAME> savedDeviceName{};
     WORD savedRamp[3][256]{};
 };
 
 GammaState s_state;
 
-bool isGdiGammaUnsafe() {
+bool isMimallocLoaded() {
     // Calling gdi32!GetDeviceGammaRamp/SetDeviceGammaRamp inside a process with
     // mimalloc-redirect.dll triggers STATUS_HEAP_CORRUPTION (0xC0000374) in
     // mscms.dll -> RtlFreeHeap on Windows 11.
     return GetModuleHandleW(L"mimalloc-redirect.dll") != nullptr;
+}
+
+std::filesystem::path resolveHelperPath() {
+    wchar_t exePath[MAX_PATH]{};
+    const DWORD len = GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+    if(len == 0 || len >= MAX_PATH) {
+        return {};
+    }
+    std::filesystem::path p(exePath);
+    p.replace_filename(L"neomod_gamma.exe");
+    std::error_code ec;
+    if(std::filesystem::is_regular_file(p, ec)) {
+        return p;
+    }
+    return {};
+}
+
+std::filesystem::path resolveSavedRampPath() {
+    const std::filesystem::path cacheDir = Mc::getFsPath(Mc::Paths::cache());
+    std::error_code ec;
+    std::filesystem::create_directories(cacheDir, ec);
+    return cacheDir / "autogamma_saved.bin";
+}
+
+std::wstring quoteArg(const std::wstring &arg) {
+    std::wstring out;
+    out.reserve(arg.size() + 2);
+    out.push_back(L'"');
+    for(wchar_t ch : arg) {
+        if(ch == L'"') {
+            out.push_back(L'\\');
+        }
+        out.push_back(ch);
+    }
+    out.push_back(L'"');
+    return out;
+}
+
+bool spawnGammaHelper(const std::filesystem::path &helperPath, const std::wstring &args, bool waitForExit) {
+    std::wstring cmdLine = quoteArg(helperPath.wstring());
+    cmdLine.push_back(L' ');
+    cmdLine.append(args);
+
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if(!CreateProcessW(helperPath.c_str(), cmdLine.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
+                       nullptr, &si, &pi)) {
+        debugLog("AutoGamma: CreateProcessW failed for neomod_gamma.exe (err={})", GetLastError());
+        return false;
+    }
+
+    if(waitForExit) {
+        WaitForSingleObject(pi.hProcess, 500);
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
 }
 
 HWND resolveGameHwnd() {
@@ -59,6 +124,13 @@ std::array<wchar_t, CCHDEVICENAME> resolveCurrentDeviceName() {
         }
     }
     return name;
+}
+
+std::wstring deviceArgOrDefault(const std::array<wchar_t, CCHDEVICENAME> &deviceName) {
+    if(deviceName[0] != L'\0') {
+        return std::wstring(deviceName.data());
+    }
+    return L"__DEFAULT__";
 }
 
 HDC acquireDisplayDC(const wchar_t *deviceName, bool &outCreatedDC) {
@@ -88,19 +160,33 @@ void fillIdentityRamp(WORD (&ramp)[3][256]) {
     }
 }
 
-void restoreSavedRamp() {
+void restoreSavedRamp(bool waitForHelper) {
     if(!s_state.isApplied) return;
 
-    bool createdDC = false;
-    if(HDC hdc = acquireDisplayDC(s_state.savedDeviceName.data(), createdDC)) {
-        if(!SetDeviceGammaRamp(hdc, s_state.savedRamp)) {
-            debugLog("AutoGamma: SetDeviceGammaRamp restore failed (err={})", GetLastError());
+    if(s_state.appliedViaHelper) {
+        const std::filesystem::path helperPath = resolveHelperPath();
+        if(!helperPath.empty()) {
+            const std::filesystem::path savedPath = resolveSavedRampPath();
+            const std::wstring args = L"restore " + quoteArg(deviceArgOrDefault(s_state.savedDeviceName)) + L" " +
+                                      quoteArg(savedPath.wstring());
+            spawnGammaHelper(helperPath, args, waitForHelper);
         }
-        releaseDisplayDC(hdc, createdDC);
+    } else {
+        bool createdDC = false;
+        if(HDC hdc = acquireDisplayDC(s_state.savedDeviceName.data(), createdDC)) {
+            if(!SetDeviceGammaRamp(hdc, s_state.savedRamp)) {
+                debugLog("AutoGamma: SetDeviceGammaRamp restore failed (err={})", GetLastError());
+            }
+            releaseDisplayDC(hdc, createdDC);
+        }
     }
 
     s_state.isApplied = false;
+    s_state.appliedViaHelper = false;
     s_state.hasSavedRamp = false;
+    s_state.appliedGamma = 0.0f;
+    s_state.appliedBrightness = 0.0f;
+    s_state.appliedContrast = 0.0f;
     s_state.savedDeviceName.fill(L'\0');
 }
 
@@ -124,27 +210,56 @@ void applyForGameplay(f32 effectiveAR) {
     s_state.gameplayActive = true;
     s_state.lastEffectiveAR = effectiveAR;
 
-    if(isGdiGammaUnsafe()) {
-        if(!s_state.loggedMimallocSkip) {
-            s_state.loggedMimallocSkip = true;
-            debugLog("AutoGamma: skipped because mimalloc-redirect.dll is loaded (avoids Windows GDI heap corruption)");
-        }
-        return;
-    }
-
     const bool focused = env ? env->winFocused() : true;
     const bool shouldApply =
         focused && cv::auto_gamma_enable.getBool() && (effectiveAR + 0.005f >= cv::auto_gamma_ar_threshold.getFloat());
     if(!shouldApply) {
-        restoreSavedRamp();
+        restoreSavedRamp(false);
         return;
     }
 
     const auto currentDevice = resolveCurrentDeviceName();
+    const f32 gamma = cv::auto_gamma_value.getFloat();
+    const f32 brightness = cv::auto_gamma_brightness.getFloat();
+    const f32 contrast = cv::auto_gamma_contrast.getFloat();
+
+    // Skip respawning if already applied with the exact same device and parameters.
+    if(s_state.isApplied && std::wcscmp(s_state.savedDeviceName.data(), currentDevice.data()) == 0 &&
+       s_state.appliedGamma == gamma && s_state.appliedBrightness == brightness &&
+       s_state.appliedContrast == contrast) {
+        return;
+    }
 
     // If the window moved to a different monitor while gamma was applied, restore the old monitor first.
     if(s_state.isApplied && std::wcscmp(s_state.savedDeviceName.data(), currentDevice.data()) != 0) {
-        restoreSavedRamp();
+        restoreSavedRamp(false);
+    }
+
+    const std::filesystem::path helperPath = resolveHelperPath();
+    if(!helperPath.empty()) {
+        const std::filesystem::path savedPath = resolveSavedRampPath();
+        const std::wstring args = L"apply " + quoteArg(deviceArgOrDefault(currentDevice)) + L" " +
+                                  std::to_wstring(static_cast<double>(gamma)) + L" " +
+                                  std::to_wstring(static_cast<double>(brightness)) + L" " +
+                                  std::to_wstring(static_cast<double>(contrast)) + L" " +
+                                  quoteArg(savedPath.wstring());
+        if(spawnGammaHelper(helperPath, args, false)) {
+            s_state.isApplied = true;
+            s_state.appliedViaHelper = true;
+            s_state.savedDeviceName = currentDevice;
+            s_state.appliedGamma = gamma;
+            s_state.appliedBrightness = brightness;
+            s_state.appliedContrast = contrast;
+        }
+        return;
+    }
+
+    if(isMimallocLoaded()) {
+        if(!s_state.loggedMimallocSkip) {
+            s_state.loggedMimallocSkip = true;
+            debugLog("AutoGamma: skipped because neomod_gamma.exe is missing and mimalloc-redirect.dll is loaded");
+        }
+        return;
     }
 
     bool createdDC = false;
@@ -164,11 +279,14 @@ void applyForGameplay(f32 effectiveAR) {
     }
 
     WORD ramp[3][256];
-    buildGammaSlaveRamp(ramp, cv::auto_gamma_value.getFloat(), cv::auto_gamma_brightness.getFloat(),
-                        cv::auto_gamma_contrast.getFloat());
+    buildGammaSlaveRamp(ramp, gamma, brightness, contrast);
 
     if(SetDeviceGammaRamp(hdc, ramp)) {
         s_state.isApplied = true;
+        s_state.appliedViaHelper = false;
+        s_state.appliedGamma = gamma;
+        s_state.appliedBrightness = brightness;
+        s_state.appliedContrast = contrast;
     } else {
         debugLog("AutoGamma: SetDeviceGammaRamp apply failed (err={})", GetLastError());
         if(!s_state.isApplied) {
@@ -182,12 +300,12 @@ void applyForGameplay(f32 effectiveAR) {
 
 void restore() {
     s_state.gameplayActive = false;
-    restoreSavedRamp();
+    restoreSavedRamp(false);
 }
 
 void onFocusChanged(bool focused) {
     if(!focused) {
-        restoreSavedRamp();
+        restoreSavedRamp(false);
     } else if(s_state.gameplayActive) {
         applyForGameplay(s_state.lastEffectiveAR);
     }
@@ -195,7 +313,7 @@ void onFocusChanged(bool focused) {
 
 void shutdown() {
     s_state.gameplayActive = false;
-    restoreSavedRamp();
+    restoreSavedRamp(true);
 }
 
 #else
