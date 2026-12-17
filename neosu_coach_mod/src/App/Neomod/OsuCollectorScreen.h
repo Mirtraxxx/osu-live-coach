@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+class CBaseUIButton;
 class CBaseUILabel;
 class CBaseUIScrollView;
 class CBaseUITextbox;
@@ -23,12 +24,13 @@ class OsuCollectorScreen final : public ScreenBackable {
     void draw() override;
     void tick() override;
     void updateInput(CBaseUIEventCtx &c) override;
+    void onKeyDown(KeyboardEvent &key) override;
     CBaseUIContainer *setVisible(bool visible) override;
 
     void openFrom(UIScreen *returnTo);
 
    private:
-    static constexpr u32 PAGE_SIZE{8};
+    static constexpr u32 PAGE_SIZE{12};
 
     struct DetailParseResult {
         bool success{false};
@@ -80,6 +82,6 @@ class OsuCollectorScreen final : public ScreenBackable {
     UIButton *destinationButton{nullptr};
     UIButton *loadMoreButton{nullptr};
     CBaseUIScrollView *listScrollView{nullptr};
-    std::vector<UIButton *> rowButtons;
+    std::vector<CBaseUIButton *> rowButtons;
     UIContextMenu *destinationMenu{nullptr};
 };

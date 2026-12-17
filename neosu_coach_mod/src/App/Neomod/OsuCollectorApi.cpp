@@ -251,24 +251,34 @@ LayoutMetrics computeLayout(f32 width, f32 height, f32 scale) {
     m.maxW = std::max(280.f, std::min(safeW - 40.f * safeScale, 1180.f * safeScale));
     m.padX = std::round((safeW - m.maxW) * 0.5f);
     m.gap = std::round(8.f * safeScale);
-    m.controlH = std::round(36.f * safeScale);
+    m.controlH = std::round(34.f * safeScale);
     m.headerH = std::round(60.f * safeScale);
 
-    m.tabY = m.headerH + std::round(14.f * safeScale);
-    m.tabW = std::round(std::clamp(m.maxW * 0.14f, 64.f * safeScale, 110.f * safeScale));
-    m.submitW = std::round(std::clamp(m.maxW * 0.10f, 52.f * safeScale, 82.f * safeScale));
-    m.searchX = m.padX + 3.f * (m.tabW + m.gap) + m.gap;
-    m.searchW = std::max(40.f * safeScale, m.padX + m.maxW - m.searchX - m.submitW - m.gap);
+    const f32 brandW = std::round(std::clamp(m.maxW * 0.16f, 96.f * safeScale, 155.f * safeScale));
+    m.tabY = std::round((m.headerH - m.controlH) * 0.5f);
+    m.tabW = std::round(std::clamp(m.maxW * 0.09f, 54.f * safeScale, 88.f * safeScale));
+    m.submitW = std::round(std::clamp(m.maxW * 0.08f, 48.f * safeScale, 78.f * safeScale));
+    const f32 backW = std::round(std::clamp(m.maxW * 0.08f, 48.f * safeScale, 76.f * safeScale));
+    m.searchX = m.padX + brandW + m.gap + 3.f * (m.tabW + m.gap);
+    m.searchW = std::max(40.f * safeScale, m.padX + m.maxW - m.searchX - m.submitW - backW - m.gap * 2.f);
 
-    m.destinationY = m.tabY + m.controlH + std::round(10.f * safeScale);
-    m.statusY = m.destinationY + m.controlH + std::round(6.f * safeScale);
-    m.statusH = std::round(24.f * safeScale);
+    m.destinationY = m.headerH + std::round(12.f * safeScale);
+    m.destinationW = std::round(std::clamp(m.maxW * 0.42f, 160.f * safeScale, 420.f * safeScale));
+    m.statusX = m.padX + m.destinationW + m.gap * 2.f;
+    m.statusY = m.destinationY;
+    m.statusW = std::max(60.f * safeScale, m.padX + m.maxW - m.statusX);
+    m.statusH = m.controlH;
 
-    m.listY = m.statusY + m.statusH + std::round(8.f * safeScale);
+    m.listY = m.destinationY + m.controlH + std::round(12.f * safeScale);
     const f32 bottomPad = std::round(14.f * safeScale);
     m.loadMoreY = std::max(m.listY + m.controlH + m.gap, safeH - bottomPad - m.controlH);
     m.listH = std::max(m.controlH, m.loadMoreY - m.gap - m.listY);
-    m.rowH = std::round(std::clamp(44.f * safeScale, 32.f * safeScale, 52.f * safeScale));
+
+    m.columns = (safeW >= 900.f) ? 2u : 1u;
+    m.cardGap = std::round(14.f * safeScale);
+    m.cardW = (m.columns == 2u) ? std::floor((m.maxW - m.cardGap) * 0.5f) : m.maxW;
+    m.cardH = std::round(116.f * safeScale);
+    m.rowH = m.cardH;
     return m;
 }
 

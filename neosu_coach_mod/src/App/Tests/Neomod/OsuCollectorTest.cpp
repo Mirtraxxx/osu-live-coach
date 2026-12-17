@@ -115,6 +115,12 @@ void OsuCollectorTest::update() {
             TEST_ASSERT(m.padX >= 0.f && m.padX + m.maxW <= c.w + 1.f, "horizontal bounds stay inside viewport");
             TEST_ASSERT(m.searchX + m.searchW + m.gap + m.submitW <= m.padX + m.maxW + 1.f,
                         "search controls fit within maxW");
+            TEST_ASSERT(m.statusX + m.statusW <= m.padX + m.maxW + 1.f, "status fits within maxW");
+            TEST_ASSERT(m.columns == (c.w >= 900.f ? 2u : 1u), "card grid columns match viewport width");
+            TEST_ASSERT(m.cardW > 0.f && m.cardH > 0.f, "card dimensions are positive");
+            if(m.columns == 2u) {
+                TEST_ASSERT(m.cardW * 2.f + m.cardGap <= m.maxW + 1.f, "two-column cards fit within maxW");
+            }
             TEST_ASSERT(m.listY >= m.statusY + m.statusH, "list starts below status label");
             TEST_ASSERT(m.listY + m.listH + m.gap <= m.loadMoreY + 1.f, "list does not overlap load more button");
             TEST_ASSERT(m.loadMoreY + m.controlH <= c.h + 1.f || m.listH >= m.controlH,

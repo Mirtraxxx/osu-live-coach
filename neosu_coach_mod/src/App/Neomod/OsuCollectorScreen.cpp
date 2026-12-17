@@ -1,14 +1,17 @@
 #include "OsuCollectorScreen.h"
 
 #include "AsyncPool.h"
+#include "CBaseUIButton.h"
 #include "Collections.h"
 #include "CBaseUILabel.h"
 #include "CBaseUIScrollView.h"
 #include "CBaseUITextbox.h"
 #include "Database.h"
+#include "Engine.h"
 #include "Font.h"
 #include "Graphics.h"
 #include "i18n.h"
+#include "Keyboard.h"
 #include "MainMenu.h"
 #include "NetworkHandler.h"
 #include "NotificationOverlay.h"
@@ -29,18 +32,130 @@
 
 namespace {
 constexpr Color SCREEN_BG{rgb(0x0b0f18)};
-constexpr Color PANEL_BG{rgb(0x111a2a)};
+constexpr Color HEADER_BG{rgb(0x121622)};
+constexpr Color PANEL_BG{rgb(0x141b2d)};
+constexpr Color CARD_HOVER_BG{rgb(0x192338)};
 constexpr Color TEXT_MAIN{rgb(0xeef2ff)};
 constexpr Color TEXT_MUTED{rgb(0x91a0b8)};
 constexpr Color ACCENT{rgb(0x38bdf8)};
+constexpr Color ACCENT_PINK{rgb(0xec4899)};
+constexpr Color ACCENT_GREEN{rgb(0x22c55e)};
+
+class OsuCollectorCardButton final : public CBaseUIButton {
+   public:
+    OsuCollectorCardButton() : CBaseUIButton(0, 0, 0, 0, "osu_collector_card", "") {}
+
+    void setCollection(const OsuCollector::CollectionSummary &summary, bool isReady) {
+        this->collection = summary;
+        this->ready = isReady;
+    }
+
+    void draw() override {
+        if(!this->bVisible) return;
+
+        const vec2 pos = this->getPos();
+        const vec2 size = this->getSize();
+        const f32 scale = Osu::getUIScale();
+        const int radius = static_cast<int>(std::round(8.f * scale));
+        const bool hovered = this->isMouseInside() && this->isEnabled();
+
+        g->setColor(hovered ? CARD_HOVER_BG : PANEL_BG);
+        g->fillRoundedRect(pos, size, radius);
+
+        g->setColor(hovered ? rgba(56, 189, 248, 190) : rgba(255, 255, 255, 28));
+        g->drawRoundedRect(pos, size, radius);
+
+        // Left accent strip
+        g->setColor(hovered ? ACCENT : ACCENT_PINK);
+        g->fillRoundedRect(static_cast<int>(pos.x), static_cast<int>(pos.y + 8.f * scale),
+                           static_cast<int>(std::max(3.f, 4.f * scale)),
+                           static_cast<int>(std::max(10.f, size.y - 16.f * scale)), 2);
+
+        McFont *titleFont = osu->getSubTitleFont();
+        McFont *bodyFont = engine->getDefaultFont();
+        if(titleFont == nullptr || bodyFont == nullptr) return;
+
+        const f32 padX = std::round(16.f * scale);
+        const f32 padY = std::round(12.f * scale);
+
+        // Row 1: Likes pill on right, Title on left
+        const std::string likesText = tformat("{} likes", this->collection.favourites);
+        const f32 likesW = bodyFont->getStringWidth(likesText) + std::round(16.f * scale);
+        const f32 pillH = std::round(22.f * scale);
+        const f32 likesX = pos.x + size.x - padX - likesW;
+        const f32 likesY = pos.y + padY;
+
+        g->setColor(rgba(236, 72, 153, 38));
+        g->fillRoundedRect(static_cast<int>(likesX), static_cast<int>(likesY), static_cast<int>(likesW),
+                           static_cast<int>(pillH), static_cast<int>(pillH * 0.5f));
+        g->setColor(rgb(0xf472b6));
+        g->pushTransform();
+        g->translate(likesX + std::round(8.f * scale), likesY + bodyFont->getHeight() + std::round(3.f * scale));
+        g->drawString(bodyFont, likesText);
+        g->popTransform();
+
+        const std::string titleText = OsuCollector::truncateAscii(this->collection.name, 36);
+        g->setColor(TEXT_MAIN);
+        g->pushTransform();
+        g->translate(pos.x + padX, pos.y + padY + titleFont->getHeight() * 0.85f);
+        g->drawString(titleFont, titleText);
+        g->popTransform();
+
+        // Row 2: Uploader + map count + 1-line description
+        const f32 row2Y = pos.y + padY + std::round(32.f * scale);
+        const std::string uploader = OsuCollector::truncateAscii(
+            this->collection.uploader.empty() ? std::string_view{_("unknown")} : std::string_view{this->collection.uploader},
+            20);
+        const std::string metaText = tformat("by {}  |  {} maps", uploader, this->collection.beatmapCount);
+        g->setColor(ACCENT);
+        g->pushTransform();
+        g->translate(pos.x + padX, row2Y + bodyFont->getHeight());
+        g->drawString(bodyFont, metaText);
+        g->popTransform();
+
+        if(!this->collection.description.empty()) {
+            const f32 descY = row2Y + std::round(20.f * scale);
+            const std::string desc = OsuCollector::truncateAscii(this->collection.description, 48);
+            g->setColor(TEXT_MUTED);
+            g->pushTransform();
+            g->translate(pos.x + padX, descY + bodyFont->getHeight());
+            g->drawString(bodyFont, desc);
+            g->popTransform();
+        }
+
+        // Row 3: + Add / Merge pill button at bottom right
+        const std::string btnText = _("+ Add / Merge");
+        const f32 btnW = bodyFont->getStringWidth(btnText) + std::round(20.f * scale);
+        const f32 btnH = std::round(26.f * scale);
+        const f32 btnX = pos.x + size.x - padX - btnW;
+        const f32 btnY = pos.y + size.y - padY - btnH;
+
+        Color btnBg = rgb(0x273244);
+        if(this->ready && this->isEnabled()) {
+            btnBg = hovered ? ACCENT_GREEN : rgb(0x0ea5e9);
+        }
+        g->setColor(btnBg);
+        g->fillRoundedRect(static_cast<int>(btnX), static_cast<int>(btnY), static_cast<int>(btnW),
+                           static_cast<int>(btnH), static_cast<int>(btnH * 0.5f));
+        g->setColor(this->ready ? TEXT_MAIN : TEXT_MUTED);
+        g->pushTransform();
+        g->translate(btnX + std::round(10.f * scale), btnY + bodyFont->getHeight() + std::round(5.f * scale));
+        g->drawString(bodyFont, btnText);
+        g->popTransform();
+    }
+
+   private:
+    OsuCollector::CollectionSummary collection;
+    bool ready{false};
+};
 }  // namespace
 
 OsuCollectorScreen::OsuCollectorScreen() : ScreenBackable() {
     this->backButton->setVisible(false);
 
     this->titleLabel = new CBaseUILabel(0, 0, 0, 0, "osu_collector_title", _("osu!Collector"));
-    this->titleLabel->setFont(osu->getSongBrowserFontBold());
-    this->titleLabel->setScale(1.25f);
+    this->titleLabel->setFont(osu->getSubTitleFont());
+    this->titleLabel->setScale(1.0f);
     this->titleLabel->setTextColor(TEXT_MAIN);
     this->titleLabel->setDrawBackground(false);
     this->titleLabel->setDrawFrame(false);
@@ -80,13 +195,13 @@ OsuCollectorScreen::OsuCollectorScreen() : ScreenBackable() {
     this->addBaseUIElement(this->searchButton);
 
     this->searchTextbox = new CBaseUITextbox(0, 0, 0, 0, "osu_collector_search");
-    this->searchTextbox->setFont(osu->getSongBrowserFont());
-    this->searchTextbox->setBackgroundColor(rgb(0x101624));
+    this->searchTextbox->setFont(engine->getDefaultFont());
+    this->searchTextbox->setBackgroundColor(rgb(0x0b0f18));
     this->searchTextbox->setFrameColor(rgba(255, 255, 255, 48));
     this->searchTextbox->setTextColor(TEXT_MAIN);
     this->addBaseUIElement(this->searchTextbox);
 
-    this->searchSubmitButton = new UIButton(0, 0, 0, 0, "osu_collector_submit_search", _("Go"));
+    this->searchSubmitButton = new UIButton(0, 0, 0, 0, "osu_collector_submit_search", _("Search"));
     this->searchSubmitButton->setColor(ACCENT);
     this->searchSubmitButton->setClickCallback([this] { this->requestSearch(); });
     this->addBaseUIElement(this->searchSubmitButton);
@@ -97,8 +212,8 @@ OsuCollectorScreen::OsuCollectorScreen() : ScreenBackable() {
     this->addBaseUIElement(this->destinationButton);
 
     this->statusLabel = new CBaseUILabel(0, 0, 0, 0, "osu_collector_status", "");
-    this->statusLabel->setFont(osu->getSongBrowserFont());
-    this->statusLabel->setScale(0.85f);
+    this->statusLabel->setFont(engine->getDefaultFont());
+    this->statusLabel->setScale(1.0f);
     this->statusLabel->setTextColor(TEXT_MUTED);
     this->statusLabel->setDrawBackground(false);
     this->statusLabel->setDrawFrame(false);
@@ -375,28 +490,19 @@ void OsuCollectorScreen::applyPendingMerge() {
 void OsuCollectorScreen::updateRows() {
     while(this->rowButtons.size() < this->results.size()) {
         const size_t i = this->rowButtons.size();
-        auto *btn = new UIButton(0, 0, 0, 0, fmt::format("osu_collector_row_{:d}", i), "");
-        btn->setColor(PANEL_BG);
-        btn->setClickCallback([this, i] { this->requestDetail(i); });
-        this->listScrollView->container.addBaseUIElement(btn);
-        this->rowButtons.push_back(btn);
+        auto *card = new OsuCollectorCardButton();
+        card->setClickCallback([this, i] { this->requestDetail(i); });
+        this->listScrollView->container.addBaseUIElement(card);
+        this->rowButtons.push_back(card);
     }
 
     for(size_t i = 0; i < this->rowButtons.size(); ++i) {
-        UIButton *button = this->rowButtons[i];
+        auto *card = static_cast<OsuCollectorCardButton *>(this->rowButtons[i]);
         const bool visible = i < this->results.size();
-        button->setVisible(visible);
-        button->setEnabled(this->localDataReady && !this->detailLoading);
+        card->setVisible(visible);
+        card->setEnabled(this->localDataReady && !this->detailLoading);
         if(!visible) continue;
-
-        const auto &collection = this->results[i];
-        const std::string name = OsuCollector::truncateAscii(collection.name, 44);
-        const std::string uploader = OsuCollector::truncateAscii(
-            collection.uploader.empty() ? std::string_view{_("unknown uploader")} : std::string_view{collection.uploader},
-            24);
-        button->setText(tformat("Add / Merge | {} | {} maps | by {} | {} likes", name, collection.beatmapCount,
-                                uploader, collection.favourites));
-        button->setColor(this->localDataReady ? PANEL_BG : rgb(0x20242b));
+        card->setCollection(this->results[i], this->localDataReady);
     }
     this->loadMoreButton->setVisible(this->hasMore);
     this->loadMoreButton->setEnabled(this->hasMore && !this->listLoading);
@@ -414,37 +520,28 @@ void OsuCollectorScreen::updateRows() {
 void OsuCollectorScreen::updateStatus() {
     if(this->destinationButton != nullptr) {
         if(!this->localDataReady) {
-            this->destinationButton->setText(_("Destination: Loading local collections..."));
+            this->destinationButton->setText(_("Merge into: Loading local collections..."));
         } else if(this->destinationOverride.empty()) {
-            this->destinationButton->setText(_("Destination: Same name (create if missing)  [Click to choose]"));
+            this->destinationButton->setText(_("Merge into: Same name (create if missing)"));
         } else {
             this->destinationButton->setText(OsuCollector::truncateAscii(
-                tformat("Destination: Merge into \"{}\"  [Click to change]",
-                        OsuCollector::truncateAscii(this->destinationOverride, 48)),
-                80));
+                tformat("Merge into: \"{}\"", OsuCollector::truncateAscii(this->destinationOverride, 36)), 52));
         }
     }
     std::string statusLine;
     if(!this->localDataReady) {
         if(db != nullptr && db->isFinished() && (db->isCancelled() || !Collections::is_loaded())) {
-            statusLine = _("Local database loading did not complete. Imports stay disabled until collections load.");
+            statusLine = _("Local database loading failed. Imports disabled.");
         } else {
-            statusLine =
-                _("Loading the local song library and collections... imports are disabled until this finishes.");
+            statusLine = _("Loading local collections...");
         }
     } else if(this->statusText.empty()) {
-        const std::string destName = this->destinationOverride.empty()
-                                         ? std::string{_("same name")}
-                                         : OsuCollector::truncateAscii(this->destinationOverride, 48);
-        statusLine = tformat("Destination: {}{} | {} local collections", destName,
-                             this->destinationOverride.empty() ? std::string_view{_(" (create if missing)")}
-                                                               : std::string_view{""},
-                             Collections::get_loaded().size());
+        statusLine = tformat("{} local collections ready", Collections::get_loaded().size());
     } else {
-        statusLine = tformat("{} | {}", this->statusText,
-                             this->localDataReady ? _("Local collections ready") : _("Loading local collections"));
+        statusLine = this->statusText;
     }
-    this->statusLabel->setText(OsuCollector::truncateAscii(statusLine, 110));
+    this->statusLabel->setTextColor(this->localDataReady ? ACCENT_GREEN : TEXT_MUTED);
+    this->statusLabel->setText(OsuCollector::truncateAscii(statusLine, 80));
 }
 
 void OsuCollectorScreen::updateLayout() {
@@ -454,44 +551,55 @@ void OsuCollectorScreen::updateLayout() {
     const OsuCollector::LayoutMetrics m = OsuCollector::computeLayout(size.x, size.y, scale);
     this->setSize(size);
 
-    this->titleLabel->setRelPos(m.padX, std::round(11.f * scale));
-    this->titleLabel->setSize(m.maxW - 120.f * scale, std::round(38.f * scale));
-    this->backBtn->setRelPos(m.padX + m.maxW - 104.f * scale, std::round((m.headerH - m.controlH) * 0.5f));
-    this->backBtn->setSize(104.f * scale, m.controlH);
+    const f32 brandW = std::round(std::clamp(m.maxW * 0.16f, 96.f * scale, 155.f * scale));
+    const f32 backW = std::round(std::clamp(m.maxW * 0.08f, 48.f * scale, 76.f * scale));
 
-    this->popularButton->setRelPos(m.padX, m.tabY);
+    this->titleLabel->setRelPos(m.padX, std::round((m.headerH - 34.f * scale) * 0.5f));
+    this->titleLabel->setSize(brandW, std::round(34.f * scale));
+
+    const f32 tabsStartX = m.padX + brandW + m.gap;
+    this->popularButton->setRelPos(tabsStartX, m.tabY);
     this->popularButton->setSize(m.tabW, m.controlH);
-    this->recentButton->setRelPos(m.padX + m.tabW + m.gap, m.tabY);
+    this->recentButton->setRelPos(tabsStartX + m.tabW + m.gap, m.tabY);
     this->recentButton->setSize(m.tabW, m.controlH);
-    this->searchButton->setRelPos(m.padX + 2.f * (m.tabW + m.gap), m.tabY);
+    this->searchButton->setRelPos(tabsStartX + 2.f * (m.tabW + m.gap), m.tabY);
     this->searchButton->setSize(m.tabW, m.controlH);
 
     this->searchTextbox->setRelPos(m.searchX, m.tabY);
     this->searchTextbox->setSize(m.searchW, m.controlH);
-    this->searchSubmitButton->setRelPos(m.padX + m.maxW - m.submitW, m.tabY);
+    this->searchSubmitButton->setRelPos(m.searchX + m.searchW + m.gap, m.tabY);
     this->searchSubmitButton->setSize(m.submitW, m.controlH);
 
+    this->backBtn->setRelPos(m.padX + m.maxW - backW, m.tabY);
+    this->backBtn->setSize(backW, m.controlH);
+
     this->destinationButton->setRelPos(m.padX, m.destinationY);
-    this->destinationButton->setSize(m.maxW, m.controlH);
-    this->statusLabel->setRelPos(m.padX, m.statusY);
-    this->statusLabel->setSize(m.maxW, m.statusH);
+    this->destinationButton->setSize(m.destinationW, m.controlH);
+    this->statusLabel->setRelPos(m.statusX, m.statusY);
+    this->statusLabel->setSize(m.statusW, m.statusH);
 
     this->listScrollView->setRelPos(m.padX, m.listY);
     this->listScrollView->setSize(m.maxW, m.listH);
 
     const f32 scrollbarPad = std::round(14.f * scale);
-    const f32 rowW = Mc::max(120.f, m.maxW - scrollbarPad);
+    const f32 availW = Mc::max(120.f, m.maxW - scrollbarPad);
+    const u32 cols = m.columns > 0 ? m.columns : 1u;
+    const f32 cardW = (cols == 2u) ? std::floor((availW - m.cardGap) * 0.5f) : availW;
     for(size_t i = 0; i < this->results.size() && i < this->rowButtons.size(); ++i) {
-        this->rowButtons[i]->setRelPos(0.f, static_cast<f32>(i) * (m.rowH + m.gap));
-        this->rowButtons[i]->setSize(rowW, m.rowH);
+        const size_t col = i % cols;
+        const size_t row = i / cols;
+        this->rowButtons[i]->setRelPos(static_cast<f32>(col) * (cardW + m.cardGap),
+                                       static_cast<f32>(row) * (m.cardH + m.cardGap));
+        this->rowButtons[i]->setSize(cardW, m.cardH);
     }
 
-    this->loadMoreButton->setRelPos(m.padX, m.loadMoreY);
-    this->loadMoreButton->setSize(m.maxW, m.controlH);
+    const f32 loadMoreW = std::round(std::clamp(m.maxW * 0.25f, 140.f * scale, 240.f * scale));
+    this->loadMoreButton->setRelPos(m.padX + std::round((m.maxW - loadMoreW) * 0.5f), m.loadMoreY);
+    this->loadMoreButton->setSize(loadMoreW, m.controlH);
 
     this->update_pos();
     this->listScrollView->container.update_pos();
-    this->listScrollView->setScrollSizeToContent(static_cast<int>(std::round(4.f * scale)));
+    this->listScrollView->setScrollSizeToContent(static_cast<int>(std::round(8.f * scale)));
 }
 
 void OsuCollectorScreen::onBack() { ui->setScreen(this->returnScreen != nullptr ? this->returnScreen : ui->getMainMenu()); }
@@ -503,9 +611,9 @@ void OsuCollectorScreen::draw() {
     const f32 headerH = std::round(60.f * scale);
     g->setColor(SCREEN_BG);
     g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = 0.f, .width = size.x, .height = size.y});
-    g->setColor(rgba(17, 26, 42, 235));
+    g->setColor(HEADER_BG);
     g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = 0.f, .width = size.x, .height = headerH});
-    g->setColor(rgba(56, 189, 248, 70));
+    g->setColor(rgba(56, 189, 248, 80));
     g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = headerH - 1.f, .width = size.x, .height = 1.f});
     ScreenBackable::draw();
 }
@@ -514,6 +622,10 @@ void OsuCollectorScreen::tick() {
     ScreenBackable::tick();
     if(!this->bVisible) return;
     this->ensureDatabaseLoadStarted();
+
+    if(!this->localDataReady && db != nullptr) {
+        db->update();
+    }
 
     const bool ready = db != nullptr && db->isFinished() && !db->isCancelled() && Collections::is_loaded();
     if(ready != this->localDataReady) {
@@ -543,4 +655,18 @@ void OsuCollectorScreen::tick() {
 void OsuCollectorScreen::updateInput(CBaseUIEventCtx &c) {
     if(!this->bVisible) return;
     ScreenBackable::updateInput(c);
+}
+
+void OsuCollectorScreen::onKeyDown(KeyboardEvent &key) {
+    if(!this->bVisible) return;
+    if(key == KEY_ESCAPE) {
+        if(this->destinationMenu != nullptr && this->destinationMenu->isVisible()) {
+            this->destinationMenu->setVisible2(false);
+        } else {
+            this->onBack();
+        }
+        key.consume();
+        return;
+    }
+    ScreenBackable::onKeyDown(key);
 }

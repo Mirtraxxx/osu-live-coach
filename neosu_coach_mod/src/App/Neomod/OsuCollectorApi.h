@@ -57,11 +57,18 @@ struct LayoutMetrics {
     f32 searchW{0.f};
     f32 submitW{0.f};
     f32 destinationY{0.f};
+    f32 destinationW{0.f};
+    f32 statusX{0.f};
     f32 statusY{0.f};
+    f32 statusW{0.f};
     f32 statusH{0.f};
     f32 listY{0.f};
     f32 listH{0.f};
     f32 rowH{0.f};
+    f32 cardGap{0.f};
+    f32 cardW{0.f};
+    f32 cardH{0.f};
+    u32 columns{1};
     f32 loadMoreY{0.f};
 };
 
