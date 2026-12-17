@@ -2,7 +2,7 @@
 
 #include "CoachAnalyzer.h"
 #include "DrunkDeerAnalog.h"
-#include "Replay.h"
+#include "ReplayFile.h"
 #include "ScreenBackable.h"
 #include "score.h"
 #include "types.h"
