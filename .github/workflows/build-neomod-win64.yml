@@ -15,6 +15,14 @@ on:
         description: "Publish GitHub Release for auto-updater"
         type: boolean
         default: true
+      release_tag:
+        description: "Optional custom GitHub Release tag (e.g. v0.0.1-beta)"
+        type: string
+        default: ""
+      release_title:
+        description: "Optional custom GitHub Release title (e.g. DesgracadaoOsu! 0.0.1 beta)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -161,7 +169,7 @@ jobs:
       - name: Extract portable build
         run: |
           mkdir -p extracted
-          unzip -q release-assets/DesgracadaoOsu-win64.zip -d extracted
+          python -m zipfile -e release-assets/DesgracadaoOsu-win64.zip extracted
           test -f extracted/neomod/neomod.exe
 
       - name: Sanity test (SDL_gpu)
@@ -190,12 +198,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           APP_VERSION: ${{ needs.build.outputs.app_version }}
           BUILD_TS: ${{ needs.build.outputs.build_ts }}
+          CUSTOM_TAG: ${{ inputs.release_tag }}
+          CUSTOM_TITLE: ${{ inputs.release_title }}
         run: |
-          TAG="v${APP_VERSION}-${BUILD_TS}"
+          TAG="${CUSTOM_TAG:-v${APP_VERSION}-${BUILD_TS}}"
+          TITLE="${CUSTOM_TITLE:-DesgracadaoOsu! v${APP_VERSION} (${BUILD_TS})}"
           gh release create "$TAG" \
             release-assets/DesgracadaoOsu-win64.zip \
             release-assets/latest-version-win-x64.txt \
             --repo "${{ github.repository }}" \
-            --title "DesgracadaoOsu! v${APP_VERSION} (${BUILD_TS})" \
-            --notes "Build Windows x64 do DesgracadaoOsu! (neomod + Live Coach + osu!Collector nativo + servidor padrao desgracadaoosu.games + auto-update via GitHub Releases)." \
+            --title "$TITLE" \
+            --notes "Build Windows x64 do DesgracadaoOsu! (neomod + Live Coach + osu!Collector nativo + servidor padrao desgracadaoosu.games + PP coerente com plays editadas + auto-update via GitHub Releases)." \
             --latest

@@ -24,12 +24,20 @@ struct GammaState {
     bool isApplied{false};
     bool gameplayActive{false};
     bool hasSavedRamp{false};
+    bool loggedMimallocSkip{false};
     f32 lastEffectiveAR{0.0f};
     std::array<wchar_t, CCHDEVICENAME> savedDeviceName{};
     WORD savedRamp[3][256]{};
 };
 
 GammaState s_state;
+
+bool isGdiGammaUnsafe() {
+    // Calling gdi32!GetDeviceGammaRamp/SetDeviceGammaRamp inside a process with
+    // mimalloc-redirect.dll triggers STATUS_HEAP_CORRUPTION (0xC0000374) in
+    // mscms.dll -> RtlFreeHeap on Windows 11.
+    return GetModuleHandleW(L"mimalloc-redirect.dll") != nullptr;
+}
 
 HWND resolveGameHwnd() {
     HWND hwnd = env ? env->getHwnd() : nullptr;
@@ -115,6 +123,14 @@ void buildGammaSlaveRamp(WORD (&ramp)[3][256], f32 gamma, f32 brightness, f32 co
 void applyForGameplay(f32 effectiveAR) {
     s_state.gameplayActive = true;
     s_state.lastEffectiveAR = effectiveAR;
+
+    if(isGdiGammaUnsafe()) {
+        if(!s_state.loggedMimallocSkip) {
+            s_state.loggedMimallocSkip = true;
+            debugLog("AutoGamma: skipped because mimalloc-redirect.dll is loaded (avoids Windows GDI heap corruption)");
+        }
+        return;
+    }
 
     const bool focused = env ? env->winFocused() : true;
     const bool shouldApply =
