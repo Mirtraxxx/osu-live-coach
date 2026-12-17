@@ -141,7 +141,7 @@ index 0e0d422..82b3b43 100644
 +                const UserInfo *spec = BANCHO::User::get_user_info(spectator_id, true);
 +                const std::string name =
 +                    (spec && !spec->name.empty()) ? spec->name : fmt::format("User #{}", spectator_id);
-+                ui->getNotificationOverlay()->addToast(tformat("{:s} started spectating you", name), ToastClr::INFO);
++                ui->getNotificationOverlay()->addToast(fmt::format("{:s} started spectating you", name), ToastClr::INFO);
              }
  
              break;
@@ -152,7 +152,7 @@ index 0e0d422..82b3b43 100644
 +                const UserInfo *spec = BANCHO::User::get_user_info(spectator_id, false);
 +                const std::string name =
 +                    (spec && !spec->name.empty()) ? spec->name : fmt::format("User #{}", spectator_id);
-+                ui->getNotificationOverlay()->addToast(tformat("{:s} stopped spectating you", name), ToastClr::INFO);
++                ui->getNotificationOverlay()->addToast(fmt::format("{:s} stopped spectating you", name), ToastClr::INFO);
              }
  
              break;
