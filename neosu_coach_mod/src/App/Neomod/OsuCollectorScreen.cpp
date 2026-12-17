@@ -219,9 +219,8 @@ class OsuCollectorCardButton final : public CBaseUIButton {
         g->setColor(hovered ? rgba(56, 189, 248, 190) : BORDER_COL);
         g->drawRoundedRect(pos, size, radius);
 
-        McFont *titleFont = osu->getSongBrowserFont() != nullptr ? osu->getSongBrowserFont() : osu->getSubTitleFont();
         McFont *bodyFont = engine->getDefaultFont();
-        if(titleFont == nullptr || bodyFont == nullptr) return;
+        if(bodyFont == nullptr) return;
 
         const f32 padX = std::round(10.f * scale);
         const f32 padY = std::round(8.f * scale);
@@ -795,6 +794,8 @@ void OsuCollectorScreen::openDetailView(size_t index) {
     this->detailOwnedCount = 0;
     this->detailMissingCount = 0;
     this->detailMissingSetIds.clear();
+    this->detailFilterQuery.clear();
+    if(this->detailFilterTextbox != nullptr) this->detailFilterTextbox->clear();
     ++this->detailRequestGeneration;
 
     this->updateModeVisibility();
@@ -965,7 +966,8 @@ void OsuCollectorScreen::processDownloadQueue() {
     for(auto it = this->inFlightDownloadSets.begin(); it != this->inFlightDownloadSets.end();) {
         const u32 setId = *it;
         const BeatmapInstaller::State st = installer->get_state(static_cast<i32>(setId));
-        if(st.stage == MapInstallStage::Done) {
+        const bool installedInDb = (db != nullptr && db->getBeatmapSet(static_cast<i32>(setId)) != nullptr);
+        if(st.stage == MapInstallStage::Done || (st.stage == MapInstallStage::None && installedInDb)) {
             this->downloadedSets.emplace(setId);
             this->queuedOrActiveSets.erase(setId);
             ++this->completedDownloads;
@@ -1022,7 +1024,8 @@ void OsuCollectorScreen::recomputeDetailOwnership() {
         }
     }
     for(const u32 setId : this->activeDetail->beatmapsetIds) {
-        if(!this->downloadedSets.contains(setId)) {
+        const bool alreadyInDb = (db != nullptr && db->getBeatmapSet(static_cast<i32>(setId)) != nullptr);
+        if(!alreadyInDb && !this->downloadedSets.contains(setId)) {
             this->detailMissingSetIds.push_back(setId);
         }
     }
@@ -1180,7 +1183,9 @@ void OsuCollectorScreen::updateDetailRows() {
             if(i >= this->detailMaps.size()) return;
             const auto &bm = this->detailMaps[i];
             const bool owned =
-                db != nullptr && !bm.checksum.empty() && db->getBeatmapDifficulty(MD5Hash{bm.checksum.c_str()}) != nullptr;
+                db != nullptr &&
+                ((!bm.checksum.empty() && db->getBeatmapDifficulty(MD5Hash{bm.checksum.c_str()}) != nullptr) ||
+                 (bm.beatmapsetId > 0 && db->getBeatmapSet(static_cast<i32>(bm.beatmapsetId)) != nullptr));
             if(owned) {
                 if(ui != nullptr && ui->getNotificationOverlay() != nullptr)
                     ui->getNotificationOverlay()->addToast(_("Already installed"), ToastClr::INFO);
@@ -1208,7 +1213,9 @@ void OsuCollectorScreen::updateDetailRows() {
         if(!visible) continue;
         const auto &bm = this->detailMaps[i];
         const bool owned =
-            db != nullptr && !bm.checksum.empty() && db->getBeatmapDifficulty(MD5Hash{bm.checksum.c_str()}) != nullptr;
+            db != nullptr &&
+            ((!bm.checksum.empty() && db->getBeatmapDifficulty(MD5Hash{bm.checksum.c_str()}) != nullptr) ||
+             (bm.beatmapsetId > 0 && db->getBeatmapSet(static_cast<i32>(bm.beatmapsetId)) != nullptr));
         const BeatmapInstaller::State st =
             (installer != nullptr && bm.beatmapsetId > 0)
                 ? installer->get_state(static_cast<i32>(bm.beatmapsetId))
@@ -1248,7 +1255,7 @@ void OsuCollectorScreen::updateModeVisibility() {
     this->modeTaikoBtn->setVisible(browse);
     this->modeManiaBtn->setVisible(browse);
     this->modeFruitsBtn->setVisible(browse);
-    this->searchButton->setVisible(browse);
+    this->searchButton->setVisible(false);
     this->searchTextbox->setVisible(browse);
     this->searchSubmitButton->setVisible(browse);
     this->listScrollView->setVisible(browse);
@@ -1480,16 +1487,40 @@ void OsuCollectorScreen::draw() {
                                static_cast<int>(summaryCardH), static_cast<int>(std::round(8.f * scale)));
 
             const f32 cardPadX = m.padX + std::round(14.f * scale);
-            const std::string uploader = OsuCollector::truncateAscii(
-                this->activeSummary.uploader.empty() ? "unknown" : this->activeSummary.uploader, 24);
+            const std::string &rawUploader =
+                (this->activeDetail.has_value() && !this->activeDetail->uploader.empty())
+                    ? this->activeDetail->uploader
+                    : this->activeSummary.uploader;
+            const u32 rankVal =
+                (this->activeDetail.has_value() && this->activeDetail->uploaderRank > 0)
+                    ? this->activeDetail->uploaderRank
+                    : this->activeSummary.uploaderRank;
+            const std::string uploader =
+                OsuCollector::truncateAscii(rawUploader.empty() ? "unknown" : rawUploader, 24);
             const std::string uploaderRankStr =
-                this->activeSummary.uploaderRank > 0
-                    ? fmt::format("by {} #{}", uploader, this->activeSummary.uploaderRank)
-                    : fmt::format("by {}", uploader);
-            const std::string modeBreakdown = fmt::format(
-                "Standard {} | Taiko {} | Mania {} | Catch {}",
-                this->activeSummary.osuCount, this->activeSummary.taikoCount,
-                this->activeSummary.maniaCount, this->activeSummary.fruitsCount);
+                rankVal > 0 ? fmt::format("by {} #{}", uploader, rankVal) : fmt::format("by {}", uploader);
+            const u32 osuCnt = (this->activeDetail.has_value() &&
+                                (this->activeDetail->osuCount + this->activeDetail->taikoCount +
+                                 this->activeDetail->maniaCount + this->activeDetail->fruitsCount) > 0)
+                                   ? this->activeDetail->osuCount
+                                   : this->activeSummary.osuCount;
+            const u32 taikoCnt = (this->activeDetail.has_value() &&
+                                  (this->activeDetail->osuCount + this->activeDetail->taikoCount +
+                                   this->activeDetail->maniaCount + this->activeDetail->fruitsCount) > 0)
+                                     ? this->activeDetail->taikoCount
+                                     : this->activeSummary.taikoCount;
+            const u32 maniaCnt = (this->activeDetail.has_value() &&
+                                  (this->activeDetail->osuCount + this->activeDetail->taikoCount +
+                                   this->activeDetail->maniaCount + this->activeDetail->fruitsCount) > 0)
+                                     ? this->activeDetail->maniaCount
+                                     : this->activeSummary.maniaCount;
+            const u32 fruitsCnt = (this->activeDetail.has_value() &&
+                                   (this->activeDetail->osuCount + this->activeDetail->taikoCount +
+                                    this->activeDetail->maniaCount + this->activeDetail->fruitsCount) > 0)
+                                      ? this->activeDetail->fruitsCount
+                                      : this->activeSummary.fruitsCount;
+            const std::string modeBreakdown =
+                fmt::format("Standard {} | Taiko {} | Mania {} | Catch {}", osuCnt, taikoCnt, maniaCnt, fruitsCnt);
             const std::string ownershipStr =
                 this->activeDetail.has_value()
                     ? fmt::format("Owned: {} / {} maps | Missing: {} sets", this->detailOwnedCount,
@@ -1564,19 +1595,7 @@ void OsuCollectorScreen::tick() {
         } else {
             this->detailLoading = false;
             this->activeDetail = std::move(result.detail);
-            this->detailOwnedCount = 0;
-            this->detailMissingCount = 0;
-            this->detailMissingSetIds.clear();
-            if(db != nullptr) {
-                for(const MD5Hash &cs : this->activeDetail->checksums) {
-                    if(db->getBeatmapDifficulty(cs) != nullptr) {
-                        ++this->detailOwnedCount;
-                    } else {
-                        ++this->detailMissingCount;
-                    }
-                }
-                this->detailMissingSetIds = this->activeDetail->beatmapsetIds;
-            }
+            this->recomputeDetailOwnership();
             this->statusText = tformat("Loaded {} ({} maps).", this->activeSummary.name,
                                        this->activeDetail->checksums.size());
             this->updateDetailRows();
@@ -1597,7 +1616,7 @@ void OsuCollectorScreen::tick() {
     }
 
     if(this->viewMode == ViewMode::DETAIL && this->detailFilterTextbox != nullptr) {
-        const std::string curFilter = this->detailFilterTextbox->getText();
+        const std::string curFilter{this->detailFilterTextbox->getText()};
         if(curFilter != this->detailFilterQuery) {
             this->detailFilterQuery = curFilter;
             this->updateDetailRows();
