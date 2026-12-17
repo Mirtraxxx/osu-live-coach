@@ -85,6 +85,25 @@ constexpr std::array<Color, 10> STAR_COLORS = {{
     return false;
 }
 
+[[nodiscard]] std::string truncateToWidth(McFont *font, std::string_view text, f32 maxWidth) {
+    if(font == nullptr || maxWidth <= 8.f) return {};
+    std::string full{text};
+    if(font->getStringWidth(full) <= maxWidth) return full;
+    const f32 ellipsisW = font->getStringWidth("...");
+    if(ellipsisW >= maxWidth) return "...";
+    size_t lo = 0;
+    size_t hi = full.size();
+    while(lo < hi) {
+        const size_t mid = lo + (hi - lo + 1) / 2;
+        if(font->getStringWidth(full.substr(0, mid)) + ellipsisW <= maxWidth) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    return full.substr(0, lo) + "...";
+}
+
 void drawDifficultySpreadChart(f32 x, f32 y, f32 w, f32 h, const std::array<u32, 10> &spread, f32 scale,
                                std::string_view caption) {
     g->setColor(CHART_BG);
@@ -99,15 +118,16 @@ void drawDifficultySpreadChart(f32 x, f32 y, f32 w, f32 h, const std::array<u32,
         if(v > maxVal) maxVal = v;
     }
 
-    const f32 padX = std::round(8.f * scale);
-    const f32 topPad = std::round(6.f * scale);
-    const f32 labelH = std::round(14.f * scale);
-    const f32 captionH = caption.empty() ? 0.f : std::round(14.f * scale);
+    const f32 padX = std::round(10.f * scale);
+    const f32 topPad = std::round(8.f * scale);
+    const f32 labelGap = std::round(4.f * scale);
+    const f32 labelH = std::round(15.f * scale);
+    const f32 captionH = caption.empty() ? 0.f : std::round(16.f * scale);
     const f32 barsY = y + topPad;
-    const f32 barsH = std::max(8.f * scale, h - topPad - labelH - captionH - std::round(4.f * scale));
+    const f32 barsH = std::max(8.f * scale, h - topPad - labelGap - labelH - captionH - std::round(4.f * scale));
     const f32 availW = std::max(20.f, w - padX * 2.f);
     const f32 slotW = availW / 10.f;
-    const f32 barW = std::max(3.f * scale, slotW - std::round(4.f * scale));
+    const f32 barW = std::max(4.f * scale, slotW - std::round(6.f * scale));
 
     for(size_t i = 0; i < 10; ++i) {
         const f32 bx = x + padX + static_cast<f32>(i) * slotW + (slotW - barW) * 0.5f;
@@ -123,7 +143,7 @@ void drawDifficultySpreadChart(f32 x, f32 y, f32 w, f32 h, const std::array<u32,
         const f32 lw = font->getStringWidth(lbl);
         g->setColor(TEXT_MUTED);
         g->pushTransform();
-        g->translate(bx + (barW - lw) * 0.5f, barsY + barsH + labelH * 0.85f);
+        g->translate(bx + (barW - lw) * 0.5f, barsY + barsH + labelGap + font->getHeight());
         g->drawString(font, lbl);
         g->popTransform();
     }
@@ -133,7 +153,7 @@ void drawDifficultySpreadChart(f32 x, f32 y, f32 w, f32 h, const std::array<u32,
         const f32 cw = font->getStringWidth(capStr);
         g->setColor(TEXT_MUTED);
         g->pushTransform();
-        g->translate(x + (w - cw) * 0.5f, y + h - std::round(3.f * scale));
+        g->translate(x + (w - cw) * 0.5f, y + h - std::round(4.f * scale));
         g->drawString(font, capStr);
         g->popTransform();
     }
@@ -153,15 +173,16 @@ void drawBpmSpreadChart(f32 x, f32 y, f32 w, f32 h, const std::array<u32, 16> &s
         if(v > maxVal) maxVal = v;
     }
 
-    const f32 padX = std::round(8.f * scale);
-    const f32 topPad = std::round(6.f * scale);
-    const f32 labelH = std::round(14.f * scale);
-    const f32 captionH = caption.empty() ? 0.f : std::round(14.f * scale);
+    const f32 padX = std::round(10.f * scale);
+    const f32 topPad = std::round(8.f * scale);
+    const f32 labelGap = std::round(4.f * scale);
+    const f32 labelH = std::round(15.f * scale);
+    const f32 captionH = caption.empty() ? 0.f : std::round(16.f * scale);
     const f32 barsY = y + topPad;
-    const f32 barsH = std::max(8.f * scale, h - topPad - labelH - captionH - std::round(4.f * scale));
+    const f32 barsH = std::max(8.f * scale, h - topPad - labelGap - labelH - captionH - std::round(4.f * scale));
     const f32 availW = std::max(20.f, w - padX * 2.f);
     const f32 slotW = availW / 16.f;
-    const f32 barW = std::max(2.f * scale, slotW - std::round(3.f * scale));
+    const f32 barW = std::max(3.f * scale, slotW - std::round(5.f * scale));
 
     for(size_t i = 0; i < 16; ++i) {
         const f32 bx = x + padX + static_cast<f32>(i) * slotW + (slotW - barW) * 0.5f;
@@ -173,12 +194,12 @@ void drawBpmSpreadChart(f32 x, f32 y, f32 w, f32 h, const std::array<u32, 16> &s
         g->setColor(val == 0 ? ZERO_BAR_COL : ACCENT);
         g->fillRect(static_cast<int>(bx), static_cast<int>(by), static_cast<int>(barW), static_cast<int>(bh));
 
-        if(i % 3 == 0 || i == 15) {
+        if(i % 2 == 0 || i == 15) {
             const std::string lbl = std::to_string(150 + i * 10);
             const f32 lw = font->getStringWidth(lbl);
             g->setColor(TEXT_MUTED);
             g->pushTransform();
-            g->translate(bx + (barW - lw) * 0.5f, barsY + barsH + labelH * 0.85f);
+            g->translate(bx + (barW - lw) * 0.5f, barsY + barsH + labelGap + font->getHeight());
             g->drawString(font, lbl);
             g->popTransform();
         }
@@ -189,7 +210,7 @@ void drawBpmSpreadChart(f32 x, f32 y, f32 w, f32 h, const std::array<u32, 16> &s
         const f32 cw = font->getStringWidth(capStr);
         g->setColor(TEXT_MUTED);
         g->pushTransform();
-        g->translate(x + (w - cw) * 0.5f, y + h - std::round(3.f * scale));
+        g->translate(x + (w - cw) * 0.5f, y + h - std::round(4.f * scale));
         g->drawString(font, capStr);
         g->popTransform();
     }
@@ -222,16 +243,17 @@ class OsuCollectorCardButton final : public CBaseUIButton {
         McFont *bodyFont = engine->getDefaultFont();
         if(bodyFont == nullptr) return;
 
-        const f32 padX = std::round(10.f * scale);
-        const f32 padY = std::round(8.f * scale);
+        const f32 padX = std::round(12.f * scale);
+        const f32 padY = std::round(10.f * scale);
+        const f32 innerW = std::max(40.f, size.x - padX * 2.f);
 
         // 1. Top dark box (#090D16): 10-bar difficulty spread histogram
-        const f32 chartH = std::round(64.f * scale);
-        drawDifficultySpreadChart(pos.x + padX, pos.y + padY, size.x - padX * 2.f, chartH,
+        const f32 chartH = std::round(78.f * scale);
+        drawDifficultySpreadChart(pos.x + padX, pos.y + padY, innerW, chartH,
                                   this->collection.difficultySpread, scale, "difficulty spread");
 
         // 2. Stats row: compact mode counts on left + likes on right
-        const f32 statsY = pos.y + padY + chartH + std::round(6.f * scale);
+        const f32 statsY = pos.y + padY + chartH + std::round(8.f * scale);
         std::string modeSummary;
         auto appendMode = [&](std::string_view tag, u32 cnt) {
             if(cnt == 0) return;
@@ -246,33 +268,36 @@ class OsuCollectorCardButton final : public CBaseUIButton {
             modeSummary = tformat("{} maps", this->collection.beatmapCount);
         }
 
+        const std::string likesText = tformat("{} likes", this->collection.favourites);
+        const f32 likesW = bodyFont->getStringWidth(likesText);
+        const f32 likesX = pos.x + size.x - padX - likesW;
+        const f32 modeMaxW = std::max(24.f, likesX - (pos.x + padX) - std::round(10.f * scale));
+
         g->setColor(TEXT_MUTED);
         g->pushTransform();
         g->translate(pos.x + padX, statsY + bodyFont->getHeight());
-        g->drawString(bodyFont, OsuCollector::truncateAscii(modeSummary, 24));
+        g->drawString(bodyFont, truncateToWidth(bodyFont, modeSummary, modeMaxW));
         g->popTransform();
 
-        const std::string likesText = tformat("{} likes", this->collection.favourites);
-        const f32 likesW = bodyFont->getStringWidth(likesText);
         g->setColor(rgb(0xf472b6));
         g->pushTransform();
-        g->translate(pos.x + size.x - padX - likesW, statsY + bodyFont->getHeight());
+        g->translate(likesX, statsY + bodyFont->getHeight());
         g->drawString(bodyFont, likesText);
         g->popTransform();
 
         // 3. Title + 1-line description
-        const f32 titleY = statsY + std::round(18.f * scale);
-        const std::string titleText = OsuCollector::truncateAscii(this->collection.name, 26);
+        const f32 titleY = statsY + std::round(22.f * scale);
+        const std::string titleText = truncateToWidth(bodyFont, this->collection.name, innerW);
         g->setColor(TEXT_MAIN);
         g->pushTransform();
         g->translate(pos.x + padX, titleY + bodyFont->getHeight());
         g->drawString(bodyFont, titleText);
         g->popTransform();
 
-        const f32 descY = titleY + std::round(18.f * scale);
+        const f32 descY = titleY + std::round(20.f * scale);
         const std::string desc = this->collection.description.empty()
                                      ? std::string("no description")
-                                     : OsuCollector::truncateAscii(this->collection.description, 32);
+                                     : truncateToWidth(bodyFont, this->collection.description, innerW);
         g->setColor(TEXT_MUTED);
         g->pushTransform();
         g->translate(pos.x + padX, descY + bodyFont->getHeight());
@@ -281,22 +306,22 @@ class OsuCollectorCardButton final : public CBaseUIButton {
 
         // 4. Footer: uploader + #rank on left, + Add / Merge pill on right
         const std::string btnText = _("+ Add / Merge");
-        const f32 btnW = bodyFont->getStringWidth(btnText) + std::round(16.f * scale);
-        const f32 btnH = std::round(24.f * scale);
+        const f32 btnW = bodyFont->getStringWidth(btnText) + std::round(18.f * scale);
+        const f32 btnH = std::round(26.f * scale);
         const f32 btnX = pos.x + size.x - padX - btnW;
         const f32 btnY = pos.y + size.y - padY - btnH;
 
-        const std::string uploaderName = OsuCollector::truncateAscii(
-            this->collection.uploader.empty() ? std::string_view{_("unknown")} : std::string_view{this->collection.uploader},
-            14);
-        const std::string uploaderText =
+        const std::string rawUploader =
+            this->collection.uploader.empty() ? std::string{_("unknown")} : this->collection.uploader;
+        const std::string fullUploader =
             this->collection.uploaderRank > 0
-                ? fmt::format("{} #{}", uploaderName, this->collection.uploaderRank)
-                : uploaderName;
+                ? fmt::format("{} #{}", rawUploader, this->collection.uploaderRank)
+                : rawUploader;
+        const f32 uploaderMaxW = std::max(24.f, btnX - (pos.x + padX) - std::round(10.f * scale));
         g->setColor(ACCENT);
         g->pushTransform();
-        g->translate(pos.x + padX, btnY + bodyFont->getHeight() + std::round(4.f * scale));
-        g->drawString(bodyFont, uploaderText);
+        g->translate(pos.x + padX, btnY + bodyFont->getHeight() + std::round(5.f * scale));
+        g->drawString(bodyFont, truncateToWidth(bodyFont, fullUploader, uploaderMaxW));
         g->popTransform();
 
         Color btnBg = rgb(0x273244);
@@ -308,7 +333,7 @@ class OsuCollectorCardButton final : public CBaseUIButton {
                            static_cast<int>(btnH), static_cast<int>(btnH * 0.5f));
         g->setColor(this->ready ? TEXT_MAIN : TEXT_MUTED);
         g->pushTransform();
-        g->translate(btnX + std::round(8.f * scale), btnY + bodyFont->getHeight() + std::round(4.f * scale));
+        g->translate(btnX + std::round(9.f * scale), btnY + bodyFont->getHeight() + std::round(5.f * scale));
         g->drawString(bodyFont, btnText);
         g->popTransform();
     }
@@ -319,11 +344,11 @@ class OsuCollectorCardButton final : public CBaseUIButton {
         const vec2 pos = this->getPos();
         const vec2 size = this->getSize();
         const f32 scale = Osu::getUIScale();
-        const f32 padX = std::round(10.f * scale);
-        const f32 padY = std::round(8.f * scale);
+        const f32 padX = std::round(12.f * scale);
+        const f32 padY = std::round(10.f * scale);
         const std::string btnText = _("+ Add / Merge");
-        const f32 btnW = bodyFont->getStringWidth(btnText) + std::round(16.f * scale);
-        const f32 btnH = std::round(24.f * scale);
+        const f32 btnW = bodyFont->getStringWidth(btnText) + std::round(18.f * scale);
+        const f32 btnH = std::round(26.f * scale);
         const f32 btnX = pos.x + size.x - padX - btnW;
         const f32 btnY = pos.y + size.y - padY - btnH;
         const vec2 m = mouse->getPos();
@@ -415,10 +440,11 @@ class OsuCollectorBeatmapRow final : public CBaseUIButton {
         g->popTransform();
 
         // Left line 1: Artist - Title
-        const std::string titleLine = OsuCollector::truncateAscii(
+        const f32 textMaxW = std::max(40.f, pillX - (pos.x + padX) - std::round(12.f * scale));
+        const std::string rawTitle =
             fmt::format("{} - {}", this->beatmap.artist.empty() ? "Unknown" : this->beatmap.artist,
-                        this->beatmap.title.empty() ? "Unknown" : this->beatmap.title),
-            44);
+                        this->beatmap.title.empty() ? "Unknown" : this->beatmap.title);
+        const std::string titleLine = truncateToWidth(bodyFont, rawTitle, textMaxW);
         g->setColor(TEXT_MAIN);
         g->pushTransform();
         g->translate(pos.x + padX, pos.y + padY + bodyFont->getHeight());
@@ -426,20 +452,21 @@ class OsuCollectorBeatmapRow final : public CBaseUIButton {
         g->popTransform();
 
         // Left line 2: [Version] by Creator | colored star badge | BPM
-        const std::string versionStr =
-            OsuCollector::truncateAscii(this->beatmap.version.empty() ? "Normal" : this->beatmap.version, 20);
-        const std::string creator =
-            OsuCollector::truncateAscii(this->beatmap.creator.empty() ? "unknown" : this->beatmap.creator, 14);
-        const std::string subLine = fmt::format("[{}] by {}", versionStr, creator);
-        const f32 line2Y = pos.y + padY + std::round(20.f * scale) + bodyFont->getHeight();
+        const std::string starText = fmt::format("{:.2f}*", this->beatmap.stars);
+        const std::string bpmText = fmt::format("{:.0f} BPM", this->beatmap.bpm);
+        const f32 metricsW = bodyFont->getStringWidth(starText) + bodyFont->getStringWidth(bpmText) + std::round(26.f * scale);
+        const std::string rawSub = fmt::format("[{}] by {}",
+                                               this->beatmap.version.empty() ? "Normal" : this->beatmap.version,
+                                               this->beatmap.creator.empty() ? "unknown" : this->beatmap.creator);
+        const std::string subLine = truncateToWidth(bodyFont, rawSub, std::max(40.f, textMaxW - metricsW));
+        const f32 line2Y = pos.y + padY + std::round(22.f * scale) + bodyFont->getHeight();
         g->setColor(TEXT_MUTED);
         g->pushTransform();
         g->translate(pos.x + padX, line2Y);
         g->drawString(bodyFont, subLine);
         g->popTransform();
 
-        const f32 starX = pos.x + padX + bodyFont->getStringWidth(subLine) + std::round(10.f * scale);
-        const std::string starText = fmt::format("{:.2f}*", this->beatmap.stars);
+        const f32 starX = pos.x + padX + bodyFont->getStringWidth(subLine) + std::round(12.f * scale);
         if(starX + bodyFont->getStringWidth(starText) + std::round(8.f * scale) < pillX) {
             g->setColor(starColorForRating(this->beatmap.stars));
             g->pushTransform();
@@ -447,8 +474,7 @@ class OsuCollectorBeatmapRow final : public CBaseUIButton {
             g->drawString(bodyFont, starText);
             g->popTransform();
 
-            const f32 bpmX = starX + bodyFont->getStringWidth(starText) + std::round(8.f * scale);
-            const std::string bpmText = fmt::format("{:.0f} BPM", this->beatmap.bpm);
+            const f32 bpmX = starX + bodyFont->getStringWidth(starText) + std::round(10.f * scale);
             if(bpmX + bodyFont->getStringWidth(bpmText) < pillX) {
                 g->setColor(ACCENT);
                 g->pushTransform();
@@ -1303,29 +1329,33 @@ void OsuCollectorScreen::updateLayout() {
     const OsuCollector::LayoutMetrics m = OsuCollector::computeLayout(size.x, size.y, scale);
     this->setSize(size);
 
-    const f32 brandW = std::round(std::clamp(m.maxW * 0.14f, 110.f * scale, 155.f * scale));
-    const f32 backW = std::round(std::clamp(m.maxW * 0.07f, 44.f * scale, 68.f * scale));
-    const f32 tabW = std::round(std::clamp(m.maxW * 0.075f, 48.f * scale, 72.f * scale));
-    const f32 modePillW = std::round(std::clamp(m.maxW * 0.055f, 36.f * scale, 56.f * scale));
-    const f32 smallGap = std::round(4.f * scale);
+    McFont *subTitleFont = osu->getSubTitleFont();
+    const f32 measuredBrandW = subTitleFont != nullptr ? subTitleFont->getStringWidth(_("osu!Collector")) + std::round(24.f * scale)
+                                                       : std::round(170.f * scale);
+    const f32 brandW = std::round(std::clamp(measuredBrandW, 150.f * scale, 230.f * scale));
+    const f32 backW = std::round(std::clamp(m.maxW * 0.055f, 64.f * scale, 92.f * scale));
+    const f32 tabW = std::round(std::clamp(m.maxW * 0.065f, 70.f * scale, 96.f * scale));
+    const f32 modePillW = std::round(std::clamp(m.maxW * 0.048f, 52.f * scale, 72.f * scale));
+    const f32 modeOsuW = std::round(std::clamp(m.maxW * 0.062f, 68.f * scale, 92.f * scale));
+    const f32 smallGap = std::round(6.f * scale);
 
-    this->titleLabel->setRelPos(m.padX, std::round((m.headerH - 34.f * scale) * 0.5f));
-    this->titleLabel->setSize(brandW, std::round(34.f * scale));
+    this->titleLabel->setRelPos(m.padX, std::round((m.headerH - 36.f * scale) * 0.5f));
+    this->titleLabel->setSize(brandW, std::round(36.f * scale));
 
-    f32 curX = m.padX + brandW + smallGap;
+    f32 curX = m.padX + brandW + m.gap;
     this->popularButton->setRelPos(curX, m.tabY);
     this->popularButton->setSize(tabW, m.controlH);
     curX += tabW + smallGap;
     this->recentButton->setRelPos(curX, m.tabY);
     this->recentButton->setSize(tabW, m.controlH);
-    curX += tabW + m.gap;
+    curX += tabW + m.gap * 1.5f;
 
     this->modeAllBtn->setRelPos(curX, m.tabY);
     this->modeAllBtn->setSize(modePillW, m.controlH);
     curX += modePillW + smallGap;
     this->modeOsuBtn->setRelPos(curX, m.tabY);
-    this->modeOsuBtn->setSize(modePillW, m.controlH);
-    curX += modePillW + smallGap;
+    this->modeOsuBtn->setSize(modeOsuW, m.controlH);
+    curX += modeOsuW + smallGap;
     this->modeTaikoBtn->setRelPos(curX, m.tabY);
     this->modeTaikoBtn->setSize(modePillW, m.controlH);
     curX += modePillW + smallGap;
@@ -1334,10 +1364,10 @@ void OsuCollectorScreen::updateLayout() {
     curX += modePillW + smallGap;
     this->modeFruitsBtn->setRelPos(curX, m.tabY);
     this->modeFruitsBtn->setSize(modePillW, m.controlH);
-    curX += modePillW + m.gap;
+    curX += modePillW + m.gap * 1.5f;
 
     this->searchButton->setVisible(false);
-    const f32 searchW = std::max(40.f * scale, m.padX + m.maxW - curX - m.submitW - backW - smallGap * 2.f);
+    const f32 searchW = std::max(60.f * scale, m.padX + m.maxW - curX - m.submitW - backW - smallGap * 2.f);
     this->searchTextbox->setRelPos(curX, m.tabY);
     this->searchTextbox->setSize(searchW, m.controlH);
     this->searchSubmitButton->setRelPos(curX + searchW + smallGap, m.tabY);
@@ -1369,50 +1399,51 @@ void OsuCollectorScreen::updateLayout() {
         ++visIdx;
     }
 
-    const f32 loadMoreW = std::round(std::clamp(m.maxW * 0.25f, 140.f * scale, 240.f * scale));
+    const f32 loadMoreW = std::round(std::clamp(m.maxW * 0.2f, 160.f * scale, 260.f * scale));
     this->loadMoreButton->setRelPos(m.padX + std::round((m.maxW - loadMoreW) * 0.5f), m.loadMoreY);
     this->loadMoreButton->setSize(loadMoreW, m.controlH);
 
     // Detail view layout
-    const f32 detailBackW = std::round(std::clamp(m.maxW * 0.22f, 160.f * scale, 230.f * scale));
+    const f32 detailBackW = std::round(std::clamp(m.maxW * 0.16f, 175.f * scale, 240.f * scale));
     this->detailBackBtn->setRelPos(m.padX, m.tabY);
     this->detailBackBtn->setSize(detailBackW, m.controlH);
 
-    const f32 summaryCardY = m.headerH + std::round(10.f * scale);
-    const f32 summaryCardH = std::round(128.f * scale);
-    const f32 chartPanelY = summaryCardY + summaryCardH + std::round(10.f * scale);
-    const f32 chartPanelH = std::round(96.f * scale);
-    const f32 filterY = chartPanelY + chartPanelH + std::round(10.f * scale);
+    const f32 summaryCardY = m.headerH + std::round(12.f * scale);
+    const f32 summaryCardH = std::round(144.f * scale);
+    const f32 chartPanelY = summaryCardY + summaryCardH + std::round(12.f * scale);
+    const f32 chartPanelH = std::round(118.f * scale);
+    const f32 filterY = chartPanelY + chartPanelH + std::round(12.f * scale);
 
     if(this->viewMode == ViewMode::DETAIL) {
-        const f32 actionPad = std::round(14.f * scale);
-        const f32 rightColW = std::round(std::clamp(m.maxW * 0.28f, 190.f * scale, 280.f * scale));
+        const f32 actionPad = std::round(16.f * scale);
+        const f32 rightColW = std::round(std::clamp(m.maxW * 0.22f, 220.f * scale, 320.f * scale));
         const f32 rightColX = m.padX + m.maxW - actionPad - rightColW;
-        const f32 leftColW = std::max(140.f, rightColX - m.padX - actionPad * 2.f);
+        const f32 leftColW = std::max(180.f, rightColX - m.padX - actionPad * 2.f);
 
         this->detailDownloadBtn->setRelPos(rightColX, summaryCardY + actionPad);
         this->detailDownloadBtn->setSize(rightColW, m.controlH);
         this->detailMergeBtn->setRelPos(rightColX, summaryCardY + actionPad + m.controlH + m.gap);
         this->detailMergeBtn->setSize(rightColW, m.controlH);
 
-        this->destinationButton->setRelPos(m.padX + actionPad, summaryCardY + summaryCardH - m.controlH - std::round(10.f * scale));
-        this->destinationButton->setSize(std::min(leftColW, std::round(360.f * scale)), m.controlH);
-        this->statusLabel->setRelPos(m.padX + actionPad, summaryCardY + std::round(64.f * scale));
-        this->statusLabel->setSize(leftColW, std::round(20.f * scale));
+        this->destinationButton->setRelPos(m.padX + actionPad, summaryCardY + summaryCardH - m.controlH - std::round(12.f * scale));
+        this->destinationButton->setSize(std::min(leftColW, std::round(480.f * scale)), m.controlH);
+        this->statusLabel->setRelPos(m.padX + actionPad, summaryCardY + std::round(70.f * scale));
+        this->statusLabel->setSize(leftColW, std::round(22.f * scale));
     }
 
-    this->detailFilterTextbox->setRelPos(m.padX, filterY);
-    this->detailFilterTextbox->setSize(m.maxW, m.controlH);
+    const f32 filterLabelW = std::round(112.f * scale);
+    this->detailFilterTextbox->setRelPos(m.padX + filterLabelW, filterY);
+    this->detailFilterTextbox->setSize(std::max(100.f, m.maxW - filterLabelW), m.controlH);
 
-    const f32 detailListY = filterY + m.controlH + std::round(8.f * scale);
+    const f32 detailListY = filterY + m.controlH + std::round(10.f * scale);
     const f32 detailListH = Mc::max(m.controlH, m.loadMoreY - m.gap - detailListY);
     this->detailScrollView->setRelPos(m.padX, detailListY);
     this->detailScrollView->setSize(m.maxW, detailListH);
 
-    const u32 detailCols = (m.maxW >= 980.f) ? 2u : 1u;
-    const f32 detailRowGap = std::round(8.f * scale);
+    const u32 detailCols = (m.maxW >= 960.f) ? 2u : 1u;
+    const f32 detailRowGap = std::round(10.f * scale);
     const f32 detailRowW = (detailCols == 2u) ? std::floor((availW - detailRowGap) * 0.5f) : availW;
-    const f32 detailRowH = std::round(58.f * scale);
+    const f32 detailRowH = std::round(64.f * scale);
     size_t detailVisIdx = 0;
     for(size_t i = 0; i < this->detailMaps.size() && i < this->detailRowButtons.size(); ++i) {
         if(!this->detailRowButtons[i]->isVisible()) continue;
@@ -1440,7 +1471,8 @@ void OsuCollectorScreen::draw() {
     if(!this->bVisible) return;
     const vec2 size = osu->getVirtScreenSize();
     const f32 scale = Osu::getUIScale();
-    const f32 headerH = std::round(60.f * scale);
+    const OsuCollector::LayoutMetrics m = OsuCollector::computeLayout(size.x, size.y, scale);
+    const f32 headerH = m.headerH;
     g->setColor(SCREEN_BG);
     g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = 0.f, .width = size.x, .height = size.y});
     g->setColor(HEADER_BG);
@@ -1449,13 +1481,12 @@ void OsuCollectorScreen::draw() {
     g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = headerH - 1.f, .width = size.x, .height = 1.f});
 
     if(this->viewMode == ViewMode::DETAIL) {
-        const OsuCollector::LayoutMetrics m = OsuCollector::computeLayout(size.x, size.y, scale);
         McFont *titleFont = osu->getSubTitleFont();
         McFont *bodyFont = engine->getDefaultFont();
         if(titleFont != nullptr && bodyFont != nullptr) {
-            const f32 detailBackW = std::round(std::clamp(m.maxW * 0.22f, 160.f * scale, 230.f * scale));
+            const f32 detailBackW = std::round(std::clamp(m.maxW * 0.16f, 175.f * scale, 240.f * scale));
             const f32 titleX = m.padX + detailBackW + m.gap * 2.f;
-            const std::string title = OsuCollector::truncateAscii(this->activeSummary.name, 48);
+            const std::string title = OsuCollector::truncateAscii(this->activeSummary.name, 64);
             g->setColor(TEXT_MAIN);
             g->pushTransform();
             g->translate(titleX, std::round((headerH + titleFont->getHeight() * 0.7f) * 0.5f));
@@ -1463,8 +1494,8 @@ void OsuCollectorScreen::draw() {
             g->popTransform();
 
             const std::string likesText = tformat("{} likes", this->activeSummary.favourites);
-            const f32 likesW = bodyFont->getStringWidth(likesText) + std::round(16.f * scale);
-            const f32 pillH = std::round(22.f * scale);
+            const f32 likesW = bodyFont->getStringWidth(likesText) + std::round(18.f * scale);
+            const f32 pillH = std::round(24.f * scale);
             const f32 likesX = m.padX + m.maxW - likesW;
             const f32 likesY = std::round((headerH - pillH) * 0.5f);
             g->setColor(rgba(236, 72, 153, 38));
@@ -1472,13 +1503,13 @@ void OsuCollectorScreen::draw() {
                                static_cast<int>(pillH), static_cast<int>(pillH * 0.5f));
             g->setColor(rgb(0xf472b6));
             g->pushTransform();
-            g->translate(likesX + std::round(8.f * scale), likesY + bodyFont->getHeight() + std::round(3.f * scale));
+            g->translate(likesX + std::round(9.f * scale), likesY + bodyFont->getHeight() + std::round(4.f * scale));
             g->drawString(bodyFont, likesText);
             g->popTransform();
 
             // Summary & Actions card (2-column split)
-            const f32 summaryCardY = m.headerH + std::round(10.f * scale);
-            const f32 summaryCardH = std::round(128.f * scale);
+            const f32 summaryCardY = m.headerH + std::round(12.f * scale);
+            const f32 summaryCardH = std::round(144.f * scale);
             g->setColor(PANEL_BG);
             g->fillRoundedRect(static_cast<int>(m.padX), static_cast<int>(summaryCardY), static_cast<int>(m.maxW),
                                static_cast<int>(summaryCardH), static_cast<int>(std::round(8.f * scale)));
@@ -1486,7 +1517,10 @@ void OsuCollectorScreen::draw() {
             g->drawRoundedRect(static_cast<int>(m.padX), static_cast<int>(summaryCardY), static_cast<int>(m.maxW),
                                static_cast<int>(summaryCardH), static_cast<int>(std::round(8.f * scale)));
 
-            const f32 cardPadX = m.padX + std::round(14.f * scale);
+            const f32 actionPad = std::round(16.f * scale);
+            const f32 cardPadX = m.padX + actionPad;
+            const f32 rightColW = std::round(std::clamp(m.maxW * 0.22f, 220.f * scale, 320.f * scale));
+            const f32 leftMaxW = std::max(180.f, m.maxW - rightColW - actionPad * 3.f);
             const std::string &rawUploader =
                 (this->activeDetail.has_value() && !this->activeDetail->uploader.empty())
                     ? this->activeDetail->uploader
@@ -1496,7 +1530,7 @@ void OsuCollectorScreen::draw() {
                     ? this->activeDetail->uploaderRank
                     : this->activeSummary.uploaderRank;
             const std::string uploader =
-                OsuCollector::truncateAscii(rawUploader.empty() ? "unknown" : rawUploader, 24);
+                OsuCollector::truncateAscii(rawUploader.empty() ? "unknown" : rawUploader, 32);
             const std::string uploaderRankStr =
                 rankVal > 0 ? fmt::format("by {} #{}", uploader, rankVal) : fmt::format("by {}", uploader);
             const u32 osuCnt = (this->activeDetail.has_value() &&
@@ -1529,28 +1563,27 @@ void OsuCollectorScreen::draw() {
 
             g->setColor(ACCENT);
             g->pushTransform();
-            g->translate(cardPadX, summaryCardY + std::round(10.f * scale) + bodyFont->getHeight());
-            g->drawString(bodyFont, fmt::format("{}  |  {}", uploaderRankStr, modeBreakdown));
+            g->translate(cardPadX, summaryCardY + std::round(12.f * scale) + bodyFont->getHeight());
+            g->drawString(bodyFont, truncateToWidth(bodyFont, fmt::format("{}  |  {}", uploaderRankStr, modeBreakdown), leftMaxW));
             g->popTransform();
 
             g->setColor(TEXT_MAIN);
             g->pushTransform();
-            g->translate(cardPadX, summaryCardY + std::round(28.f * scale) + bodyFont->getHeight());
-            g->drawString(bodyFont, ownershipStr);
+            g->translate(cardPadX, summaryCardY + std::round(32.f * scale) + bodyFont->getHeight());
+            g->drawString(bodyFont, truncateToWidth(bodyFont, ownershipStr, leftMaxW));
             g->popTransform();
 
             if(!this->activeSummary.description.empty()) {
-                const std::string desc = OsuCollector::truncateAscii(this->activeSummary.description, 88);
                 g->setColor(TEXT_MUTED);
                 g->pushTransform();
-                g->translate(cardPadX, summaryCardY + std::round(46.f * scale) + bodyFont->getHeight());
-                g->drawString(bodyFont, desc);
+                g->translate(cardPadX, summaryCardY + std::round(51.f * scale) + bodyFont->getHeight());
+                g->drawString(bodyFont, truncateToWidth(bodyFont, this->activeSummary.description, leftMaxW));
                 g->popTransform();
             }
 
             // Two side-by-side histogram panels: Star Rating Spread & BPM Spread
-            const f32 chartPanelY = summaryCardY + summaryCardH + std::round(10.f * scale);
-            const f32 chartPanelH = std::round(96.f * scale);
+            const f32 chartPanelY = summaryCardY + summaryCardH + std::round(12.f * scale);
+            const f32 chartPanelH = std::round(118.f * scale);
             const f32 halfW = std::floor((m.maxW - m.gap) * 0.5f);
             const auto &starSpread = this->activeDetail.has_value() ? this->activeDetail->difficultySpread
                                                                     : this->activeSummary.difficultySpread;
@@ -1559,6 +1592,14 @@ void OsuCollectorScreen::draw() {
             drawDifficultySpreadChart(m.padX, chartPanelY, halfW, chartPanelH, starSpread, scale,
                                       "Star Rating Spread");
             drawBpmSpreadChart(m.padX + halfW + m.gap, chartPanelY, halfW, chartPanelH, bpmSpread, scale, "BPM Spread");
+
+            // Label next to beatmap search textbox
+            const f32 filterY = chartPanelY + chartPanelH + std::round(12.f * scale);
+            g->setColor(TEXT_MUTED);
+            g->pushTransform();
+            g->translate(m.padX, filterY + std::round((m.controlH + bodyFont->getHeight()) * 0.5f) - std::round(2.f * scale));
+            g->drawString(bodyFont, _("Filter maps:"));
+            g->popTransform();
         }
     }
 

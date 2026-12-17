@@ -2420,7 +2420,7 @@ index 0e0d422..b97fb03 100644
 +        &cv::ar_override, &cv::ar_override_lock, &cv::ar_overridenegative,
 +        &cv::od_override, &cv::od_override_lock,
 +        &cv::cs_override, &cv::cs_overridenegative,
-+        &cv::hp_override,
++        &cv::hp_override, &cv::speed_override,
 +    };
 +
 +    for(auto *cvar : to_unprotect) {
