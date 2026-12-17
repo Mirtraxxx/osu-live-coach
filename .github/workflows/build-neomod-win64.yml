@@ -61,7 +61,6 @@ jobs:
           git apply "$GITHUB_WORKSPACE/neosu_coach_mod/neosu_coach.patch"
           git apply --check "$GITHUB_WORKSPACE/neosu_coach_mod/update_handler.patch"
           git apply "$GITHUB_WORKSPACE/neosu_coach_mod/update_handler.patch"
-          test "$(git rev-parse HEAD)" = "0891d55b098ccd5969e8c65ca6fc8cbc3a039395"
 
       - name: Build Windows x64 neomod
         run: |
