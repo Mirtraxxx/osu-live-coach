@@ -1,0 +1,147 @@
+name: Build DesgracadaoOsu Windows x64
+
+on:
+  push:
+    paths:
+      - "neosu_coach_mod/**"
+      - ".github/workflows/build-neomod-win64.yml"
+  pull_request:
+    paths:
+      - "neosu_coach_mod/**"
+      - ".github/workflows/build-neomod-win64.yml"
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish GitHub Release for auto-updater"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  LLVM_MINGW_VERSION: 20261020
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: archlinux:multilib-devel
+    outputs:
+      app_version: ${{ steps.package.outputs.app_version }}
+      build_ts: ${{ steps.package.outputs.build_ts }}
+    defaults:
+      run:
+        working-directory: neomod
+    steps:
+      - uses: actions/checkout@v6.0.1
+
+      - name: Check out pinned neomod source
+        uses: actions/checkout@v6.0.1
+        with:
+          repository: neomodnet/neomod
+          ref: 0891d55b098ccd5969e8c65ca6fc8cbc3a039395
+          path: neomod
+          fetch-depth: 1
+
+      - name: Install upstream Windows cross-build dependencies
+        run: |
+          pacman -Syu --noconfirm libx11 libxi glu \
+            libjpeg-turbo libglvnd sdl3 zlib wget python \
+            cmake meson nasm git autoconf automake libtool autoconf-archive \
+            mingw-w64-gcc ccache unzip wine freetype2 curl shaderc spirv-cross
+          mkdir -p /opt/llvm-mingw
+          wget -qO /opt/llvm-mingw/llvm-mingw.tar.xz \
+            "https://github.com/mstorsjo/llvm-mingw/releases/download/${LLVM_MINGW_VERSION}/llvm-mingw-${LLVM_MINGW_VERSION}-ucrt-ubuntu-22.04-x86_64.tar.xz"
+          tar xf /opt/llvm-mingw/llvm-mingw.tar.xz -C /opt/llvm-mingw --strip-components=1
+
+      - name: Overlay coach sources and apply integration patches
+        run: |
+          cp -a "$GITHUB_WORKSPACE/neosu_coach_mod/src/." src/
+          git apply --check "$GITHUB_WORKSPACE/neosu_coach_mod/neosu_coach.patch"
+          git apply "$GITHUB_WORKSPACE/neosu_coach_mod/neosu_coach.patch"
+          git apply --check "$GITHUB_WORKSPACE/neosu_coach_mod/update_handler.patch"
+          git apply "$GITHUB_WORKSPACE/neosu_coach_mod/update_handler.patch"
+          test "$(git rev-parse HEAD)" = "0891d55b098ccd5969e8c65ca6fc8cbc3a039395"
+
+      - name: Build Windows x64 neomod
+        run: |
+          ./autogen.sh
+          mkdir -p build-out/build
+          cd build-out
+          export PATH="/opt/llvm-mingw/bin:$PATH"
+          export MAKEFLAGS="-j$(nproc)"
+          ../configure --disable-tests --enable-clang \
+            --with-audio="bass,soloud" \
+            --with-renderer="opengl,dx11,sdlgpu" \
+            --host=x86_64-w64-mingw32
+          make install
+
+      - name: Package portable release and updater metadata
+        id: package
+        run: |
+          EXE_PATH="$(find build-out/dist -name neomod.exe -print -quit)"
+          test -n "$EXE_PATH"
+          DIST_DIR="$(dirname "$EXE_PATH")"
+          APP_VERSION="$(sed -n 's/^PACKAGE_VERSION = //p' build-out/Makefile | head -n 1)"
+          BUILD_TS="$(sed -n 's/^BUILD_TIMESTAMP = //p' build-out/Makefile | head -n 1)"
+          PKG_NAME="$(sed -n 's/^PACKAGE_NAME = //p' build-out/Makefile | head -n 1)"
+          test -n "$APP_VERSION"
+          test -n "$BUILD_TS"
+          test -n "$PKG_NAME"
+          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_ts=$BUILD_TS" >> "$GITHUB_OUTPUT"
+
+          python3 "$GITHUB_WORKSPACE/neosu_coach_mod/scripts/package_release.py" \
+            --dist "$DIST_DIR" \
+            --output-dir "$GITHUB_WORKSPACE/release-assets" \
+            --version "$APP_VERSION" \
+            --build-timestamp "$BUILD_TS" \
+            --package-name "$PKG_NAME" \
+            --os-name win-x64
+
+          test -f "$GITHUB_WORKSPACE/release-assets/DesgracadaoOsu-win64.zip"
+          test -f "$GITHUB_WORKSPACE/release-assets/latest-version-win-x64.txt"
+          cat "$GITHUB_WORKSPACE/release-assets/latest-version-win-x64.txt"
+
+          # Verify portable config defaults inside archive
+          unzip -p "$GITHUB_WORKSPACE/release-assets/DesgracadaoOsu-win64.zip" "${PKG_NAME}/cfg/underride.cfg" > /tmp/check_underride.cfg
+          ! grep -E 'D:/Games/Osu|name Mirtrax|mp_autologin 1' /tmp/check_underride.cfg
+          grep -q '^auto_update 1$' /tmp/check_underride.cfg
+          grep -q '^mp_server desgracadaoosu.games$' /tmp/check_underride.cfg
+          grep -q '^coach_panel_enable 1$' /tmp/check_underride.cfg
+          grep -q '^coach_sync_replays_to_osu_folder 1$' /tmp/check_underride.cfg
+
+      - uses: actions/upload-artifact@v6.0.0
+        with:
+          name: DesgracadaoOsu-win64
+          path: release-assets
+
+  publish-release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+    permissions:
+      contents: write
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: DesgracadaoOsu-win64
+          path: release-assets
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ needs.build.outputs.app_version }}
+          BUILD_TS: ${{ needs.build.outputs.build_ts }}
+        run: |
+          TAG="v${APP_VERSION}-${BUILD_TS}"
+          gh release create "$TAG" \
+            release-assets/DesgracadaoOsu-win64.zip \
+            release-assets/latest-version-win-x64.txt \
+            --repo "${{ github.repository }}" \
+            --title "DesgracadaoOsu! v${APP_VERSION} (${BUILD_TS})" \
+            --notes "Build Windows x64 do DesgracadaoOsu! (neomod + Live Coach + osu!Collector nativo + servidor padrao desgracadaoosu.games + auto-update via GitHub Releases)." \
+            --latest

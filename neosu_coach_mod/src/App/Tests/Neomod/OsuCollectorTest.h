@@ -1,0 +1,21 @@
+#pragma once
+
+#include "App.h"
+
+namespace Mc::Tests {
+
+class OsuCollectorTest final : public App {
+    NOCOPY_NOMOVE(OsuCollectorTest)
+   public:
+    OsuCollectorTest();
+    ~OsuCollectorTest() override = default;
+
+    void update() override;
+
+   private:
+    int passes{0};
+    int failures{0};
+    bool done{false};
+};
+
+}  // namespace Mc::Tests

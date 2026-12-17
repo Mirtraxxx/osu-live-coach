@@ -1,0 +1,176 @@
+--- a/src/App/Neomod/UpdateHandler.cpp
++++ b/src/App/Neomod/UpdateHandler.cpp
+@@ -86,12 +86,9 @@
+     return file.canWrite() && file.write(data) && file.commit();
+ }
+ 
+-// Runs in the background, and returns the update manifest. It is empty when the zip was downloaded.
+-// With a manifest, only the files that differ from the installed ones are downloaded, as blobs named by their hash.
+-// Every update also has a zip with every file. It is downloaded when there is no manifest, or when anything goes wrong
+-// with the blobs.
++// Downloads the verified full zip published with the custom GitHub Release.
+ std::optional<std::string> downloadUpdate(const std::string &baseUrl, const std::string &zipHash,
+-                                          const std::string &manifestHash, const Mc::Net::RequestOptions &options) {
++                                          const Mc::Net::RequestOptions &options) {
+     // the hash also differs when the file was replaced since the version check
+     const auto fetch = [&](const std::string &url, std::string_view hash) -> std::optional<std::vector<u8>> {
+         debugLog("UpdateHandler: Downloading {:s}", url);
+@@ -104,38 +101,12 @@
+         return std::move(response.body);
+     };
+ 
+-    if(!manifestHash.empty()) {
+-        std::string manifest;
+-        if(const auto data = fetch(baseUrl + ".manifest", manifestHash)) manifest.assign(data->begin(), data->end());
+-        const auto entries = parseManifest(manifest);
+-        bool downloaded = !entries.empty();
+-
+-        const std::string staging = Mc::Paths::cache() + "/update/";
+-        Environment::createDirectory(staging);
+-        for(const auto &entry : entries) {
+-            if(!downloaded) break;
+-            if(options.cancel_token.stop_requested()) return std::nullopt;
+-
+-            if(entry.kind == KIND::LINK || sha256FileHex(entry.path) == entry.hash) continue;
+-
+-            // already staged by an unfinished download, or for another file with the same content
+-            if(sha256FileHex(staging + entry.hash) == entry.hash) continue;
+-            const auto blob =
+-                fetch(fmt::format("https://" NEOMOD_DOMAIN "/update/blobs/{:s}.bin", entry.hash), entry.hash);
+-            downloaded = blob && writeFile(staging + entry.hash, *blob);
+-        }
+-        if(downloaded) {
+-            debugLog("UpdateHandler: Update finished successfully.");
+-            return manifest;
+-        }
+-    }
+-
+     const std::string zipPath = Mc::Paths::cache() + "/update.zip";
+     if(!zipHash.empty() && sha256FileHex(zipPath) == zipHash) {
+         debugLog("UpdateHandler: Update already downloaded (hash = {})", zipHash);
+         return std::string{};
+     }
+-    const auto zip = fetch(fmt::format("{:s}.zip?hash={:s}", baseUrl, zipHash), zipHash);
++    const auto zip = fetch(baseUrl + ".zip", zipHash);
+     if(!zip || !writeFile(zipPath, *zip)) return std::nullopt;
+ 
+     debugLog("UpdateHandler: Update finished successfully.");
+@@ -145,30 +116,20 @@
+ struct CheckResult {
+     UpdateHandler::STATUS status;
+     std::string manifest{};  // empty when the zip was downloaded
+-    bool supporterOnly{false};
+ };
+ 
+ // Runs in the background. It checks for a newer version, then downloads it.
+-CheckResult checkAndDownload(bool bleedingedge, bool force_update, const Mc::Net::RequestOptions &options,
++CheckResult checkAndDownload(bool force_update, const Mc::Net::RequestOptions &options,
+                              std::atomic<UpdateHandler::STATUS> &status) {
+-    std::string versionUrl = "https://" NEOMOD_DOMAIN;
+-    if(bleedingedge) {
+-        versionUrl.append("/bleedingedge/" OS_NAME ".txt");
+-    } else {
+-        versionUrl.append("/update/" OS_NAME "/latest-version.txt");
+-    }
++    const std::string versionUrl =
++        "https://github.com/Mirtraxxx/osu-live-coach/releases/latest/download/latest-version-" OS_NAME ".txt";
+ 
+     debugLog("UpdateHandler: Checking for a newer version from {}", versionUrl);
+ 
+     Mc::Net::RequestOptions versionOptions = options;
+     versionOptions.timeout = 10;
+     const auto response = networkHandler->httpRequestSynchronous(versionUrl, std::move(versionOptions));
+-    if(bleedingedge && response.response_code == 403) {
+-        debugLog("UpdateHandler: Bleeding edge updates are a supporter perk");
+-        return {STATUS_IDLE, {}, true};
+-    }
+-
+-    // the version, build timestamp, zip hash and manifest hash.
++    // Keep the four-field release descriptor compatible with the updater format; field four is empty for zip updates.
+     std::vector<std::string_view> lines = SString::split_newlines(response.text());
+     lines.resize(4);
+     const f32 latest_version = Parsing::strto<f32>(lines[0]);
+@@ -193,23 +154,24 @@
+     if constexpr(Env::cfg(OS::MAC)) {
+         // the app bundle is sealed by its code signature, so the in-place file replacement in installUpdate()
+         // can't work there (replacing the whole bundle is TODO); the main menu button opens the download page instead
+-        debugLog("UpdateHandler: v{:.2f} ({:d}) is available, get it from https://" NEOMOD_DOMAIN, latest_version,
++        debugLog("UpdateHandler: v{:.2f} ({:d}) is available from the custom GitHub Releases page", latest_version,
+                  latest_build_tms);
+         return {STATUS_MANUAL_UPDATE};
+     }
+ 
+-    std::string url;
+-    if(bleedingedge) {
+-        url = "https://" NEOMOD_DOMAIN "/bleedingedge/" OS_NAME;
+-    } else {
+-        url = fmt::format("https://" NEOMOD_DOMAIN "/update/" OS_NAME "/v{:.2f}", latest_version);
+-    }
++#if defined(_WIN32)
++    const std::string url =
++        "https://github.com/Mirtraxxx/osu-live-coach/releases/latest/download/DesgracadaoOsu-win64";
++#else
++    const std::string url =
++        "https://github.com/Mirtraxxx/osu-live-coach/releases/latest/download/DesgracadaoOsu-" OS_NAME;
++#endif
+ 
+     debugLog("UpdateHandler: Downloading latest update... (current v{:.2f} ({:d}), latest v{:.2f} ({:d}))",
+              cv::version.getFloat(), current_build_tms, latest_version, latest_build_tms);
+ 
+     status = STATUS_DOWNLOADING_UPDATE;
+-    auto manifest = downloadUpdate(url, std::string{lines[2]}, std::string{lines[3]}, options);
++    auto manifest = downloadUpdate(url, std::string{lines[2]}, options);
+     if(!manifest) return {STATUS_ERROR};
+     return {STATUS_DOWNLOAD_COMPLETE, std::move(*manifest)};
+ }
+@@ -403,17 +365,9 @@
+         return;
+     }
+ 
+-    // without a token, the server treats us like a client from before supporter tokens.
+-    // releases get checked until login brings one, then onSupporterToken() checks bleeding edge.
+-    const Account *account = Accounts::find(NEOMOD_DOMAIN);
+-    const std::string supporter_token = account ? account->supporter_token : "";
+-    this->checking_bleedingedge = cv::bleedingedge.getBool() && !supporter_token.empty();
+-    this->waiting_for_token = cv::bleedingedge.getBool() && !this->checking_bleedingedge;
+-    if(this->waiting_for_token) {
+-        debugLog("UpdateHandler: No supporter token yet, checking releases until login");
+-        this->force_after_token = force_update;
+-        force_update = false;
+-    }
++    // Both release streams are published by the custom project and are public GitHub assets.
++    this->checking_bleedingedge = cv::bleedingedge.getBool();
++    this->waiting_for_token = false;
+ 
+     Mc::Net::RequestOptions options{
+         .user_agent = BanchoState::user_agent,
+@@ -421,7 +375,6 @@
+         .connect_timeout = 10,
+         .flags = Mc::Net::RequestOptions::FOLLOW_REDIRECTS,
+     };
+-    options.headers["X-Supporter-Token"] = supporter_token;
+ 
+     // arm cancellation for this whole check -> download chain (see onBleedingEdgeChanged)
+     options.cancel_token = this->updating.token();
+@@ -429,19 +382,13 @@
+     this->status = STATUS_CHECKING_FOR_UPDATE;
+     this->updating.then_on_main(
+         this->updating.submit(
+-            [this, bleedingedge = this->checking_bleedingedge, force_update, options = std::move(options)] {
+-                return checkAndDownload(bleedingedge, force_update, options, this->status);
++            [this, force_update, options = std::move(options)] {
++                return checkAndDownload(force_update, options, this->status);
+             },
+             Lane::Background),
+         [this](CheckResult result) {
+             this->manifest = std::move(result.manifest);
+             this->status = result.status;
+-            if(result.supporterOnly) {
+-                // not a supporter (anymore): go back to the release stream
+-                ui->getNotificationOverlay()->addToast(_("Bleeding edge updates are a supporter perk."), ToastClr::ERROR);
+-                cv::bleedingedge.setValue(false, false);
+-                this->checkForUpdates(true);
+-            }
+         });
+ }
+ 
