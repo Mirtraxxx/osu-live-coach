@@ -52,22 +52,22 @@ class OsuColour {
     static inline constexpr Color RedDark = rgb(186, 0, 17);
     static inline constexpr Color RedDarker = rgb(127, 0, 11);
 
-    static inline constexpr Color Gray0 = Gray(0.0f);
-    static inline constexpr Color Gray1 = Gray(0.1f);
-    static inline constexpr Color Gray2 = Gray(0.2f);
-    static inline constexpr Color Gray3 = Gray(0.3f);
-    static inline constexpr Color Gray4 = Gray(0.4f);
-    static inline constexpr Color Gray5 = Gray(0.5f);
-    static inline constexpr Color Gray6 = Gray(0.6f);
-    static inline constexpr Color Gray7 = Gray(0.7f);
-    static inline constexpr Color Gray8 = Gray(0.8f);
-    static inline constexpr Color Gray9 = Gray(0.9f);
-    static inline constexpr Color GrayA = Gray(0xAA);
-    static inline constexpr Color GrayB = Gray(0xBB);
-    static inline constexpr Color GrayC = Gray(0xCC);
-    static inline constexpr Color GrayD = Gray(0xDD);
-    static inline constexpr Color GrayE = Gray(0xEE);
-    static inline constexpr Color GrayF = Gray(0xFF);
+    static inline constexpr Color Gray0 = rgb(0x00, 0x00, 0x00);
+    static inline constexpr Color Gray1 = rgb(0x11, 0x11, 0x11);
+    static inline constexpr Color Gray2 = rgb(0x22, 0x22, 0x22);
+    static inline constexpr Color Gray3 = rgb(0x33, 0x33, 0x33);
+    static inline constexpr Color Gray4 = rgb(0x44, 0x44, 0x44);
+    static inline constexpr Color Gray5 = rgb(0x55, 0x55, 0x55);
+    static inline constexpr Color Gray6 = rgb(0x66, 0x66, 0x66);
+    static inline constexpr Color Gray7 = rgb(0x77, 0x77, 0x77);
+    static inline constexpr Color Gray8 = rgb(0x88, 0x88, 0x88);
+    static inline constexpr Color Gray9 = rgb(0x99, 0x99, 0x99);
+    static inline constexpr Color GrayA = rgb(0xAA, 0xAA, 0xAA);
+    static inline constexpr Color GrayB = rgb(0xBB, 0xBB, 0xBB);
+    static inline constexpr Color GrayC = rgb(0xCC, 0xCC, 0xCC);
+    static inline constexpr Color GrayD = rgb(0xDD, 0xDD, 0xDD);
+    static inline constexpr Color GrayE = rgb(0xEE, 0xEE, 0xEE);
+    static inline constexpr Color GrayF = rgb(0xFF, 0xFF, 0xFF);
 };
 
 }  // namespace Lazer
