@@ -508,18 +508,18 @@ OsuCollectorScreen::OsuCollectorScreen() : ScreenBackable() {
     });
     this->addBaseUIElement(this->recentButton);
 
-    auto makeModeBtn = [this](const char *id, const char *label, ModeFilter filter) -> UIButton * {
-        auto *btn = new UIButton(0, 0, 0, 0, id, _(label));
+    auto makeModeBtn = [this](const char *id, std::string_view label, ModeFilter filter) -> UIButton * {
+        auto *btn = new UIButton(0, 0, 0, 0, id, label);
         btn->setColor(filter == ModeFilter::ALL ? ACCENT : PANEL_BG);
         btn->setClickCallback([this, filter] { this->setModeFilter(filter); });
         this->addBaseUIElement(btn);
         return btn;
     };
-    this->modeAllBtn = makeModeBtn("osu_collector_mode_all", "All", ModeFilter::ALL);
-    this->modeOsuBtn = makeModeBtn("osu_collector_mode_osu", "osu!std", ModeFilter::OSU);
-    this->modeTaikoBtn = makeModeBtn("osu_collector_mode_taiko", "taiko", ModeFilter::TAIKO);
-    this->modeManiaBtn = makeModeBtn("osu_collector_mode_mania", "mania", ModeFilter::MANIA);
-    this->modeFruitsBtn = makeModeBtn("osu_collector_mode_ctb", "ctb", ModeFilter::FRUITS);
+    this->modeAllBtn = makeModeBtn("osu_collector_mode_all", _("All"), ModeFilter::ALL);
+    this->modeOsuBtn = makeModeBtn("osu_collector_mode_osu", _("osu!std"), ModeFilter::OSU);
+    this->modeTaikoBtn = makeModeBtn("osu_collector_mode_taiko", _("taiko"), ModeFilter::TAIKO);
+    this->modeManiaBtn = makeModeBtn("osu_collector_mode_mania", _("mania"), ModeFilter::MANIA);
+    this->modeFruitsBtn = makeModeBtn("osu_collector_mode_ctb", _("ctb"), ModeFilter::FRUITS);
 
     this->searchButton = new UIButton(0, 0, 0, 0, "osu_collector_search_tab", _("Search"));
     this->searchButton->setColor(PANEL_BG);
@@ -877,7 +877,7 @@ void OsuCollectorScreen::requestDetailMaps(bool reset) {
 void OsuCollectorScreen::mergeActiveDetail() {
     if(!this->activeDetail.has_value()) {
         if(ui != nullptr && ui->getNotificationOverlay() != nullptr)
-            ui->getNotificationOverlay()->addToast(_("Collection details are still loading..."), ToastClr::WARNING);
+            ui->getNotificationOverlay()->addToast(_("Collection details are still loading..."), ToastClr::INFO);
         return;
     }
     this->pendingDetail = *this->activeDetail;
