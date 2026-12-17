@@ -1,20 +1,22 @@
 diff --git a/src/App/AppRegistry.cpp b/src/App/AppRegistry.cpp
-index 0260a76..bd40e4c 100644
+index 0260a76..a03f8f3 100644
 --- a/src/App/AppRegistry.cpp
 +++ b/src/App/AppRegistry.cpp
-@@ -21,6 +21,7 @@
+@@ -21,6 +21,8 @@
  #include "FileTest.h"
  #include "EmojiRenderTest.h"
  #include "NetworkTest.h"
 +#include "OsuCollectorTest.h"
++#include "BanchoAdminTest.h"
  #include "PacketTest.h"
  #include "PlayfieldTest.h"
  #include "SliderRenderTest.h"
-@@ -47,6 +48,7 @@ static constexpr std::array sDescriptors{
+@@ -47,6 +49,8 @@ static constexpr std::array sDescriptors{
      AppDescriptor{"EmojiRenderTest", [] -> App * { return new Mc::Tests::EmojiRenderTest(); }},
      AppDescriptor{"FileTest", [] -> App * { return new Mc::Tests::FileTest(); }},
      AppDescriptor{"NetworkTest", [] -> App * { return new Mc::Tests::NetworkTest(); }},
 +    AppDescriptor{"OsuCollectorTest", [] -> App * { return new Mc::Tests::OsuCollectorTest(); }},
++    AppDescriptor{"BanchoAdminTest", [] -> App * { return new Mc::Tests::BanchoAdminTest(); }},
      AppDescriptor{"PacketTest", [] -> App * { return new Mc::Tests::PacketTest(); }},
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
@@ -55,10 +57,26 @@ index 7fbf2c8..adbcde3 100644
      v45_04.title = "45.04 (" CHANGELOG_TIMESTAMP ")";
      v45_04.changes = {
 diff --git a/src/App/Neomod/Bancho.cpp b/src/App/Neomod/Bancho.cpp
-index 0e0d422..39938ef 100644
+index 0e0d422..7d73c95 100644
 --- a/src/App/Neomod/Bancho.cpp
 +++ b/src/App/Neomod/Bancho.cpp
-@@ -205,6 +205,22 @@ void BanchoState::initialize_neomod_server_session() {
+@@ -11,6 +11,7 @@
+ #include "BanchoApi.h"
+ #include "BanchoNetworking.h"
+ #include "BanchoProtocol.h"
++#include "BanchoAdmin.h"
+ #include "BanchoUsers.h"
+ #include "BeatmapInterface.h"
+ #include "Chat.h"
+@@ -113,6 +114,7 @@ bool BanchoState::is_in_a_multi_room() { return room.nb_players > 0; }
+ i64 BanchoState::get_silence_seconds_left() { return Mc::max<i64>(std::ceil(silence_end - engine->getTime()), 0); }
+ 
+ void BanchoState::set_uid(i32 new_uid) {
++    if(new_uid <= 0) BanchoAdmin::clearSelfPrivileges();
+     const i32 old_uid = get_uid();
+     user_id.store(new_uid, std::memory_order_release);
+ 
+@@ -205,6 +207,22 @@ void BanchoState::initialize_neomod_server_session() {
      }
  }
  
@@ -81,7 +99,7 @@ index 0e0d422..39938ef 100644
  bool BanchoState::are_settings_submittable() {
      if(!cvars().areProtectedCvarsDefault()) return false;
  
-@@ -218,6 +234,9 @@ bool BanchoState::are_settings_submittable() {
+@@ -218,6 +236,9 @@ bool BanchoState::are_settings_submittable() {
      if(!cv::sv_allow_speed_override.getBool()) {
          f32 speed = cv::speed_override.getFloat();
          if(speed != -1.f && speed != 0.75 && speed != 1.0 && speed != 1.5) return false;
@@ -91,7 +109,15 @@ index 0e0d422..39938ef 100644
      }
      return true;
  }
-@@ -637,7 +656,12 @@ void BanchoState::handle_packet(PacketReader &packet) {
+@@ -260,6 +281,7 @@ void BanchoState::handle_packet(PacketReader &packet) {
+         case INP_USER_ID: {
+             i32 new_user_id = packet.read<i32>();
+             BanchoState::set_uid(new_user_id);
++            BanchoAdmin::refreshSelfPrivileges();
+             const Account *account = Accounts::find(BanchoState::endpoint);
+             BanchoState::is_oauth = account && !account->oauth_token.empty();
+ 
+@@ -637,7 +659,12 @@ void BanchoState::handle_packet(PacketReader &packet) {
              int protocol_version = packet.read<i32>();
              if(protocol_version == 128) {
                  BanchoState::initialize_neomod_server_session();
@@ -1886,11 +1912,68 @@ index d013f9d..5e2366f 100644
      return true;
  }
  
+diff --git a/src/App/Neomod/RichPresence.cpp b/src/App/Neomod/RichPresence.cpp
+index 3662401..f0048d7 100644
+--- a/src/App/Neomod/RichPresence.cpp
++++ b/src/App/Neomod/RichPresence.cpp
+@@ -77,10 +77,24 @@ void set_activity_with_image(const DatabaseBeatmap* map, DiscordActivity& to_set
+     const bool bg_visible = !!map && map->getSetID() > 0 && map->getSettings().draw_background &&
+                             cv::rich_presence_map_backgrounds.getBool();
+ 
+-    to_set.large_image = PACKAGE_NAME "_icon";
++    constexpr const char* DESGRACADAO_ICON_URL =
++        "https://raw.githubusercontent.com/Mirtraxxx/osu-live-coach/main/neosu_coach_mod/assets/materials/neomod.png";
++
++    to_set.large_image = DESGRACADAO_ICON_URL;
++    to_set.large_text = "DesgracadaoOsu! (neomod)";
++
++    const bool online = BanchoState::is_online();
++    if(online && !BanchoState::endpoint.empty()) {
++        const std::string serverTag = fmt::format("neomod - {:s}", BanchoState::endpoint);
++        to_set.large_text = serverTag;
++        if(to_set.state.empty() || to_set.state == BanchoState::endpoint) {
++            to_set.state = serverTag;
++        } else if(to_set.state.find(BanchoState::endpoint) == std::string::npos) {
++            to_set.state = fmt::format("{:s} | {:s}", to_set.state, serverTag);
++        }
++    }
+ 
+     if(listening || playing) {
+-        const bool online = BanchoState::is_online();
+         const std::string endpoint = online ? BanchoState::endpoint : "ppy.sh";
+         const char* scheme = cv::use_https.getBool() ? "https://" : "http://";
+ 
+@@ -89,11 +103,13 @@ void set_activity_with_image(const DatabaseBeatmap* map, DiscordActivity& to_set
+ 
+             to_set.large_image = fmt::format("{:s}b.{:s}/thumb/{:d}l.jpg", scheme, endpoint, map->getSetID());
+ 
+-            if(server_icon_url.length() > 0 && cv::main_menu_use_server_logo.getBool()) {
++            if(server_icon_url.length() > 0 && cv::main_menu_use_server_logo.getBool() &&
++               endpoint != "desgracadaoosu.games") {
+                 to_set.small_image = server_icon_url;
+-                to_set.small_text = endpoint;
++                to_set.small_text = fmt::format("neomod - {:s}", endpoint);
+             } else {
+-                to_set.small_image = PACKAGE_NAME "_icon";
++                to_set.small_image = DESGRACADAO_ICON_URL;
++                to_set.small_text = online ? fmt::format("neomod - {:s}", endpoint) : "DesgracadaoOsu! (neomod)";
+             }
+         }
+ 
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-index d6d1ea9..8403f19 100644
+index d6d1ea9..7fc1371 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
 +++ b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-@@ -106,7 +106,19 @@ enum type : i8 { ARTIST, BPM, CREATOR, DATEADDED, DIFFICULTY, LENGTH, TITLE, RAN
+@@ -64,6 +64,8 @@
+ #include "InfoLabel.h"
+ #include "LoadingScreen.h"
+ #include "UI.h"
++#include "BanchoAdmin.h"
++#include "BanchoAdminOverlay.h"
+ #include "UIContextMenu.h"
+ #include "UISearchOverlay.h"
+ #include "EditorScreen.h"
+@@ -106,7 +108,19 @@ enum type : i8 { ARTIST, BPM, CREATOR, DATEADDED, DIFFICULTY, LENGTH, TITLE, RAN
  };
  
  namespace GroupTypes {
@@ -1911,7 +1994,7 @@ index d6d1ea9..8403f19 100644
  };
  
  struct GlobalSongBrowserCtorDtor {
-@@ -216,6 +228,7 @@ struct SongBrowserImpl final {
+@@ -216,6 +230,7 @@ struct SongBrowserImpl final {
      void playPreviewMusic(DatabaseBeatmap *map);
  
      void refreshBeatmaps(UIScreen *next_screen, bool full_rescan = false);
@@ -1919,7 +2002,7 @@ index d6d1ea9..8403f19 100644
      void onDatabaseLoadingFinished(bool isNextScreenSongBrowser);
      void applyReconcile(const ReconcileResult &r);
      void addBeatmapSet(BeatmapSet *beatmap, bool initialSongBrowserLoad = false);
-@@ -262,6 +275,7 @@ struct SongBrowserImpl final {
+@@ -262,6 +277,7 @@ struct SongBrowserImpl final {
      void onWebClicked(CBaseUIButton *button);
  
      void onQuickGroupClicked(CBaseUIButton *button, MouseButtonFlags buttons = MouseButtonFlags::MF_LEFT);
@@ -1927,7 +2010,7 @@ index d6d1ea9..8403f19 100644
      void onGroupClicked(CBaseUIButton *button);
      void onGroupChange(std::string_view text, int id = -1);
      void onSortClicked(CBaseUIButton *button);
-@@ -333,6 +347,7 @@ struct SongBrowserImpl final {
+@@ -333,6 +349,7 @@ struct SongBrowserImpl final {
      UIContextMenu *contextMenu;
  
      CBaseUIButton *groupByCollectionBtn;
@@ -1935,7 +2018,7 @@ index d6d1ea9..8403f19 100644
      CBaseUIButton *groupByArtistBtn;
      CBaseUIButton *groupByDifficultyBtn;
      CBaseUIButton *groupByNothingBtn;
-@@ -387,6 +402,7 @@ struct SongBrowserImpl final {
+@@ -387,6 +404,7 @@ struct SongBrowserImpl final {
      GroupList creatorCollectionButtons;
  
      GroupList dateaddedCollectionButtons;
@@ -1943,7 +2026,7 @@ index d6d1ea9..8403f19 100644
      GroupList difficultyCollectionButtons;
      GroupList bpmCollectionButtons;
      GroupList lengthCollectionButtons;
-@@ -489,6 +505,9 @@ void SongBrowser::selectOrDownload(i32 set_id, i32 map_id, const MD5Hash &md5) {
+@@ -489,6 +507,9 @@ void SongBrowser::selectOrDownload(i32 set_id, i32 map_id, const MD5Hash &md5) {
  void SongBrowser::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      return pImpl->refreshBeatmaps(next_screen, full_rescan);
  }
@@ -1953,7 +2036,7 @@ index d6d1ea9..8403f19 100644
  void SongBrowser::applyReconcile(const ReconcileResult &r) { return pImpl->applyReconcile(r); }
  void SongBrowser::onGotNewLeaderboard(const MD5Hash &lbHash) { return pImpl->onGotNewLeaderboard(lbHash); }
  void SongBrowser::rebuildScoreButtons() { return pImpl->rebuildScoreButtons(); }
-@@ -504,11 +523,6 @@ bool SongBrowser::isCarouselBuilt() const { return !pImpl->diffOrder.empty(); }
+@@ -504,11 +525,6 @@ bool SongBrowser::isCarouselBuilt() const { return !pImpl->diffOrder.empty(); }
  SongBrowser::ScoreComparator SongBrowser::getScoreComparator() const { return pImpl->getScoreComparator(); }
  void SongBrowser::onFilterScoresChange(std::string_view text, int id) { return pImpl->onFilterScoresChange(text, id); }
  
@@ -1965,7 +2048,7 @@ index d6d1ea9..8403f19 100644
  // XXX: remove this
  // a skin image pixel (at 1x) is 0.625 osu px, so it follows the screen height like the rest of the game
  f32 SongBrowser::getUIScale() { return Osu::getUIScale(0.625f); }
-@@ -743,8 +757,16 @@ size_t alphanum_group(std::string_view name) {
+@@ -743,8 +759,16 @@ size_t alphanum_group(std::string_view name) {
      return 27;
  }
  
@@ -1984,7 +2067,7 @@ index d6d1ea9..8403f19 100644
      const std::time_t now = Timing::getUnixTime();
      struct tm today{};
      localtime_x(&now, &today);
-@@ -756,11 +778,17 @@ std::array<i64, 4> date_group_starts() {
+@@ -756,11 +780,17 @@ std::array<i64, 4> date_group_starts() {
          date.tm_mon -= months;
          return std::mktime(&date);
      };
@@ -2004,7 +2087,7 @@ index d6d1ea9..8403f19 100644
      switch(grouping) {
          using enum GroupTypes::type;
          case ARTIST:
-@@ -784,7 +812,18 @@ size_t group_index(GroupTypes::type grouping, const DatabaseBeatmap &diff, const
+@@ -784,7 +814,18 @@ size_t group_index(GroupTypes::type grouping, const DatabaseBeatmap &diff, const
          case DATEADDED: {
              // the set as a whole, like the date added sort
              const i64 added = diff.getParentSet()->last_modification_time;
@@ -2024,7 +2107,7 @@ index d6d1ea9..8403f19 100644
          }
          case COLLECTIONS:
          case NO_GROUPING:
-@@ -805,15 +844,16 @@ SongBrowserImpl::SongBrowserImpl(SongBrowser *parent) : global_songbrowser_(pare
+@@ -805,15 +846,16 @@ SongBrowserImpl::SongBrowserImpl(SongBrowser *parent) : global_songbrowser_(pare
                                    {_("By Title")},          //
                                    {_("By Rank Achieved")},  //
                                    {_("By Date Played")}}};
@@ -2050,7 +2133,7 @@ index d6d1ea9..8403f19 100644
      this->SCORE_SORTING_METHODS = {{{_("By accuracy"), Database::sortScoreByAccuracy},
                                      {_("By combo"), Database::sortScoreByCombo},
                                      {_("By date"), Database::sortScoreByDate},
-@@ -917,30 +957,21 @@ SongBrowserImpl::SongBrowserImpl(SongBrowser *parent) : global_songbrowser_(pare
+@@ -917,30 +959,21 @@ SongBrowserImpl::SongBrowserImpl(SongBrowser *parent) : global_songbrowser_(pare
          this->topbarRight->addBaseUIElement(this->sortButton);
  
          // "hardcoded" grouping tabs
@@ -2096,7 +2179,7 @@ index d6d1ea9..8403f19 100644
      }
  
      this->bottombar = new BottomBar(parent, {SA::MakeDelegate<&SongBrowserImpl::onSelectionMode>(this),
-@@ -1958,8 +1989,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
+@@ -1958,8 +1991,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
              // update last play time (TODO: should this only be stored if a certain amount of playtime is reached?)
              map->setLastPlayTime(Timing::getUnixTime());
              db->update_overrides(map);  // save peppy overrides
@@ -2107,7 +2190,7 @@ index d6d1ea9..8403f19 100644
                  // XXX: slow!
                  this->bSongButtonsNeedSorting = true;
              }
-@@ -2053,6 +2084,14 @@ class BeatmapLoadingOverlay final : public LoadingScreen {
+@@ -2053,6 +2086,14 @@ class BeatmapLoadingOverlay final : public LoadingScreen {
  };
  }  // namespace
  
@@ -2122,7 +2205,7 @@ index d6d1ea9..8403f19 100644
  void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      if(osu->isInPlayMode()) return;
  
-@@ -2311,6 +2350,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
+@@ -2311,6 +2352,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
              return &this->bpmCollectionButtons;
          case GroupType::DATEADDED:
              return &this->dateaddedCollectionButtons;
@@ -2131,7 +2214,7 @@ index d6d1ea9..8403f19 100644
          case GroupType::COLLECTIONS:
              return &this->collectionButtons;
          default:
-@@ -2495,9 +2536,20 @@ void SongBrowserImpl::updateLayout() {
+@@ -2495,9 +2538,20 @@ void SongBrowserImpl::updateLayout() {
      const f32 topbar_button_height = 30.f * dpiScale;
      const f32 group_margin = 10.f * dpiScale;
      const f32 label_gap = group_margin / 2;
@@ -2154,7 +2237,7 @@ index d6d1ea9..8403f19 100644
          Mc::max((f32)SongBrowser::getUIScale(80.f), 2 * topbar_button_height + group_margin + label_gap));
      const f32 topbar_width = this->topbarRight->getSize().x;
      const f32 topbar_height = this->topbarRight->getSize().y;
-@@ -2525,9 +2577,7 @@ void SongBrowserImpl::updateLayout() {
+@@ -2525,9 +2579,7 @@ void SongBrowserImpl::updateLayout() {
      const bool labels_fit_inline = topbar_width - labelled_spacing >= 2 * dropdown_min_width;
  
      // group buttons below that row need room for their text
@@ -2165,7 +2248,7 @@ index d6d1ea9..8403f19 100644
      bool group_btns_fit = true;
      for(auto *btn : group_btns) {
          group_btns_fit &= btn->getFont()->getStringWidth(btn->getText()) + 2 * label_gap <= group_btn_width - 1;
-@@ -2564,9 +2614,10 @@ void SongBrowserImpl::updateLayout() {
+@@ -2564,9 +2616,10 @@ void SongBrowserImpl::updateLayout() {
      }
  
      // "hardcoded" group buttons
@@ -2177,7 +2260,7 @@ index d6d1ea9..8403f19 100644
          btn->setRelPos(x, topbar_height - topbar_button_height);
          x += group_btn_width;
      }
-@@ -2936,6 +2987,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
+@@ -2936,6 +2989,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
          datebtns[4] = mkcbtn(_("Over 6 months ago"));
      }
  
@@ -2196,7 +2279,7 @@ index d6d1ea9..8403f19 100644
      // length
      if(auto &lenbtns = this->lengthCollectionButtons; lenbtns.size() != 7) {
          lenbtns.resize(7);
-@@ -3152,6 +3215,8 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
+@@ -3152,6 +3217,8 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
          if(this->bInSearch) {
              if(group.numVisibleChildren == 0) continue;
              this->currentVisibleSearchMatches += group.numVisibleChildren;
@@ -2205,7 +2288,7 @@ index d6d1ea9..8403f19 100644
          }
          this->visibleGroups.push_back(groupButton);
          if(this->openGroup == CarouselNode::group(groupButton)) show(group.diffs);
-@@ -3298,33 +3363,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
+@@ -3298,33 +3365,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
      this->contextMenu->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onGroupChange>(this));
  }
  
@@ -2283,7 +2366,7 @@ index d6d1ea9..8403f19 100644
      }
  
      rebuildAfterGroupOrSortChange(group_id);
-@@ -3425,6 +3514,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3425,6 +3516,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
          }
      }
  
@@ -2295,7 +2378,7 @@ index d6d1ea9..8403f19 100644
      // the shown difficulties follow the new order at once, a running search only holds back the rows
      this->rebuildVisibleSongButtons();
  
-@@ -3437,7 +3531,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3437,7 +3533,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
  
      if(!rowsMoved) return;
  
@@ -2306,6 +2389,41 @@ index d6d1ea9..8403f19 100644
          this->scrollToBestButton(false);
      } else {
          // (can't call it right here because we maybe have async)
+@@ -3534,6 +3632,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+ 
+         cmenu->addButtonJustified("[+Set] Add to Collection", TEXT_JUSTIFICATION::LEFT, 2);
+ 
++        if(map && map->getID() > 0 && map->getSetID() > 0 && BanchoAdmin::canManageBeatmapStatus()) {
++            cmenu->addButtonJustified("Manage ranked status", TEXT_JUSTIFICATION::LEFT, 99);
++        }
++
+         if(this->curGroup == GroupType::COLLECTIONS) {
+             CBaseUIButton *spacer = cmenu->addButtonJustified("---", TEXT_JUSTIFICATION::CENTERED);
+             spacer->setEnabled(false);
+@@ -3587,6 +3689,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+ void SongBrowserImpl::onSongContextMenu(std::string_view text, int id) {
+     auto *cmenu{this->contextMenu};
+ 
++    if(id == 99) {
++        const DatabaseBeatmap *songButtonMap = this->getBeatmap(this->contextMenuNode);
++        if(songButtonMap && songButtonMap->getID() > 0 && songButtonMap->getSetID() > 0 &&
++           BanchoAdmin::canManageBeatmapStatus()) {
++            BanchoAdmin::BeatmapTarget target;
++            target.md5 = songButtonMap->getMD5();
++            target.setId = songButtonMap->getSetID();
++            target.beatmapId = songButtonMap->getID();
++            target.artist = songButtonMap->getArtist();
++            target.title = songButtonMap->getTitle();
++            target.version = songButtonMap->getDifficultyName();
++            target.modeStr = "osu";
++            ui->getBanchoAdminOverlay()->openBeatmapStatus(std::move(target));
++        }
++        return;
++    }
++
+     if(id == 1 || id == 2) {
+         // 1 = add map to collection
+         // 2 = add set to collection
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.h b/src/App/Neomod/SongBrowser/SongBrowser.h
 index 58b6f54..866a7d8 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.h
@@ -2380,10 +2498,10 @@ index 03271a8..11beec8 100644
  
  namespace Spectating {
 diff --git a/src/App/Neomod/UI.cpp b/src/App/Neomod/UI.cpp
-index 0e14933..6faadb1 100644
+index 0e14933..9136b79 100644
 --- a/src/App/Neomod/UI.cpp
 +++ b/src/App/Neomod/UI.cpp
-@@ -36,6 +36,8 @@
+@@ -36,8 +36,11 @@
  #include "RoomScreen.h"
  #include "SongBrowser/SongBrowser.h"
  #include "SpectatorScreen.h"
@@ -2391,9 +2509,12 @@ index 0e14933..6faadb1 100644
 +#include "StudioScreen.h"
  #include "TooltipOverlay.h"
  #include "TransferOverlay.h"
++#include "BanchoAdminOverlay.h"
  #include "UIUserContextMenu.h"
+ #include "UIContextMenu.h"
+ #include "UserStatsScreen.h"
 diff --git a/src/App/Neomod/UI.h b/src/App/Neomod/UI.h
-index 361eabc..72c987b 100644
+index 361eabc..8701d76 100644
 --- a/src/App/Neomod/UI.h
 +++ b/src/App/Neomod/UI.h
 @@ -21,6 +21,7 @@ class UIScreen;
@@ -2404,15 +2525,17 @@ index 361eabc..72c987b 100644
  class TransferOverlay;
  class Chat;
  class EditorScreen;
-@@ -39,6 +40,7 @@ class RankingScreen;
+@@ -39,7 +40,9 @@ class RankingScreen;
  class RoomScreen;
  class SongBrowser;
  class SpectatorScreen;
 +class StudioScreen;
  class TooltipOverlay;
++class BanchoAdminOverlay;
  class UIUserContextMenuScreen;
  class UserStatsScreen;
-@@ -67,14 +69,14 @@ class UIDebug;
+ class VolumeOverlay;
+@@ -67,14 +70,14 @@ class UIDebug;
  // comment is the only place the stack reads in order. The active base screen draws at the frame
  // bottom, the overlay band draws over it; input + key routing walk the whole stack top-down.
  //
@@ -2427,14 +2550,14 @@ index 361eabc..72c987b 100644
 -//     18 optionsoverlay  19 promptoverlay  20 transferoverlay  21 volumeoverlay
 -//     22 notificationoverlay  23 tooltipoverlay
 +//     presenttestscreen, studioscreen, osucollectorscreen), then hud (rank 14, drawn by the gameplay composite).
-+//   OVERLAY band (ranks 15-25): occlusion matters here, so this order is important:
++//   OVERLAY band (ranks 15-26): occlusion matters here, so this order is important:
 +//     15 pauseoverlay  16 mapsettingsoverlay  17 chat  18 modselector  19 useractions
-+//     20 optionsoverlay  21 promptoverlay  22 transferoverlay  23 volumeoverlay
-+//     24 notificationoverlay  25 tooltipoverlay
++//     20 banchoadminoverlay  21 optionsoverlay  22 promptoverlay  23 transferoverlay
++//     24 volumeoverlay  25 notificationoverlay  26 tooltipoverlay
  //   mapsettingsoverlay > pauseoverlay: it's reachable while paused (the pause menu is modal).
  //   chat < modselector/options: they cover the chat (the menu modselector leaves it up underneath, dimmed).
  //   notification > volume is deliberate: VolumeOverlay::onKeyDown is ungated (KEY_MUTE, volume
-@@ -83,29 +85,31 @@ class UIDebug;
+@@ -83,29 +86,32 @@ class UIDebug;
  
  // clang-format off
  #define UI_SCREEN_REGISTRY(X) \
@@ -2443,16 +2566,17 @@ index 361eabc..72c987b 100644
 -    X(19, UIF_MODAL | UIF_CLOSE, PromptOverlay,           promptoverlay) \
 -    X(16, UIF_MODAL | UIF_CLOSE, ModSelector,             modselector) \
 -    X(17, UIF_DEFAULT,           UIUserContextMenuScreen, useractions) \
-+    X(24, UIF_DEFAULT,           NotificationOverlay,     notificationoverlay) \
-+    X(23, UIF_DEFAULT,           VolumeOverlay,           volumeoverlay) \
-+    X(21, UIF_MODAL | UIF_CLOSE, PromptOverlay,           promptoverlay) \
++    X(25, UIF_DEFAULT,           NotificationOverlay,     notificationoverlay) \
++    X(24, UIF_DEFAULT,           VolumeOverlay,           volumeoverlay) \
++    X(22, UIF_MODAL | UIF_CLOSE, PromptOverlay,           promptoverlay) \
 +    X(18, UIF_MODAL | UIF_CLOSE, ModSelector,             modselector) \
++    X(20, UIF_MODAL | UIF_CLOSE, BanchoAdminOverlay,      banchoadminoverlay) \
 +    X(19, UIF_DEFAULT,           UIUserContextMenuScreen, useractions) \
      X( 1, UIF_DEFAULT,           RoomScreen,              room) \
 -    X(15, UIF_DEFAULT,           Chat,                    chat) \
 -    X(18, UIF_CLOSE,             OptionsOverlay,          optionsoverlay) \
 +    X(17, UIF_DEFAULT,           Chat,                    chat) \
-+    X(20, UIF_CLOSE,             OptionsOverlay,          optionsoverlay) \
++    X(21, UIF_CLOSE,             OptionsOverlay,          optionsoverlay) \
      X( 2, UIF_DEFAULT,           RankingScreen,           rankingscreen) \
      X( 3, UIF_DEFAULT,           UserStatsScreen,         userstatsscreen) \
      X( 4, UIF_DEFAULT,           SpectatorScreen,         spectatorscreen) \
@@ -2469,8 +2593,8 @@ index 361eabc..72c987b 100644
      X( 9, UIF_DEFAULT,           MainMenu,                mainmenu) \
 -    X(23, UIF_DEFAULT,           TooltipOverlay,          tooltipoverlay) \
 -    X(20, UIF_DEFAULT,           TransferOverlay,         transferoverlay) \
-+    X(25, UIF_DEFAULT,           TooltipOverlay,          tooltipoverlay) \
-+    X(22, UIF_DEFAULT,           TransferOverlay,         transferoverlay) \
++    X(26, UIF_DEFAULT,           TooltipOverlay,          tooltipoverlay) \
++    X(23, UIF_DEFAULT,           TransferOverlay,         transferoverlay) \
      X(10, UIF_DEFAULT,           EditorScreen,            editorscreen) \
 -    X(11, UIF_DEFAULT,           PresentTestScreen,       presenttestscreen)
 +    X(11, UIF_DEFAULT,           PresentTestScreen,       presenttestscreen) \
@@ -2522,6 +2646,52 @@ index ee8253e..937d221 100644
          HUD::drawComboSimple(numHits, scale);
      }
      g->popTransform();
+diff --git a/src/App/Neomod/UIUserContextMenu.cpp b/src/App/Neomod/UIUserContextMenu.cpp
+index 417c3dd..4d25642 100644
+--- a/src/App/Neomod/UIUserContextMenu.cpp
++++ b/src/App/Neomod/UIUserContextMenu.cpp
+@@ -4,6 +4,8 @@
+ #include "Bancho.h"
+ #include "BanchoNetworking.h"
+ #include "BanchoProtocol.h"
++#include "BanchoAdmin.h"
++#include "BanchoAdminOverlay.h"
+ #include "BanchoUsers.h"
+ #include "Chat.h"
+ #include "Color.h"
+@@ -38,7 +40,8 @@ enum UserActions : uint8_t {
+     UA_VIEW_TOP_PLAYS,
+     UA_SWITCH_USER,
+     UA_CHANGE_NAME,
+-    UA_CHANGE_ONLINE_SETTINGS
++    UA_CHANGE_ONLINE_SETTINGS,
++    UA_MANAGE_PERMISSIONS
+ };
+ }  // namespace
+ 
+@@ -108,6 +111,10 @@ void UIUserContextMenuScreen::open(i32 user_id, bool is_song_browser_button) {
+         }
+     };
+ 
++    if(is_online && BanchoAdmin::canManageUserPermissions()) {
++        this->menu->addButton("Manage permissions", UA_MANAGE_PERMISSIONS);
++    }
++
+     if(!is_self) {
+         if(BanchoState::room.is_host() && slot_number != -1) {
+             this->menu->addButton("Set as Host", UA_TRANSFER_HOST);
+@@ -240,6 +247,11 @@ void UIUserContextMenuScreen::on_action(std::string_view text, int user_action)
+                 if(ui->getUserStatsScreen()->isVisible()) ui->getUserStatsScreen()->rebuildScoreButtons();
+             }
+         } break;
++        case UA_MANAGE_PERMISSIONS: {
++            const UserInfo *u = BANCHO::User::get_user_info(this->user_id, false);
++            const std::string uname = u ? u->name : std::to_string(this->user_id);
++            ui->getBanchoAdminOverlay()->openUserPermissions(this->user_id, uname);
++        } break;
+         case UA_CHANGE_ONLINE_SETTINGS: {
+             // sanity check to see if we're still connected to the same server
+             if(BanchoState::endpoint == NEOMOD_DOMAIN) {
 diff --git a/src/Platform/CrashHandler.cpp b/src/Platform/CrashHandler.cpp
 index 68b38c4..1c54593 100644
 --- a/src/Platform/CrashHandler.cpp
