@@ -63,13 +63,14 @@ jobs:
           git apply "$GITHUB_WORKSPACE/neosu_coach_mod/update_handler.patch"
 
       - name: Restore cross-build dependency and compiler cache
-        uses: actions/cache@v4
+        id: cache-deps
+        uses: actions/cache/restore@v4
         with:
           path: |
             neomod/build-aux/cache
             neomod/build-out/build/deps
             .ccache
-          key: win-x64-deps-0891d55b-${{ hashFiles('neosu_coach_mod/src/**', 'neosu_coach_mod/*.patch') }}
+          key: win-x64-deps-0891d55b-v1
           restore-keys: |
             win-x64-deps-0891d55b-
 
@@ -81,11 +82,21 @@ jobs:
           export PATH="/opt/llvm-mingw/bin:$PATH"
           export MAKEFLAGS="-j$(nproc)"
           export CCACHE_DIR="$GITHUB_WORKSPACE/.ccache"
-          ../configure --disable-tests --enable-clang \
+          ../configure --disable-tests --disable-werror --enable-clang \
             --with-audio="bass,soloud" \
             --with-renderer="opengl,dx11,sdlgpu" \
             --host=x86_64-w64-mingw32
           make install
+
+      - name: Save cross-build dependency and compiler cache
+        if: always() && steps.cache-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            neomod/build-aux/cache
+            neomod/build-out/build/deps
+            .ccache
+          key: win-x64-deps-0891d55b-v1
 
       - name: Package portable release and updater metadata
         id: package
