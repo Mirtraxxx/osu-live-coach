@@ -27,7 +27,7 @@ class OsuCollectorScreen final : public ScreenBackable {
     void openFrom(UIScreen *returnTo);
 
    private:
-    static constexpr size_t ROW_COUNT{6};
+    static constexpr size_t ROW_COUNT{8};
 
     struct DetailParseResult {
         bool success{false};

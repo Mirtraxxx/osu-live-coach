@@ -23,6 +23,7 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 namespace {
@@ -45,7 +46,7 @@ OsuCollectorScreen::OsuCollectorScreen() : ScreenBackable() {
     this->addBaseUIElement(this->titleLabel);
 
     this->backBtn = new UIButton(0, 0, 0, 0, "osu_collector_back", _("Back"));
-    this->backBtn->setColor(PANEL_BG);
+    this->backBtn->setColor(rgb(0x243047));
     this->backBtn->setClickCallback([this] {
         soundEngine->play(osu->getSkin()->s_menu_back);
         this->onBack();
@@ -53,6 +54,7 @@ OsuCollectorScreen::OsuCollectorScreen() : ScreenBackable() {
     this->addBaseUIElement(this->backBtn);
 
     this->popularButton = new UIButton(0, 0, 0, 0, "osu_collector_popular", _("Popular"));
+    this->popularButton->setColor(ACCENT);
     this->popularButton->setClickCallback([this] {
         this->feed = OsuCollector::Feed::POPULAR;
         this->searchQuery.clear();
@@ -62,6 +64,7 @@ OsuCollectorScreen::OsuCollectorScreen() : ScreenBackable() {
     this->addBaseUIElement(this->popularButton);
 
     this->recentButton = new UIButton(0, 0, 0, 0, "osu_collector_recent", _("Recent"));
+    this->recentButton->setColor(PANEL_BG);
     this->recentButton->setClickCallback([this] {
         this->feed = OsuCollector::Feed::RECENT;
         this->searchQuery.clear();
@@ -71,6 +74,7 @@ OsuCollectorScreen::OsuCollectorScreen() : ScreenBackable() {
     this->addBaseUIElement(this->recentButton);
 
     this->searchButton = new UIButton(0, 0, 0, 0, "osu_collector_search_tab", _("Search"));
+    this->searchButton->setColor(PANEL_BG);
     this->searchButton->setClickCallback([this] { this->requestSearch(); });
     this->addBaseUIElement(this->searchButton);
 
@@ -130,12 +134,16 @@ void OsuCollectorScreen::openFrom(UIScreen *returnTo) {
 
 CBaseUIContainer *OsuCollectorScreen::setVisible(bool visible) {
     UIScreen::setVisible(visible);
+    this->backButton->setVisible(false);
     if(visible) {
+        this->updateLayout();
         this->ensureDatabaseLoadStarted();
         if(!this->pageRequested) {
             this->pageRequested = true;
             this->requestList(true);
         }
+    } else if(this->destinationMenu != nullptr) {
+        this->destinationMenu->setVisible2(false);
     }
     return this;
 }
@@ -277,8 +285,11 @@ void OsuCollectorScreen::openDestinationMenu() {
     this->destinationChoices.clear();
     this->destinationChoices.emplace_back();
 
-    this->destinationMenu->setPos(this->destinationButton->getPos());
-    this->destinationMenu->setRelPos(this->destinationButton->getRelPos());
+    const vec2 btnPos = this->destinationButton->getPos();
+    const vec2 btnRel = this->destinationButton->getRelPos();
+    const f32 btnH = this->destinationButton->getSize().y;
+    this->destinationMenu->setPos(btnPos.x, btnPos.y + btnH + 2.f);
+    this->destinationMenu->setRelPos(btnRel.x, btnRel.y + btnH + 2.f);
     this->destinationMenu->begin(static_cast<int>(this->destinationButton->getSize().x), false, false);
     this->destinationMenu->addButton(_("Same name (create if missing)"), 0);
     for(const auto &collection : Collections::get_loaded()) {
@@ -362,6 +373,9 @@ void OsuCollectorScreen::updateRows() {
     }
     this->loadMoreButton->setVisible(this->hasMore);
     this->loadMoreButton->setEnabled(this->hasMore && !this->listLoading);
+    this->popularButton->setColor(this->feed == OsuCollector::Feed::POPULAR ? ACCENT : PANEL_BG);
+    this->recentButton->setColor(this->feed == OsuCollector::Feed::RECENT ? ACCENT : PANEL_BG);
+    this->searchButton->setColor(this->feed == OsuCollector::Feed::SEARCH ? ACCENT : PANEL_BG);
     this->popularButton->setEnabled(!this->listLoading && !this->detailLoading);
     this->recentButton->setEnabled(!this->listLoading && !this->detailLoading);
     this->searchButton->setEnabled(!this->listLoading && !this->detailLoading);
@@ -404,48 +418,53 @@ void OsuCollectorScreen::updateLayout() {
     ScreenBackable::updateLayout();
     const vec2 size = osu->getVirtScreenSize();
     const f32 scale = Osu::getUIScale();
-    const f32 pad = 18.f * scale;
-    const f32 gap = 7.f * scale;
-    const f32 controlH = 32.f * scale;
+    const f32 maxW = Mc::min(size.x - 40.f * scale, 1180.f * scale);
+    const f32 padX = std::round((size.x - maxW) * 0.5f);
+    const f32 gap = std::round(8.f * scale);
+    const f32 controlH = std::round(36.f * scale);
+    const f32 headerH = std::round(60.f * scale);
     this->setSize(size);
 
-    this->titleLabel->setRelPos(pad, 8.f * scale);
-    this->titleLabel->setSize(size.x - pad * 2.f, 38.f * scale);
-    this->backBtn->setRelPos(size.x - pad - 90.f * scale, 12.f * scale);
-    this->backBtn->setSize(90.f * scale, controlH);
+    this->titleLabel->setRelPos(padX, std::round(11.f * scale));
+    this->titleLabel->setSize(maxW - 120.f * scale, std::round(38.f * scale));
+    this->backBtn->setRelPos(padX + maxW - 104.f * scale, std::round((headerH - controlH) * 0.5f));
+    this->backBtn->setSize(104.f * scale, controlH);
 
-    const f32 tabY = 52.f * scale;
-    const f32 tabW = 90.f * scale;
-    this->popularButton->setRelPos(pad, tabY);
+    const f32 tabY = headerH + std::round(14.f * scale);
+    const f32 tabW = std::round(110.f * scale);
+    this->popularButton->setRelPos(padX, tabY);
     this->popularButton->setSize(tabW, controlH);
-    this->recentButton->setRelPos(pad + tabW + gap, tabY);
+    this->recentButton->setRelPos(padX + tabW + gap, tabY);
     this->recentButton->setSize(tabW, controlH);
-    this->searchButton->setRelPos(pad + 2.f * (tabW + gap), tabY);
+    this->searchButton->setRelPos(padX + 2.f * (tabW + gap), tabY);
     this->searchButton->setSize(tabW, controlH);
 
-    const f32 searchY = 94.f * scale;
-    const f32 submitW = 62.f * scale;
-    this->searchSubmitButton->setRelPos(size.x - pad - submitW, searchY);
+    const f32 searchX = padX + 3.f * (tabW + gap) + gap;
+    const f32 submitW = std::round(82.f * scale);
+    const f32 searchW = Mc::max(140.f * scale, padX + maxW - searchX - submitW - gap);
+    this->searchTextbox->setRelPos(searchX, tabY);
+    this->searchTextbox->setSize(searchW, controlH);
+    this->searchSubmitButton->setRelPos(padX + maxW - submitW, tabY);
     this->searchSubmitButton->setSize(submitW, controlH);
-    this->searchTextbox->setRelPos(pad, searchY);
-    this->searchTextbox->setSize(size.x - pad * 2.f - submitW - gap, controlH);
 
-    const f32 destinationY = 136.f * scale;
-    this->destinationButton->setRelPos(pad, destinationY);
-    this->destinationButton->setSize(size.x - pad * 2.f, controlH);
-    this->statusLabel->setRelPos(pad, destinationY + controlH + 4.f * scale);
-    this->statusLabel->setSize(size.x - pad * 2.f, 26.f * scale);
+    const f32 destinationY = tabY + controlH + std::round(10.f * scale);
+    this->destinationButton->setRelPos(padX, destinationY);
+    this->destinationButton->setSize(maxW, controlH);
+    this->statusLabel->setRelPos(padX, destinationY + controlH + std::round(6.f * scale));
+    this->statusLabel->setSize(maxW, std::round(24.f * scale));
 
-    const f32 rowsY = destinationY + controlH + 34.f * scale;
-    const f32 bottomSpace = 46.f * scale;
-    const f32 rowH = Mc::clamp((size.y - rowsY - bottomSpace - gap * (ROW_COUNT - 1)) / ROW_COUNT, 34.f * scale,
-                               56.f * scale);
+    const f32 rowsY = destinationY + controlH + std::round(36.f * scale);
+    const f32 bottomSpace = controlH + std::round(24.f * scale);
+    const f32 rowH = std::round(
+        Mc::clamp((size.y - rowsY - bottomSpace - gap * (ROW_COUNT - 1)) / ROW_COUNT, 36.f * scale, 54.f * scale));
     for(size_t i = 0; i < this->rowButtons.size(); ++i) {
-        this->rowButtons[i]->setRelPos(pad, rowsY + static_cast<f32>(i) * (rowH + gap));
-        this->rowButtons[i]->setSize(size.x - pad * 2.f, rowH);
+        this->rowButtons[i]->setRelPos(padX, rowsY + static_cast<f32>(i) * (rowH + gap));
+        this->rowButtons[i]->setSize(maxW, rowH);
     }
-    this->loadMoreButton->setRelPos(pad, rowsY + static_cast<f32>(ROW_COUNT) * (rowH + gap));
-    this->loadMoreButton->setSize(size.x - pad * 2.f, controlH);
+    this->loadMoreButton->setRelPos(padX, rowsY + static_cast<f32>(ROW_COUNT) * (rowH + gap) + std::round(4.f * scale));
+    this->loadMoreButton->setSize(maxW, controlH);
+
+    this->update_pos();
 }
 
 void OsuCollectorScreen::onBack() { ui->setScreen(this->returnScreen != nullptr ? this->returnScreen : ui->getMainMenu()); }
@@ -453,8 +472,14 @@ void OsuCollectorScreen::onBack() { ui->setScreen(this->returnScreen != nullptr 
 void OsuCollectorScreen::draw() {
     if(!this->bVisible) return;
     const vec2 size = osu->getVirtScreenSize();
+    const f32 scale = Osu::getUIScale();
+    const f32 headerH = std::round(60.f * scale);
     g->setColor(SCREEN_BG);
     g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = 0.f, .width = size.x, .height = size.y});
+    g->setColor(rgba(17, 26, 42, 235));
+    g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = 0.f, .width = size.x, .height = headerH});
+    g->setColor(rgba(56, 189, 248, 70));
+    g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = headerH - 1.f, .width = size.x, .height = 1.f});
     ScreenBackable::draw();
 }
 
