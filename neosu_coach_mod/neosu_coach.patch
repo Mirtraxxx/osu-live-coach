@@ -1922,7 +1922,7 @@ index 3662401..f0048d7 100644
  
 -    to_set.large_image = PACKAGE_NAME "_icon";
 +    constexpr const char* DESGRACADAO_ICON_URL =
-+        "https://raw.githubusercontent.com/Mirtraxxx/osu-live-coach/main/neosu_coach_mod/assets/materials/neomod.png";
++        "https://raw.githubusercontent.com/Mirtraxxx/osu-live-coach/main/neosu_coach_mod/assets/discord_icon.png";
 +
 +    to_set.large_image = DESGRACADAO_ICON_URL;
 +    to_set.large_text = "DesgracadaoOsu! (neomod)";

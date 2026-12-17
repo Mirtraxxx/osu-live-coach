@@ -65,7 +65,7 @@ jobs:
       - name: Overlay coach sources and apply integration patches
         run: |
           cp -a "$GITHUB_WORKSPACE/neosu_coach_mod/src/." src/
-          cp -a "$GITHUB_WORKSPACE/neosu_coach_mod/assets/." assets/
+          cp "$GITHUB_WORKSPACE/neosu_coach_mod/assets/icon.ico" assets/icon.ico
           git apply --check "$GITHUB_WORKSPACE/neosu_coach_mod/neosu_coach.patch"
           git apply "$GITHUB_WORKSPACE/neosu_coach_mod/neosu_coach.patch"
           git apply --check "$GITHUB_WORKSPACE/neosu_coach_mod/update_handler.patch"
