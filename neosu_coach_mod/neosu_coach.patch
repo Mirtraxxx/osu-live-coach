@@ -1238,9 +1238,18 @@ index daaef7a..251f25c 100644
      BanchoState::disconnect(true);
      Discord::clear_activity();
 diff --git a/src/App/Neomod/OsuConVars/OsuConVarDefs.h b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
-index ac12391..89596de 100644
+index ac12391..99217fb 100644
 --- a/src/App/Neomod/OsuConVars/OsuConVarDefs.h
 +++ b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
+@@ -596,7 +596,7 @@ CONVAR(beatmap_version, 128, CLIENT,
+ 
+ // Online
+ CONVAR(mp_autologin, false, CLIENT);
+-CONVAR(mp_server, NEOMOD_DOMAIN ""sv, CLIENT);
++CONVAR(mp_server, "desgracadaoosu.games"sv, CLIENT);
+ CONVAR(name, "Guest"sv, CLIENT);
+ CONVAR(prefer_websockets, true, CLIENT, "prefer websocket connections over http polling");
+ CONVAR(net_transfer_timeout, 300, CLIENT | SERVER, "default upload/download timeout (in seconds)");
 @@ -621,7 +621,7 @@ CONVAR(main_menu_startup_anim_duration, 0.5f, CLIENT | SKINS | SERVER);
  CONVAR(main_menu_use_server_logo, true, CLIENT | SKINS | SERVER);
  CONVAR(main_menu_last_tip_index, -1, CLIENT | HIDDEN);  // cache to avoid showing the same tip twice
