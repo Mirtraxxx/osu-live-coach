@@ -128,6 +128,39 @@ void OsuCollectorTest::update() {
         }
     }
 
+    TEST_SECTION("detail beatmapsetIds and beatmapsv2 parsing");
+    {
+        constexpr std::string_view detailJson =
+            R"({"id":42,"name":"Stream Practice","description":"Stamina maps","uploader":{"username":"MapperX"},"beatmapCount":3,"favourites":99,"beatmapsets":[{"id":20949,"beatmaps":[{"id":73066,"checksum":"0123456789abcdef0123456789abcdef"}]},{"id":20949,"beatmaps":[{"id":73067,"checksum":"abcdef0123456789abcdef0123456789"}]},{"id":55123,"beatmaps":[{"id":99001,"checksum":"fedcba9876543210fedcba9876543210"}]}]})";
+        OsuCollector::CollectionDetail detail;
+        TEST_ASSERT(OsuCollector::parseCollectionDetail(detailJson, detail), "detail with beatmapsetIds parses");
+        TEST_ASSERT_EQ(detail.beatmapsetIds.size(), uSz{2}, "beatmapsetIds are deduplicated");
+        if(detail.beatmapsetIds.size() == 2) {
+            TEST_ASSERT(detail.beatmapsetIds[0] == 20949u && detail.beatmapsetIds[1] == 55123u,
+                        "beatmapsetIds preserve order");
+        }
+        TEST_ASSERT(detail.uploader == "MapperX" && detail.favourites == 99u && detail.beatmapCount == 3u,
+                    "detail metadata parsed");
+
+        const std::string bmUrl = OsuCollector::buildCollectionBeatmapsUrl("42", "cur-1", 25);
+        TEST_ASSERT(bmUrl == "https://osucollector.com/api/collections/42/beatmapsv2?perPage=25&cursor=cur-1",
+                    "beatmapsv2 URL built");
+
+        constexpr std::string_view bmJson =
+            R"({"nextPageCursor":"cur-2","hasMore":true,"beatmaps":[{"id":73066,"beatmapset_id":20949,"checksum":"0123456789ABCDEF0123456789ABCDEF","version":"Insane","difficulty_rating":6.57,"bpm":190,"cs":4.0,"ar":9.4,"accuracy":9.0,"drain":6.0,"hit_length":180,"status":"ranked","beatmapset":{"id":20949,"artist":"XI","title":"Freedom Dive","creator":"Nakagawa-Kanon"}}]})";
+        OsuCollector::CollectionBeatmapPage bmPage;
+        TEST_ASSERT(OsuCollector::parseCollectionBeatmapsPage(bmJson, bmPage), "beatmapsv2 page parses");
+        TEST_ASSERT(bmPage.hasMore && bmPage.nextPageCursor == "cur-2", "beatmapsv2 cursor parsed");
+        TEST_ASSERT_EQ(bmPage.beatmaps.size(), uSz{1}, "one beatmap parsed");
+        if(!bmPage.beatmaps.empty()) {
+            const auto &bm = bmPage.beatmaps.front();
+            TEST_ASSERT(bm.id == 73066u && bm.beatmapsetId == 20949u, "beatmap and set ids parsed");
+            TEST_ASSERT(bm.checksum == "0123456789abcdef0123456789abcdef", "checksum lowercased");
+            TEST_ASSERT(bm.artist == "XI" && bm.title == "Freedom Dive" && bm.version == "Insane",
+                        "beatmapset metadata parsed");
+        }
+    }
+
     TEST_PRINT_RESULTS("OsuCollectorTest");
     engine->shutdown();
 }

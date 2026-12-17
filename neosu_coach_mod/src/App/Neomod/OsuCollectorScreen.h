@@ -4,6 +4,7 @@
 #include "OsuCollectorApi.h"
 #include "ScreenBackable.h"
 
+#include <deque>
 #include <optional>
 #include <string>
 #include <vector>
@@ -31,6 +32,9 @@ class OsuCollectorScreen final : public ScreenBackable {
 
    private:
     static constexpr u32 PAGE_SIZE{12};
+    static constexpr u32 DETAIL_MAPS_PAGE_SIZE{25};
+
+    enum class ViewMode : u8 { BROWSE, DETAIL };
 
     struct DetailParseResult {
         bool success{false};
@@ -41,16 +45,26 @@ class OsuCollectorScreen final : public ScreenBackable {
     void ensureDatabaseLoadStarted();
     void requestList(bool reset);
     void requestSearch();
-    void requestDetail(size_t index);
+    void requestDetail(size_t index, bool autoMerge);
+    void openDetailView(size_t index);
+    void closeDetailView();
+    void requestDetailMaps(bool reset);
+    void mergeActiveDetail();
+    void queueMissingDownloads();
+    void queueBeatmapsetDownload(u32 beatmapsetId);
+    void processDownloadQueue();
     void openDestinationMenu();
     void onDestinationSelected(std::string_view text, int id);
     void applyPendingMerge();
     void updateRows();
+    void updateDetailRows();
     void updateStatus();
+    void updateModeVisibility();
     void updateLayout() override;
     void onBack() override;
 
     UIScreen *returnScreen{nullptr};
+    ViewMode viewMode{ViewMode::BROWSE};
     OsuCollector::Feed feed{OsuCollector::Feed::POPULAR};
     std::string searchQuery;
     std::string nextPageCursor;
@@ -62,14 +76,35 @@ class OsuCollectorScreen final : public ScreenBackable {
     std::optional<OsuCollector::CollectionDetail> pendingDetail;
     Async::Future<DetailParseResult> detailParseFuture;
     u64 listRequestGeneration{0};
+    u64 detailRequestGeneration{0};
     bool hasMore{false};
     bool listLoading{false};
     bool detailLoading{false};
     bool detailParsePending{false};
+    bool pendingAutoMerge{false};
     bool databaseLoadRequested{false};
     bool databaseLoadRetried{false};
     bool pageRequested{false};
     bool localDataReady{false};
+
+    // Detail view state
+    OsuCollector::CollectionSummary activeSummary;
+    std::optional<OsuCollector::CollectionDetail> activeDetail;
+    std::vector<OsuCollector::CollectionBeatmap> detailMaps;
+    std::string detailMapsCursor;
+    bool detailMapsHasMore{false};
+    bool detailMapsLoading{false};
+    size_t detailOwnedCount{0};
+    size_t detailMissingCount{0};
+    std::vector<u32> detailMissingSetIds;
+
+    // Download queue state
+    std::deque<u32> downloadQueue;
+    Hash::flat::set<u32> queuedOrActiveSets;
+    Hash::flat::set<u32> downloadedSets;
+    u32 activeDownloadSetId{0};
+    size_t totalQueuedDownloads{0};
+    size_t completedDownloads{0};
 
     CBaseUILabel *titleLabel{nullptr};
     CBaseUILabel *statusLabel{nullptr};
@@ -84,4 +119,12 @@ class OsuCollectorScreen final : public ScreenBackable {
     CBaseUIScrollView *listScrollView{nullptr};
     std::vector<CBaseUIButton *> rowButtons;
     UIContextMenu *destinationMenu{nullptr};
+
+    // Detail view widgets
+    UIButton *detailBackBtn{nullptr};
+    UIButton *detailMergeBtn{nullptr};
+    UIButton *detailDownloadBtn{nullptr};
+    UIButton *detailLoadMoreBtn{nullptr};
+    CBaseUIScrollView *detailScrollView{nullptr};
+    std::vector<CBaseUIButton *> detailRowButtons;
 };

@@ -32,6 +32,23 @@ namespace {
     return static_cast<u32>(std::min<u64>(value.GetUint64(), std::numeric_limits<u32>::max()));
 }
 
+[[nodiscard]] f32 valueAsF32(const rapidjson::Value &value) {
+    if(value.IsNumber()) return static_cast<f32>(value.GetDouble());
+    return 0.f;
+}
+
+[[nodiscard]] u32 memberU32(const rapidjson::Value &value, const char *member) {
+    if(!value.IsObject()) return 0;
+    const auto it = value.FindMember(member);
+    return it == value.MemberEnd() ? 0u : valueAsU32(it->value);
+}
+
+[[nodiscard]] f32 memberF32(const rapidjson::Value &value, const char *member) {
+    if(!value.IsObject()) return 0.f;
+    const auto it = value.FindMember(member);
+    return it == value.MemberEnd() ? 0.f : valueAsF32(it->value);
+}
+
 [[nodiscard]] std::string memberString(const rapidjson::Value &value, const char *member) {
     if(!value.IsObject()) return {};
     const auto it = value.FindMember(member);
@@ -96,6 +113,18 @@ std::string buildDetailUrl(std::string_view id) {
     return url;
 }
 
+std::string buildCollectionBeatmapsUrl(std::string_view id, std::string_view cursor, u32 perPage) {
+    std::string url{"https://osucollector.com/api/collections/"};
+    url += Mc::Net::urlEncode(id);
+    url += "/beatmapsv2?perPage=";
+    url += std::to_string(perPage);
+    if(!cursor.empty()) {
+        url += "&cursor=";
+        url += Mc::Net::urlEncode(cursor);
+    }
+    return url;
+}
+
 bool isValidMd5(std::string_view checksum) noexcept {
     if(checksum.size() != 32) return false;
     return std::ranges::all_of(checksum, [](unsigned char c) {
@@ -157,9 +186,20 @@ bool parseCollectionDetail(std::string_view json, CollectionDetail &out, std::st
     CollectionDetail parsed;
     parsed.id = memberString(document, "id");
     parsed.name = memberString(document, "name");
+    parsed.description = memberString(document, "description");
+    if(const auto uploader = document.FindMember("uploader"); uploader != document.MemberEnd())
+        parsed.uploader = memberString(uploader->value, "username");
+    parsed.beatmapCount = memberU32(document, "beatmapCount");
+    parsed.favourites = memberU32(document, "favourites");
+
     Hash::flat::set<MD5Hash> unique;
+    Hash::flat::set<u32> uniqueSets;
     for(const rapidjson::Value &set : beatmapsets->value.GetArray()) {
         if(!set.IsObject()) continue;
+        const u32 setId = memberU32(set, "id");
+        if(setId > 0 && uniqueSets.emplace(setId).second) {
+            parsed.beatmapsetIds.push_back(setId);
+        }
         const auto beatmaps = set.FindMember("beatmaps");
         if(beatmaps == set.MemberEnd() || !beatmaps->value.IsArray()) continue;
         for(const rapidjson::Value &beatmap : beatmaps->value.GetArray()) {
@@ -185,6 +225,55 @@ bool parseCollectionDetail(std::string_view json, CollectionDetail &out, std::st
     }
 
     parsed.checksums.assign(unique.begin(), unique.end());
+    out = std::move(parsed);
+    if(error != nullptr) error->clear();
+    return true;
+}
+
+bool parseCollectionBeatmapsPage(std::string_view json, CollectionBeatmapPage &out, std::string *error) {
+    rapidjson::Document document;
+    document.Parse(json.data(), json.size());
+    if(document.HasParseError()) return fail(error, "The beatmaps response is not valid JSON.");
+    if(!document.IsObject()) return fail(error, "The beatmaps response must be an object.");
+
+    const auto beatmaps = document.FindMember("beatmaps");
+    if(beatmaps == document.MemberEnd() || !beatmaps->value.IsArray())
+        return fail(error, "The beatmaps response has no beatmaps array.");
+
+    CollectionBeatmapPage parsed;
+    if(const auto it = document.FindMember("hasMore"); it != document.MemberEnd() && it->value.IsBool())
+        parsed.hasMore = it->value.GetBool();
+    parsed.nextPageCursor = memberString(document, "nextPageCursor");
+
+    for(const rapidjson::Value &value : beatmaps->value.GetArray()) {
+        if(!value.IsObject()) continue;
+        CollectionBeatmap map;
+        map.id = memberU32(value, "id");
+        map.beatmapsetId = memberU32(value, "beatmapset_id");
+        std::string rawChecksum = memberString(value, "checksum");
+        if(isValidMd5(rawChecksum)) {
+            for(char &ch : rawChecksum) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            map.checksum = std::move(rawChecksum);
+        }
+        map.version = memberString(value, "version");
+        map.stars = memberF32(value, "difficulty_rating");
+        map.bpm = memberF32(value, "bpm");
+        map.cs = memberF32(value, "cs");
+        map.ar = memberF32(value, "ar");
+        map.od = memberF32(value, "accuracy");
+        map.hp = memberF32(value, "drain");
+        map.hitLength = memberU32(value, "hit_length");
+        map.status = memberString(value, "status");
+
+        if(const auto set = value.FindMember("beatmapset"); set != value.MemberEnd() && set->value.IsObject()) {
+            if(map.beatmapsetId == 0) map.beatmapsetId = memberU32(set->value, "id");
+            map.artist = memberString(set->value, "artist");
+            map.title = memberString(set->value, "title");
+            map.creator = memberString(set->value, "creator");
+        }
+        parsed.beatmaps.push_back(std::move(map));
+    }
+
     out = std::move(parsed);
     if(error != nullptr) error->clear();
     return true;

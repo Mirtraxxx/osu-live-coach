@@ -13,6 +13,7 @@
 #include "i18n.h"
 #include "Keyboard.h"
 #include "MainMenu.h"
+#include "Mouse.h"
 #include "NetworkHandler.h"
 #include "NotificationOverlay.h"
 #include "Osu.h"
@@ -144,9 +145,122 @@ class OsuCollectorCardButton final : public CBaseUIButton {
         g->popTransform();
     }
 
+    [[nodiscard]] bool isMouseInMergePill() const {
+        McFont *bodyFont = engine->getDefaultFont();
+        if(bodyFont == nullptr) return false;
+        const vec2 pos = this->getPos();
+        const vec2 size = this->getSize();
+        const f32 scale = Osu::getUIScale();
+        const f32 padX = std::round(16.f * scale);
+        const f32 padY = std::round(12.f * scale);
+        const std::string btnText = _("+ Add / Merge");
+        const f32 btnW = bodyFont->getStringWidth(btnText) + std::round(20.f * scale);
+        const f32 btnH = std::round(26.f * scale);
+        const f32 btnX = pos.x + size.x - padX - btnW;
+        const f32 btnY = pos.y + size.y - padY - btnH;
+        const vec2 m = mouse->getPos();
+        return m.x >= btnX && m.x <= btnX + btnW && m.y >= btnY && m.y <= btnY + btnH;
+    }
+
    private:
     OsuCollector::CollectionSummary collection;
     bool ready{false};
+};
+
+class OsuCollectorBeatmapRow final : public CBaseUIButton {
+   public:
+    OsuCollectorBeatmapRow() : CBaseUIButton(0, 0, 0, 0, "osu_collector_beatmap_row", "") {}
+
+    void setBeatmap(const OsuCollector::CollectionBeatmap &bm, bool isOwned, bool isDownloading, bool isDownloaded) {
+        this->beatmap = bm;
+        this->owned = isOwned;
+        this->downloading = isDownloading;
+        this->downloaded = isDownloaded;
+    }
+
+    void draw() override {
+        if(!this->bVisible) return;
+
+        const vec2 pos = this->getPos();
+        const vec2 size = this->getSize();
+        const f32 scale = Osu::getUIScale();
+        const int radius = static_cast<int>(std::round(6.f * scale));
+        const bool hovered = this->isMouseInside() && this->isEnabled();
+
+        g->setColor(hovered ? CARD_HOVER_BG : PANEL_BG);
+        g->fillRoundedRect(pos, size, radius);
+        g->setColor(hovered ? rgba(56, 189, 248, 170) : rgba(255, 255, 255, 24));
+        g->drawRoundedRect(pos, size, radius);
+
+        McFont *bodyFont = engine->getDefaultFont();
+        if(bodyFont == nullptr) return;
+
+        const f32 padX = std::round(14.f * scale);
+        const f32 padY = std::round(8.f * scale);
+
+        // Right status pill
+        std::string pillText = _("Download");
+        Color pillBg = rgb(0x0ea5e9);
+        Color pillFg = TEXT_MAIN;
+        if(this->owned) {
+            pillText = _("Owned");
+            pillBg = rgba(34, 197, 94, 48);
+            pillFg = ACCENT_GREEN;
+        } else if(this->downloading) {
+            pillText = _("Downloading...");
+            pillBg = rgba(56, 189, 248, 48);
+            pillFg = ACCENT;
+        } else if(this->downloaded) {
+            pillText = _("Downloaded");
+            pillBg = rgba(34, 197, 94, 48);
+            pillFg = ACCENT_GREEN;
+        }
+
+        const f32 pillW = bodyFont->getStringWidth(pillText) + std::round(20.f * scale);
+        const f32 pillH = std::round(26.f * scale);
+        const f32 pillX = pos.x + size.x - padX - pillW;
+        const f32 pillY = pos.y + std::round((size.y - pillH) * 0.5f);
+
+        g->setColor(pillBg);
+        g->fillRoundedRect(static_cast<int>(pillX), static_cast<int>(pillY), static_cast<int>(pillW),
+                           static_cast<int>(pillH), static_cast<int>(pillH * 0.5f));
+        g->setColor(pillFg);
+        g->pushTransform();
+        g->translate(pillX + std::round(10.f * scale), pillY + bodyFont->getHeight() + std::round(5.f * scale));
+        g->drawString(bodyFont, pillText);
+        g->popTransform();
+
+        // Left: Artist - Title [Version]
+        const std::string titleLine = OsuCollector::truncateAscii(
+            tformat("{} - {} [{}]", this->beatmap.artist.empty() ? "Unknown" : this->beatmap.artist,
+                    this->beatmap.title.empty() ? "Unknown" : this->beatmap.title,
+                    this->beatmap.version.empty() ? "Normal" : this->beatmap.version),
+            72);
+        g->setColor(TEXT_MAIN);
+        g->pushTransform();
+        g->translate(pos.x + padX, pos.y + padY + bodyFont->getHeight());
+        g->drawString(bodyFont, titleLine);
+        g->popTransform();
+
+        // Left line 2: by Mapper | stars* | BPM | CS AR OD
+        const std::string creator = OsuCollector::truncateAscii(
+            this->beatmap.creator.empty() ? "unknown" : this->beatmap.creator, 20);
+        const std::string metaLine = OsuCollector::truncateAscii(
+            tformat("by {}  |  {:.2f}*  |  {:.0f} BPM  |  CS{:.1f} AR{:.1f} OD{:.1f}", creator,
+                    this->beatmap.stars, this->beatmap.bpm, this->beatmap.cs, this->beatmap.ar, this->beatmap.od),
+            76);
+        g->setColor(ACCENT);
+        g->pushTransform();
+        g->translate(pos.x + padX, pos.y + padY + std::round(22.f * scale) + bodyFont->getHeight());
+        g->drawString(bodyFont, metaLine);
+        g->popTransform();
+    }
+
+   private:
+    OsuCollector::CollectionBeatmap beatmap;
+    bool owned{false};
+    bool downloading{false};
+    bool downloaded{false};
 };
 }  // namespace
 
@@ -238,6 +352,38 @@ OsuCollectorScreen::OsuCollectorScreen() : ScreenBackable() {
     this->destinationMenu->setClickCallback(SA::MakeDelegate<&OsuCollectorScreen::onDestinationSelected>(this));
     this->addBaseUIElement(this->destinationMenu);
 
+    // Detail view widgets
+    this->detailBackBtn = new UIButton(0, 0, 0, 0, "osu_collector_detail_back", _("<- Back to Collections"));
+    this->detailBackBtn->setColor(rgb(0x243047));
+    this->detailBackBtn->setClickCallback([this] {
+        soundEngine->play(osu->getSkin()->s_menu_back);
+        this->closeDetailView();
+    });
+    this->addBaseUIElement(this->detailBackBtn);
+
+    this->detailMergeBtn = new UIButton(0, 0, 0, 0, "osu_collector_detail_merge", _("+ Add / Merge Collection"));
+    this->detailMergeBtn->setColor(ACCENT_GREEN);
+    this->detailMergeBtn->setClickCallback([this] { this->mergeActiveDetail(); });
+    this->addBaseUIElement(this->detailMergeBtn);
+
+    this->detailDownloadBtn = new UIButton(0, 0, 0, 0, "osu_collector_detail_download", _("Download Missing (0 sets)"));
+    this->detailDownloadBtn->setColor(ACCENT);
+    this->detailDownloadBtn->setClickCallback([this] { this->queueMissingDownloads(); });
+    this->addBaseUIElement(this->detailDownloadBtn);
+
+    this->detailScrollView = new CBaseUIScrollView(0, 0, 0, 0, "osu_collector_detail_list");
+    this->detailScrollView->setDrawBackground(false);
+    this->detailScrollView->setDrawFrame(false);
+    this->detailScrollView->setHorizontalScrolling(false);
+    this->detailScrollView->setVerticalScrolling(true);
+    this->addBaseUIElement(this->detailScrollView);
+
+    this->detailLoadMoreBtn = new UIButton(0, 0, 0, 0, "osu_collector_detail_more", _("Load more maps"));
+    this->detailLoadMoreBtn->setColor(PANEL_BG);
+    this->detailLoadMoreBtn->setClickCallback([this] { this->requestDetailMaps(false); });
+    this->addBaseUIElement(this->detailLoadMoreBtn);
+
+    this->updateModeVisibility();
     this->updateLayout();
     this->updateRows();
     this->updateStatus();
@@ -360,23 +506,27 @@ void OsuCollectorScreen::requestSearch() {
     this->requestList(true);
 }
 
-void OsuCollectorScreen::requestDetail(size_t index) {
+void OsuCollectorScreen::requestDetail(size_t index, bool autoMerge) {
     if(index >= this->results.size() || this->detailLoading || !this->localDataReady || networkHandler == nullptr)
         return;
 
     const OsuCollector::CollectionSummary collection = this->results[index];
     this->pendingTargetName = this->destinationOverride.empty() ? collection.name : this->destinationOverride;
+    this->pendingAutoMerge = autoMerge;
     this->detailLoading = true;
-    this->statusText = tformat("Loading {} for merge...", collection.name);
+    this->statusText = autoMerge ? tformat("Loading {} for merge...", collection.name)
+                                 : tformat("Loading {} details...", collection.name);
     this->updateRows();
     this->updateStatus();
 
+    const u64 reqGen = this->detailRequestGeneration;
     Mc::Net::RequestOptions options;
     options.timeout = 30;
     options.connect_timeout = 5;
     options.flags = Mc::Net::RequestOptions::FOLLOW_REDIRECTS;
     const std::string url = OsuCollector::buildDetailUrl(collection.id);
-    networkHandler->httpRequestAsync(url, std::move(options), [this](Mc::Net::Response response) {
+    networkHandler->httpRequestAsync(url, std::move(options), [this, reqGen, autoMerge](Mc::Net::Response response) {
+        if(!autoMerge && reqGen != this->detailRequestGeneration) return;
         if(!response.success) {
             this->detailLoading = false;
             this->statusText = response.error_msg.empty()
@@ -398,6 +548,177 @@ void OsuCollectorScreen::requestDetail(size_t index) {
                 return result;
             },
             Lane::Background);
+    });
+}
+
+void OsuCollectorScreen::openDetailView(size_t index) {
+    if(index >= this->results.size()) return;
+    this->viewMode = ViewMode::DETAIL;
+    this->activeSummary = this->results[index];
+    this->activeDetail.reset();
+    this->detailMaps.clear();
+    this->detailMapsCursor.clear();
+    this->detailMapsHasMore = false;
+    this->detailMapsLoading = false;
+    this->detailOwnedCount = 0;
+    this->detailMissingCount = 0;
+    this->detailMissingSetIds.clear();
+    ++this->detailRequestGeneration;
+
+    this->updateModeVisibility();
+    this->updateDetailRows();
+    this->updateStatus();
+    this->updateLayout();
+
+    this->requestDetail(index, false);
+    this->requestDetailMaps(true);
+}
+
+void OsuCollectorScreen::closeDetailView() {
+    if(this->viewMode == ViewMode::BROWSE) return;
+    this->viewMode = ViewMode::BROWSE;
+    ++this->detailRequestGeneration;
+    this->detailLoading = false;
+    this->detailMapsLoading = false;
+    this->updateModeVisibility();
+    this->updateRows();
+    this->updateStatus();
+    this->updateLayout();
+}
+
+void OsuCollectorScreen::requestDetailMaps(bool reset) {
+    if(networkHandler == nullptr || this->activeSummary.id.empty()) return;
+    if(!reset && (this->detailMapsLoading || !this->detailMapsHasMore || this->detailMapsCursor.empty())) return;
+
+    if(reset) {
+        this->detailMaps.clear();
+        this->detailMapsCursor.clear();
+        this->detailMapsHasMore = false;
+    }
+
+    this->detailMapsLoading = true;
+    this->updateDetailRows();
+
+    const u64 reqGen = this->detailRequestGeneration;
+    const std::string cursor = reset ? std::string{} : this->detailMapsCursor;
+    const std::string url = OsuCollector::buildCollectionBeatmapsUrl(this->activeSummary.id, cursor, DETAIL_MAPS_PAGE_SIZE);
+    Mc::Net::RequestOptions options;
+    options.timeout = 20;
+    options.connect_timeout = 5;
+    options.flags = Mc::Net::RequestOptions::FOLLOW_REDIRECTS;
+    networkHandler->httpRequestAsync(url, std::move(options), [this, reqGen, reset](Mc::Net::Response response) {
+        if(reqGen != this->detailRequestGeneration) return;
+        this->detailMapsLoading = false;
+        if(!response.success) {
+            this->statusText = response.error_msg.empty()
+                                  ? tformat("Beatmaps request failed (HTTP {}).", response.response_code)
+                                  : tformat("Beatmaps request failed: {}", response.error_msg);
+            this->updateDetailRows();
+            this->updateStatus();
+            return;
+        }
+
+        OsuCollector::CollectionBeatmapPage page;
+        std::string error;
+        if(!OsuCollector::parseCollectionBeatmapsPage(response.text(), page, &error)) {
+            this->statusText = error;
+            this->updateDetailRows();
+            this->updateStatus();
+            return;
+        }
+
+        if(reset) {
+            this->detailMaps = std::move(page.beatmaps);
+        } else {
+            this->detailMaps.insert(this->detailMaps.end(),
+                                    std::make_move_iterator(page.beatmaps.begin()),
+                                    std::make_move_iterator(page.beatmaps.end()));
+        }
+        this->detailMapsCursor = std::move(page.nextPageCursor);
+        this->detailMapsHasMore = page.hasMore && !this->detailMapsCursor.empty();
+        this->updateDetailRows();
+        this->updateStatus();
+    });
+}
+
+void OsuCollectorScreen::mergeActiveDetail() {
+    if(!this->activeDetail.has_value()) {
+        if(ui != nullptr && ui->getNotificationOverlay() != nullptr)
+            ui->getNotificationOverlay()->addToast(_("Collection details are still loading..."), ToastClr::WARNING);
+        return;
+    }
+    this->pendingDetail = *this->activeDetail;
+    this->pendingTargetName = this->destinationOverride.empty() ? this->activeSummary.name : this->destinationOverride;
+    this->pendingAutoMerge = true;
+    this->applyPendingMerge();
+}
+
+void OsuCollectorScreen::queueMissingDownloads() {
+    if(this->detailMissingSetIds.empty()) {
+        if(ui != nullptr && ui->getNotificationOverlay() != nullptr)
+            ui->getNotificationOverlay()->addToast(_("No missing beatmapsets to download."), ToastClr::INFO);
+        return;
+    }
+    size_t added = 0;
+    for(const u32 setId : this->detailMissingSetIds) {
+        if(setId == 0 || this->downloadedSets.contains(setId) || this->queuedOrActiveSets.contains(setId)) continue;
+        this->downloadQueue.push_back(setId);
+        this->queuedOrActiveSets.emplace(setId);
+        ++this->totalQueuedDownloads;
+        ++added;
+    }
+    if(added > 0 && ui != nullptr && ui->getNotificationOverlay() != nullptr) {
+        ui->getNotificationOverlay()->addToast(tformat("Queued {} beatmapsets for download.", added), ToastClr::INFO);
+    }
+    this->updateDetailRows();
+    this->updateStatus();
+}
+
+void OsuCollectorScreen::queueBeatmapsetDownload(u32 beatmapsetId) {
+    if(beatmapsetId == 0) return;
+    if(this->downloadedSets.contains(beatmapsetId) || this->queuedOrActiveSets.contains(beatmapsetId)) {
+        if(ui != nullptr && ui->getNotificationOverlay() != nullptr)
+            ui->getNotificationOverlay()->addToast(_("Beatmapset already queued or downloaded."), ToastClr::INFO);
+        return;
+    }
+    this->downloadQueue.push_back(beatmapsetId);
+    this->queuedOrActiveSets.emplace(beatmapsetId);
+    ++this->totalQueuedDownloads;
+    this->updateDetailRows();
+    this->updateStatus();
+}
+
+void OsuCollectorScreen::processDownloadQueue() {
+    if(this->activeDownloadSetId != 0 || this->downloadQueue.empty() || networkHandler == nullptr) return;
+
+    const u32 setId = this->downloadQueue.front();
+    this->downloadQueue.pop_front();
+    this->activeDownloadSetId = setId;
+    this->updateDetailRows();
+    this->updateStatus();
+
+    const std::string url = fmt::format("https://catboy.best/d/{}", setId);
+    Mc::Net::RequestOptions options;
+    options.timeout = 60;
+    options.connect_timeout = 10;
+    options.flags = Mc::Net::RequestOptions::FOLLOW_REDIRECTS;
+    networkHandler->httpRequestAsync(url, std::move(options), [this, setId](Mc::Net::Response response) {
+        this->activeDownloadSetId = 0;
+        this->queuedOrActiveSets.erase(setId);
+        if(response.success && !response.body.empty()) {
+            this->downloadedSets.emplace(setId);
+            ++this->completedDownloads;
+            if(ui != nullptr && ui->getNotificationOverlay() != nullptr) {
+                ui->getNotificationOverlay()->addToast(
+                    tformat("Downloaded beatmapset {} ({}/{})", setId, this->completedDownloads, this->totalQueuedDownloads),
+                    ToastClr::SUCCESS);
+            }
+        } else if(ui != nullptr && ui->getNotificationOverlay() != nullptr) {
+            ui->getNotificationOverlay()->addToast(
+                tformat("Failed to download beatmapset {} (HTTP {})", setId, response.response_code), ToastClr::ERROR);
+        }
+        this->updateDetailRows();
+        this->updateStatus();
     });
 }
 
@@ -496,7 +817,13 @@ void OsuCollectorScreen::updateRows() {
     while(this->rowButtons.size() < this->results.size()) {
         const size_t i = this->rowButtons.size();
         auto *card = new OsuCollectorCardButton();
-        card->setClickCallback([this, i] { this->requestDetail(i); });
+        card->setClickCallback([this, i, card] {
+            if(card->isMouseInMergePill()) {
+                this->requestDetail(i, true);
+            } else {
+                this->openDetailView(i);
+            }
+        });
         this->listScrollView->container.addBaseUIElement(card);
         this->rowButtons.push_back(card);
     }
@@ -509,7 +836,7 @@ void OsuCollectorScreen::updateRows() {
         if(!visible) continue;
         card->setCollection(this->results[i], this->localDataReady);
     }
-    this->loadMoreButton->setVisible(this->hasMore);
+    this->loadMoreButton->setVisible(this->viewMode == ViewMode::BROWSE && this->hasMore);
     this->loadMoreButton->setEnabled(this->hasMore && !this->listLoading);
     this->popularButton->setColor(this->feed == OsuCollector::Feed::POPULAR ? ACCENT : PANEL_BG);
     this->recentButton->setColor(this->feed == OsuCollector::Feed::RECENT ? ACCENT : PANEL_BG);
@@ -520,6 +847,68 @@ void OsuCollectorScreen::updateRows() {
     this->searchSubmitButton->setEnabled(!this->listLoading && !this->detailLoading);
     this->destinationButton->setEnabled(this->localDataReady && !this->detailLoading);
     this->updateLayout();
+}
+
+void OsuCollectorScreen::updateDetailRows() {
+    while(this->detailRowButtons.size() < this->detailMaps.size()) {
+        const size_t i = this->detailRowButtons.size();
+        auto *row = new OsuCollectorBeatmapRow();
+        row->setClickCallback([this, i] {
+            if(i >= this->detailMaps.size()) return;
+            const auto &bm = this->detailMaps[i];
+            const bool owned =
+                db != nullptr && !bm.checksum.empty() && db->getBeatmapDifficulty(MD5Hash{bm.checksum.c_str()}) != nullptr;
+            if(owned) {
+                if(ui != nullptr && ui->getNotificationOverlay() != nullptr)
+                    ui->getNotificationOverlay()->addToast(_("Already installed"), ToastClr::INFO);
+            } else {
+                this->queueBeatmapsetDownload(bm.beatmapsetId);
+            }
+        });
+        this->detailScrollView->container.addBaseUIElement(row);
+        this->detailRowButtons.push_back(row);
+    }
+
+    for(size_t i = 0; i < this->detailRowButtons.size(); ++i) {
+        auto *row = static_cast<OsuCollectorBeatmapRow *>(this->detailRowButtons[i]);
+        const bool visible = i < this->detailMaps.size();
+        row->setVisible(visible);
+        if(!visible) continue;
+        const auto &bm = this->detailMaps[i];
+        const bool owned =
+            db != nullptr && !bm.checksum.empty() && db->getBeatmapDifficulty(MD5Hash{bm.checksum.c_str()}) != nullptr;
+        const bool downloading = (this->activeDownloadSetId == bm.beatmapsetId) ||
+                                 this->queuedOrActiveSets.contains(bm.beatmapsetId);
+        const bool downloaded = this->downloadedSets.contains(bm.beatmapsetId);
+        row->setBeatmap(bm, owned, downloading, downloaded);
+        row->setEnabled(true);
+    }
+
+    this->detailDownloadBtn->setText(tformat("Download Missing ({} sets)", this->detailMissingSetIds.size()));
+    this->detailDownloadBtn->setEnabled(!this->detailMissingSetIds.empty());
+    this->detailMergeBtn->setEnabled(this->localDataReady && this->activeDetail.has_value());
+    this->detailLoadMoreBtn->setVisible(this->viewMode == ViewMode::DETAIL && this->detailMapsHasMore);
+    this->detailLoadMoreBtn->setEnabled(this->detailMapsHasMore && !this->detailMapsLoading);
+    this->updateLayout();
+}
+
+void OsuCollectorScreen::updateModeVisibility() {
+    const bool browse = (this->viewMode == ViewMode::BROWSE);
+    this->titleLabel->setVisible(browse);
+    this->backBtn->setVisible(browse);
+    this->popularButton->setVisible(browse);
+    this->recentButton->setVisible(browse);
+    this->searchButton->setVisible(browse);
+    this->searchTextbox->setVisible(browse);
+    this->searchSubmitButton->setVisible(browse);
+    this->listScrollView->setVisible(browse);
+    this->loadMoreButton->setVisible(browse && this->hasMore);
+
+    this->detailBackBtn->setVisible(!browse);
+    this->detailMergeBtn->setVisible(!browse);
+    this->detailDownloadBtn->setVisible(!browse);
+    this->detailScrollView->setVisible(!browse);
+    this->detailLoadMoreBtn->setVisible(!browse && this->detailMapsHasMore);
 }
 
 void OsuCollectorScreen::updateStatus() {
@@ -602,9 +991,49 @@ void OsuCollectorScreen::updateLayout() {
     this->loadMoreButton->setRelPos(m.padX + std::round((m.maxW - loadMoreW) * 0.5f), m.loadMoreY);
     this->loadMoreButton->setSize(loadMoreW, m.controlH);
 
+    // Detail view layout
+    const f32 detailBackW = std::round(std::clamp(m.maxW * 0.22f, 160.f * scale, 230.f * scale));
+    this->detailBackBtn->setRelPos(m.padX, m.tabY);
+    this->detailBackBtn->setSize(detailBackW, m.controlH);
+
+    const f32 summaryCardY = m.headerH + std::round(12.f * scale);
+    const f32 summaryCardH = std::round(124.f * scale);
+    const f32 actionY = summaryCardY + summaryCardH - m.controlH - std::round(12.f * scale);
+    if(this->viewMode == ViewMode::DETAIL) {
+        const f32 actionPad = std::round(14.f * scale);
+        const f32 destW = std::round(std::clamp(m.maxW * 0.38f, 180.f * scale, 380.f * scale));
+        const f32 mergeW = std::round(std::clamp(m.maxW * 0.24f, 160.f * scale, 240.f * scale));
+        const f32 dlW = std::round(std::clamp(m.maxW * 0.26f, 170.f * scale, 260.f * scale));
+        this->destinationButton->setRelPos(m.padX + actionPad, actionY);
+        this->destinationButton->setSize(destW, m.controlH);
+        this->detailMergeBtn->setRelPos(m.padX + actionPad + destW + m.gap, actionY);
+        this->detailMergeBtn->setSize(mergeW, m.controlH);
+        this->detailDownloadBtn->setRelPos(m.padX + actionPad + destW + mergeW + m.gap * 2.f, actionY);
+        this->detailDownloadBtn->setSize(dlW, m.controlH);
+        this->statusLabel->setRelPos(m.padX + actionPad, summaryCardY + std::round(50.f * scale));
+        this->statusLabel->setSize(m.maxW - actionPad * 2.f, std::round(24.f * scale));
+    }
+
+    const f32 detailListY = summaryCardY + summaryCardH + std::round(12.f * scale);
+    const f32 detailListH = Mc::max(m.controlH, m.loadMoreY - m.gap - detailListY);
+    this->detailScrollView->setRelPos(m.padX, detailListY);
+    this->detailScrollView->setSize(m.maxW, detailListH);
+
+    const f32 detailRowH = std::round(58.f * scale);
+    const f32 detailRowGap = std::round(8.f * scale);
+    for(size_t i = 0; i < this->detailMaps.size() && i < this->detailRowButtons.size(); ++i) {
+        this->detailRowButtons[i]->setRelPos(0.f, static_cast<f32>(i) * (detailRowH + detailRowGap));
+        this->detailRowButtons[i]->setSize(availW, detailRowH);
+    }
+
+    this->detailLoadMoreBtn->setRelPos(m.padX + std::round((m.maxW - loadMoreW) * 0.5f), m.loadMoreY);
+    this->detailLoadMoreBtn->setSize(loadMoreW, m.controlH);
+
     this->update_pos();
     this->listScrollView->container.update_pos();
     this->listScrollView->setScrollSizeToContent(static_cast<int>(std::round(8.f * scale)));
+    this->detailScrollView->container.update_pos();
+    this->detailScrollView->setScrollSizeToContent(static_cast<int>(std::round(8.f * scale)));
 }
 
 void OsuCollectorScreen::onBack() { ui->setScreen(this->returnScreen != nullptr ? this->returnScreen : ui->getMainMenu()); }
@@ -620,6 +1049,70 @@ void OsuCollectorScreen::draw() {
     g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = 0.f, .width = size.x, .height = headerH});
     g->setColor(rgba(56, 189, 248, 80));
     g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = headerH - 1.f, .width = size.x, .height = 1.f});
+
+    if(this->viewMode == ViewMode::DETAIL) {
+        const OsuCollector::LayoutMetrics m = OsuCollector::computeLayout(size.x, size.y, scale);
+        McFont *titleFont = osu->getSubTitleFont();
+        McFont *bodyFont = engine->getDefaultFont();
+        if(titleFont != nullptr && bodyFont != nullptr) {
+            const f32 detailBackW = std::round(std::clamp(m.maxW * 0.22f, 160.f * scale, 230.f * scale));
+            const f32 titleX = m.padX + detailBackW + m.gap * 2.f;
+            const std::string title = OsuCollector::truncateAscii(this->activeSummary.name, 48);
+            g->setColor(TEXT_MAIN);
+            g->pushTransform();
+            g->translate(titleX, std::round((headerH + titleFont->getHeight() * 0.7f) * 0.5f));
+            g->drawString(titleFont, title);
+            g->popTransform();
+
+            const std::string likesText = tformat("{} likes", this->activeSummary.favourites);
+            const f32 likesW = bodyFont->getStringWidth(likesText) + std::round(16.f * scale);
+            const f32 pillH = std::round(22.f * scale);
+            const f32 likesX = m.padX + m.maxW - likesW;
+            const f32 likesY = std::round((headerH - pillH) * 0.5f);
+            g->setColor(rgba(236, 72, 153, 38));
+            g->fillRoundedRect(static_cast<int>(likesX), static_cast<int>(likesY), static_cast<int>(likesW),
+                               static_cast<int>(pillH), static_cast<int>(pillH * 0.5f));
+            g->setColor(rgb(0xf472b6));
+            g->pushTransform();
+            g->translate(likesX + std::round(8.f * scale), likesY + bodyFont->getHeight() + std::round(3.f * scale));
+            g->drawString(bodyFont, likesText);
+            g->popTransform();
+
+            // Summary & Actions card
+            const f32 summaryCardY = m.headerH + std::round(12.f * scale);
+            const f32 summaryCardH = std::round(124.f * scale);
+            g->setColor(PANEL_BG);
+            g->fillRoundedRect(static_cast<int>(m.padX), static_cast<int>(summaryCardY), static_cast<int>(m.maxW),
+                               static_cast<int>(summaryCardH), static_cast<int>(std::round(8.f * scale)));
+            g->setColor(rgba(255, 255, 255, 28));
+            g->drawRoundedRect(static_cast<int>(m.padX), static_cast<int>(summaryCardY), static_cast<int>(m.maxW),
+                               static_cast<int>(summaryCardH), static_cast<int>(std::round(8.f * scale)));
+
+            const f32 cardPadX = m.padX + std::round(14.f * scale);
+            const std::string uploader = OsuCollector::truncateAscii(
+                this->activeSummary.uploader.empty() ? "unknown" : this->activeSummary.uploader, 24);
+            const std::string statsLine =
+                this->activeDetail.has_value()
+                    ? tformat("by {}  |  {} maps  |  {} owned locally  |  {} missing", uploader,
+                              this->activeDetail->checksums.size(), this->detailOwnedCount, this->detailMissingCount)
+                    : tformat("by {}  |  {} maps  |  Loading ownership...", uploader, this->activeSummary.beatmapCount);
+            g->setColor(ACCENT);
+            g->pushTransform();
+            g->translate(cardPadX, summaryCardY + std::round(12.f * scale) + bodyFont->getHeight());
+            g->drawString(bodyFont, statsLine);
+            g->popTransform();
+
+            if(!this->activeSummary.description.empty()) {
+                const std::string desc = OsuCollector::truncateAscii(this->activeSummary.description, 110);
+                g->setColor(TEXT_MUTED);
+                g->pushTransform();
+                g->translate(cardPadX, summaryCardY + std::round(32.f * scale) + bodyFont->getHeight());
+                g->drawString(bodyFont, desc);
+                g->popTransform();
+            }
+        }
+    }
+
     ScreenBackable::draw();
 }
 
@@ -647,12 +1140,33 @@ void OsuCollectorScreen::tick() {
             this->statusText = result.error;
             this->updateRows();
             this->updateStatus();
-        } else {
+        } else if(this->pendingAutoMerge) {
             this->pendingDetail = std::move(result.detail);
             if(this->pendingDetail->name.empty()) this->pendingDetail->name = this->pendingTargetName;
+        } else {
+            this->detailLoading = false;
+            this->activeDetail = std::move(result.detail);
+            this->detailOwnedCount = 0;
+            this->detailMissingCount = 0;
+            this->detailMissingSetIds.clear();
+            if(db != nullptr) {
+                for(const MD5Hash &cs : this->activeDetail->checksums) {
+                    if(db->getBeatmapDifficulty(cs) != nullptr) {
+                        ++this->detailOwnedCount;
+                    } else {
+                        ++this->detailMissingCount;
+                    }
+                }
+                this->detailMissingSetIds = this->activeDetail->beatmapsetIds;
+            }
+            this->statusText = tformat("Loaded {} ({} maps).", this->activeSummary.name,
+                                       this->activeDetail->checksums.size());
+            this->updateDetailRows();
+            this->updateStatus();
         }
     }
     this->applyPendingMerge();
+    this->processDownloadQueue();
 
     if(this->searchTextbox->hitEnter()) this->requestSearch();
 }
@@ -667,6 +1181,8 @@ void OsuCollectorScreen::onKeyDown(KeyboardEvent &key) {
     if(key == KEY_ESCAPE) {
         if(this->destinationMenu != nullptr && this->destinationMenu->isVisible()) {
             this->destinationMenu->setVisible2(false);
+        } else if(this->viewMode == ViewMode::DETAIL) {
+            this->closeDetailView();
         } else {
             this->onBack();
         }
