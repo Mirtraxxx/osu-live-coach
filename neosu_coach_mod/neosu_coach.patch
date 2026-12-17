@@ -2881,7 +2881,7 @@ index f9aa6c9..d33b859 100644
      i32 y_total = 10.f * dpiScale;
      u32 nb_shown = 0;
 diff --git a/src/App/Neomod/SongBrowser/BottomBar.cpp b/src/App/Neomod/SongBrowser/BottomBar.cpp
-index 9b8623c..ee5cf4b 100644
+index 9b8623c..d482b27 100644
 --- a/src/App/Neomod/SongBrowser/BottomBar.cpp
 +++ b/src/App/Neomod/SongBrowser/BottomBar.cpp
 @@ -20,6 +20,8 @@
@@ -2893,7 +2893,7 @@ index 9b8623c..ee5cf4b 100644
  
  #include <atomic>
  #include <cassert>
-@@ -158,45 +160,76 @@ void BottomBar::draw() {
+@@ -158,45 +160,78 @@ void BottomBar::draw() {
      const auto *skin = osu->getSkin();
      const vec2 screen_size = osu->getVirtScreenSize();
  
@@ -2958,11 +2958,13 @@ index 9b8623c..ee5cf4b 100644
 +        const f32 footerY = (f32)screen_size.y - Lazer::SongSelectStyle::FOOTER_HEIGHT;
 +
 +        if(this->screen->backable && !ui->getOptionsOverlay()->isVisible()) {
-+            auto *backBtn = this->screen->backButton;
-+            Lazer::SongSelectStyle::drawFooterButton(footerFont, "back", 0.0f, footerY,
-+                                                     std::max(backBtn->getSize().x * 0.65f, 108.0f),
-+                                                     Lazer::SongSelectStyle::FOOTER_HEIGHT, rgb(0xEE3399),
-+                                                     backBtn->isMouseInside());
++            auto *backBtn = this->screen->backButton.get();
++            if(backBtn != nullptr) {
++                Lazer::SongSelectStyle::drawFooterButton(footerFont, "back", 0.0f, footerY,
++                                                         std::max(backBtn->getSize().x * 0.65f, 108.0f),
++                                                         Lazer::SongSelectStyle::FOOTER_HEIGHT, rgb(0xEE3399),
++                                                         backBtn->isMouseInside());
++            }
 +        }
 +
 +        static constexpr std::array<const char *, 4> kLabels = {"Mode", "Mods", "Random", "Options"};
