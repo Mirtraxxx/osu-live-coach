@@ -55,5 +55,4 @@ class LazerButtonSystem {
     std::vector<Button> buttons;
     float idleTimer{0.0f};
     float areaExpand{0.0f};
-    float logoOffsetX{0.0f};
 };

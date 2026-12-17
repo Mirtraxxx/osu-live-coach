@@ -42,7 +42,6 @@ LazerToolbar::LazerToolbar() {
         {"clock", 0, "00:00", "Local Time", true, 0.f, 56.f},
         {"notifications", Icons::ARROW_CIRCLE_UP, "", "Notifications", true, 0.f, 44.f},
     };
-    this->initialized = true;
 }
 
 void LazerToolbar::rebuildLayout() {
@@ -100,13 +99,11 @@ void LazerToolbar::update(CBaseUIEventCtx &c) {
     const bool inBar = (m.y >= 0.0f && m.y <= HEIGHT && m.x >= 0.0f && m.x <= osu->getVirtScreenWidth());
     const float dt = static_cast<float>(engine->getFrameTime());
 
-    this->hoveredTooltip.clear();
     for(auto &item : this->items) {
         item.hovered = inBar && (m.x >= item.x && m.x <= item.x + item.width);
         const float target = item.hovered ? 1.0f : 0.0f;
         item.hoverAnim += (target - item.hoverAnim) * std::min(1.0f, dt * 14.0f);
         if(item.hovered) {
-            this->hoveredTooltip = item.tooltip;
             if(ui && ui->getTooltipOverlay()) {
                 ui->getTooltipOverlay()->begin();
                 ui->getTooltipOverlay()->addLine(item.tooltip);

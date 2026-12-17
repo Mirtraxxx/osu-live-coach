@@ -34,6 +34,4 @@ class LazerToolbar {
     void onItemClick(const std::string &id);
 
     std::vector<ToolbarItem> items;
-    bool initialized{false};
-    std::string hoveredTooltip;
 };

@@ -12,8 +12,8 @@
 #include <cstdlib>
 
 namespace {
-constexpr float PI_F = 3.14159265358979323846f;
-constexpr float TWO_PI_F = PI_F * 2.0f;
+constexpr float LAZER_PI = 3.14159265358979323846f;
+constexpr float LAZER_TWO_PI = LAZER_PI * 2.0f;
 
 Color lerpColor(Color a, Color b, float t) {
     return rgba(a.Rf() + (b.Rf() - a.Rf()) * t,
@@ -54,7 +54,7 @@ void LazerOsuLogo::triggerBeat(bool isKiai) {
     if(maxBin < 0.02f) {
         const float amp = isKiai ? 0.55f : 0.30f;
         for(int i = 0; i < VIS_BARS; ++i) {
-            const float phase = TWO_PI_F * static_cast<float>(i) / static_cast<float>(VIS_BARS);
+            const float phase = LAZER_TWO_PI * static_cast<float>(i) / static_cast<float>(VIS_BARS);
             const float wave = 0.5f + 0.5f * std::sin(phase * 3.0f + this->rotation * 4.0f);
             this->visBins[i] = std::max(this->visBins[i], amp * (0.35f + 0.65f * wave));
         }
@@ -118,8 +118,8 @@ void LazerOsuLogo::drawDisc(vec2 center, float radius, float alpha) {
     const Color botCol = Color(Lazer::OsuColour::PinkDark).setA(alpha);
 
     for(int i = 0; i < segs; ++i) {
-        const float a0 = TWO_PI_F * static_cast<float>(i) / segs;
-        const float a1 = TWO_PI_F * static_cast<float>(i + 1) / segs;
+        const float a0 = LAZER_TWO_PI * static_cast<float>(i) / segs;
+        const float a1 = LAZER_TWO_PI * static_cast<float>(i + 1) / segs;
         const vec2 p0 = center + vec2(std::cos(a0), std::sin(a0)) * radius;
         const vec2 p1 = center + vec2(std::cos(a1), std::sin(a1)) * radius;
 
@@ -141,8 +141,8 @@ void LazerOsuLogo::drawDisc(vec2 center, float radius, float alpha) {
     const float innerR = radius * 0.94f;
     const Color borderCol = rgba(1.0f, 1.0f, 1.0f, alpha);
     for(int i = 0; i < segs; ++i) {
-        const float a0 = TWO_PI_F * static_cast<float>(i) / segs;
-        const float a1 = TWO_PI_F * static_cast<float>(i + 1) / segs;
+        const float a0 = LAZER_TWO_PI * static_cast<float>(i) / segs;
+        const float a1 = LAZER_TWO_PI * static_cast<float>(i + 1) / segs;
         const vec2 d0(std::cos(a0), std::sin(a0));
         const vec2 d1(std::cos(a1), std::sin(a1));
         const vec2 i0 = center + d0 * innerR;
@@ -191,15 +191,15 @@ void LazerOsuLogo::drawTriangles(vec2 center, float radius, float alpha) {
 void LazerOsuLogo::drawVisualisation(vec2 center, float radius, float alpha) {
     auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
     const Color barCol = rgba(1.0f, 1.0f, 1.0f, 0.20f * alpha);
-    const float barWidth = (TWO_PI_F * radius) / static_cast<float>(VIS_BARS) * 0.55f;
+    const float barWidth = (LAZER_TWO_PI * radius) / static_cast<float>(VIS_BARS) * 0.55f;
 
     for(int r = 0; r < VIS_ROUNDS; ++r) {
-        const float roundOffset = TWO_PI_F * static_cast<float>(r) / static_cast<float>(VIS_ROUNDS);
+        const float roundOffset = LAZER_TWO_PI * static_cast<float>(r) / static_cast<float>(VIS_ROUNDS);
         for(int i = 0; i < VIS_BARS; ++i) {
             const float val = this->visBins[i];
             if(val <= 0.005f) continue;
 
-            const float angle = this->rotation + roundOffset + TWO_PI_F * static_cast<float>(i) / static_cast<float>(VIS_BARS);
+            const float angle = this->rotation + roundOffset + LAZER_TWO_PI * static_cast<float>(i) / static_cast<float>(VIS_BARS);
             const vec2 dir(std::cos(angle), std::sin(angle));
             const vec2 perp(-dir.y, dir.x);
             const float len = val * radius * 0.42f;
@@ -238,8 +238,8 @@ void LazerOsuLogo::drawRings(vec2 center, float radius, float alpha) {
         auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
         const int segs = 48;
         for(int i = 0; i < segs; ++i) {
-            const float a0 = TWO_PI_F * static_cast<float>(i) / segs;
-            const float a1 = TWO_PI_F * static_cast<float>(i + 1) / segs;
+            const float a0 = LAZER_TWO_PI * static_cast<float>(i) / segs;
+            const float a1 = LAZER_TWO_PI * static_cast<float>(i + 1) / segs;
             const vec2 d0(std::cos(a0), std::sin(a0));
             const vec2 d1(std::cos(a1), std::sin(a1));
             const vec2 i0 = center + d0 * r;
