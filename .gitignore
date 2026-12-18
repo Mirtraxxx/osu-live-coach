@@ -11,3 +11,25 @@ coach_created_files.json
 
 coach_uploaded_replays/
 neosu_client/
+
+# Local reference checkouts and build inputs
+/upstream/
+/neosu_coach_mod/upstream-lazer/
+
+# Local analysis and previous report names
+/local_study/
+/menu-study/
+/private/
+/analysis/
+/neosu-menu-preview.html
+/otd_live_check.json
+/scouting_report.html
+/shiver_ily_autopsy.html
+
+# Temporary merge work
+/base/
+/hisbase/
+/merged/
+/conflicts.txt
+/his.patch
+/resolve.awk
