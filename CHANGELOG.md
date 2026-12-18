@@ -14,6 +14,7 @@
 - **Exclusive vs. Borderless Fullscreen:** `Borderless Windowed Fullscreen` now genuinely toggles between native Exclusive Fullscreen (`SDL_GetClosestFullscreenDisplayMode`) and Borderless Desktop Fullscreen in both directions immediately.
 - **DrunkDeer Windows 11 Stability:** isolated `setupapi.dll` / `hid.dll` discovery into `neomod_gamma.exe --find-drunkdeer` so `neomod.exe` never loads those system DLLs alongside `mimalloc-redirect.dll`, keeping full analog depth support without heap-corruption crashes.
 - **Spectator overhaul (osu!lazer-style):** stays on the Spectator lobby screen (with beatmap background & live status) while the player is in Song Select / AFK / Results instead of entering a black gameplay screen, fast-starts on the first frame bundle (including mid-play joins), displays a top `"Watching <player> play <map> live"` banner and crisp buffering/paused progress card (visible even with 100% background dim and `draw_hud 0`), shows real spectator usernames + join/leave toasts for the spectated player, and clarifies beatmap version mismatches.
+- **Multiplayer invites & intro skip:** added an **Invite players** button directly inside multiplayer rooms, enabled **Invite to game** in the `F8`/`F9` user context menu, implemented incoming `INP_ROOM_INVITE` handling (+ fixed `OUTP_MATCH_INVITE = 87`), and fixed Space/Enter/Skip-button intro skipping in multiplayer matches with `"Waiting for players to skip..."` HUD feedback.
 
 ## v0.0.1-beta (2026-12-17)
 

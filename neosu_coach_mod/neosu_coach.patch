@@ -21,7 +21,7 @@ index 0260a76..a03f8f3 100644
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
 diff --git a/src/App/Neomod/AboutScreen.cpp b/src/App/Neomod/AboutScreen.cpp
-index 7fbf2c8..45d49f8 100644
+index 7fbf2c8..faae066 100644
 --- a/src/App/Neomod/AboutScreen.cpp
 +++ b/src/App/Neomod/AboutScreen.cpp
 @@ -83,6 +83,14 @@ class ChangelogTitleLabel final : public CBaseUILabel {
@@ -39,7 +39,7 @@ index 7fbf2c8..45d49f8 100644
          const auto [curVerStr, curVerNum] = parseVerFromText(text);
  
          // NOTE: PACKAGE_URL should point to https://github.com/neomodnet/neomod
-@@ -395,6 +403,33 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
+@@ -395,6 +403,34 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
  void AboutScreen::buildChangelog() {
      std::vector<CHANGELOG> changelogs;
  
@@ -53,6 +53,7 @@ index 7fbf2c8..45d49f8 100644
 +        R"(- Fixed Exclusive Fullscreen vs. Borderless Windowed Fullscreen toggling in both directions via SDL_GetClosestFullscreenDisplayMode)",
 +        R"(- Isolated DrunkDeer HID discovery (setupapi.dll / hid.dll) into neomod_gamma.exe --find-drunkdeer to prevent Windows 11 mimalloc-redirect heap crashes while keeping full analog depth support)",
 +        R"(- Overhauled Spectator mode (osu!lazer-style): stays on the Spectator lobby screen while the player is in Song Select/AFK, fast-starts on the first frame bundle (including mid-play joins), shows a top live watching banner and crisp buffering/paused progress card, displays real spectator usernames + join/leave toasts for the spectated player, and clarifies beatmap version mismatches)",
++        R"(- Fixed Multiplayer invites and intro skip: added an "Invite players" button inside multiplayer rooms, enabled "Invite to game" in the F8/F9 user context menu, implemented INP_ROOM_INVITE handling, and fixed Space/Enter/Skip-button intro skipping so OUTP_MATCH_SKIP_REQUEST is sent once and skipEmptySection runs as soon as all players skip)",
 +    };
 +    changelogs.push_back(std::move(desgracadao_0_0_2_beta));
 +
@@ -74,7 +75,7 @@ index 7fbf2c8..45d49f8 100644
      v45_04.title = "45.04 (" CHANGELOG_TIMESTAMP ")";
      v45_04.changes = {
 diff --git a/src/App/Neomod/Bancho.cpp b/src/App/Neomod/Bancho.cpp
-index 0e0d422..82b3b43 100644
+index 0e0d422..faf39bc 100644
 --- a/src/App/Neomod/Bancho.cpp
 +++ b/src/App/Neomod/Bancho.cpp
 @@ -11,6 +11,7 @@
@@ -170,6 +171,30 @@ index 0e0d422..82b3b43 100644
                  std::string text{
                      fmt::format("This server may use an unsupported protocol version ({}).", protocol_version)};
                  ui->getNotificationOverlay()->addToast(std::move(text), ToastClr::ERROR);
+@@ -707,6 +742,23 @@ void BanchoState::handle_packet(PacketReader &packet) {
+         }
+ 
+         case INP_ROOM_INVITE: {
++            std::string sender = packet.read_string();
++            std::string text = packet.read_string();
++            std::string recipient = packet.read_string();
++            i32 sender_id = packet.read<i32>();
++
++            const auto *sender_info = BANCHO::User::get_user_info(sender_id);
++            if(cv::allow_mp_invites.getBool() || (sender_info && sender_info->is_friend())) {
++                ui->getNotificationOverlay()->addToast(fmt::format("{:s} invited you to a multiplayer room", sender),
++                                                       ToastClr::INFO);
++                auto msg = ChatMessage{
++                    .tms = time(nullptr),
++                    .author_id = sender_id,
++                    .author_name = sender,
++                    .text = std::move(text),
++                };
++                ui->getChat()->addMessage(std::move(recipient), msg, true);
++            }
+             break;
+         }
+ 
 diff --git a/src/App/Neomod/Bancho.h b/src/App/Neomod/Bancho.h
 index fdf9f74..32a1a26 100644
 --- a/src/App/Neomod/Bancho.h
@@ -182,8 +207,21 @@ index fdf9f74..32a1a26 100644
      static void check_and_notify_nonsubmittable();
  
      // cached uuid
+diff --git a/src/App/Neomod/BanchoProtocol.h b/src/App/Neomod/BanchoProtocol.h
+index 201b127..03e0db2 100644
+--- a/src/App/Neomod/BanchoProtocol.h
++++ b/src/App/Neomod/BanchoProtocol.h
+@@ -173,7 +173,7 @@ enum MC_DEFINE_ENUM(IncomingPackets, uint8_t, INP_ENUM_VALS, IncomingPackets_to_
+     X(OUTP_SET_AWAY_MESSAGE, = 82)               \
+     X(OUTP_IRC_ONLY, = 84)                       \
+     X(OUTP_USER_STATS_REQUEST, = 85)             \
+-    X(OUTP_MATCH_INVITE, = 88)                   \
++    X(OUTP_MATCH_INVITE, = 87)                   \
+     X(OUTP_CHANGE_ROOM_PASSWORD, = 90)           \
+     X(OUTP_TOURNAMENT_MATCH_INFO_REQUEST, = 93)  \
+     X(OUTP_USER_PRESENCE_REQUEST, = 97)          \
 diff --git a/src/App/Neomod/BeatmapInterface.cpp b/src/App/Neomod/BeatmapInterface.cpp
-index e8ac795..0a83356 100644
+index e8ac795..6f012bd 100644
 --- a/src/App/Neomod/BeatmapInterface.cpp
 +++ b/src/App/Neomod/BeatmapInterface.cpp
 @@ -10,6 +10,8 @@
@@ -248,7 +286,15 @@ index e8ac795..0a83356 100644
  bool BeatmapInterface::watch(const FinishedScore &score, u32 start_ms) {
      if(score.replay.size() < 3) {
          // Replay is invalid
-@@ -769,6 +803,11 @@ bool BeatmapInterface::start() {
+@@ -607,6 +641,7 @@ bool BeatmapInterface::start() {
+     // multiplayer
+     this->all_players_loaded = false;
+     this->all_players_skipped = false;
++    this->bSentMultiSkipRequest = false;
+     this->player_loaded = false;
+ 
+     // HACKHACK: stuck key quickfix
+@@ -769,6 +804,11 @@ bool BeatmapInterface::start() {
      osu->updateConfineCursor();
      osu->updateWindowsKeyDisable();
  
@@ -260,7 +306,7 @@ index e8ac795..0a83356 100644
      if(cv::mod_fposu.getBool() && cv::fposu_center_cursor_on_start.getBool() &&
         !(env->isCursorVisible() || !env->isCursorInWindow() || !env->winFocused())) {
          osu->getFPoSu()->resetCamera();
-@@ -797,6 +836,9 @@ void BeatmapInterface::actualRestart() {
+@@ -797,6 +837,9 @@ void BeatmapInterface::actualRestart() {
  
      // reset everything
      this->resetScore();
@@ -270,7 +316,7 @@ index e8ac795..0a83356 100644
      this->judge->reset(-1000);
      ui->getHUD()->resetHitErrorBar();
      this->smoke.clear();
-@@ -829,6 +871,9 @@ void BeatmapInterface::actualRestart() {
+@@ -829,6 +872,9 @@ void BeatmapInterface::actualRestart() {
      // reset position
      this->seekToStart(std::exchange(this->bIsRestartScheduledQuick, false));
      this->bWasSeekFrame = true;
@@ -280,7 +326,7 @@ index e8ac795..0a83356 100644
  
      this->bIsPlaying = true;
  }
-@@ -972,12 +1017,15 @@ void BeatmapInterface::pause(bool quitIfWaiting) {
+@@ -972,12 +1018,15 @@ void BeatmapInterface::pause(bool quitIfWaiting) {
  }
  
  void BeatmapInterface::stop(bool quit) {
@@ -296,7 +342,7 @@ index e8ac795..0a83356 100644
          osu->setShouldPauseBGThreads(false);
          return;
      }
-@@ -986,8 +1034,15 @@ void BeatmapInterface::stop(bool quit) {
+@@ -986,8 +1035,15 @@ void BeatmapInterface::stop(bool quit) {
      this->bIsPaused = false;
      this->bContinueScheduled = false;
  
@@ -313,7 +359,7 @@ index e8ac795..0a83356 100644
          score = this->replay_data;
      } else if(BanchoState::is_playing_a_multi_map()) {
          score = ui->getRoomScreen()->get_approximate_score();
-@@ -996,6 +1051,10 @@ void BeatmapInterface::stop(bool quit) {
+@@ -996,6 +1052,10 @@ void BeatmapInterface::stop(bool quit) {
          score = this->saveAndSubmitScore(quit);
      }
  
@@ -324,7 +370,7 @@ index e8ac795..0a83356 100644
      // Auto mod was "temporary" since it was set from Ctrl+Clicking a map, not from the mod selector
      if(osu->bModAutoTemp) {
          auto *btnAuto = ui->getModSelector()->getGridButton(ModSelector::AUTO_POS);
-@@ -1007,7 +1066,7 @@ void BeatmapInterface::stop(bool quit) {
+@@ -1007,7 +1067,7 @@ void BeatmapInterface::stop(bool quit) {
  
      // (outside of a room there is nothing else that a session could be for, so whatever is left of one ends
      // here as well)
@@ -333,7 +379,7 @@ index e8ac795..0a83356 100644
          end_play_mod_session();
      }
  
-@@ -1021,7 +1080,11 @@ void BeatmapInterface::stop(bool quit) {
+@@ -1021,7 +1081,11 @@ void BeatmapInterface::stop(bool quit) {
      this->unloadObjects();
      cvars().clearLayer(CvarEditor::CONTEXT);
  
@@ -346,7 +392,7 @@ index e8ac795..0a83356 100644
          // back to the screen it was started from (see start()), closing what a screen switch closes
          ui->setScreen(ui->getActiveScreen());
          osu->updateConfineCursor();
-@@ -1560,25 +1623,60 @@ void BeatmapInterface::draw() {
+@@ -1560,25 +1624,60 @@ void BeatmapInterface::draw() {
      // draw background
      this->drawBackground();
  
@@ -423,7 +469,7 @@ index e8ac795..0a83356 100644
  
              // draw the rest of the playfield while buffering/paused
          } else if(BanchoState::is_playing_a_multi_map() && !this->all_players_loaded) {
-@@ -2020,6 +2118,16 @@ void BeatmapInterface::update() {
+@@ -2020,6 +2119,16 @@ void BeatmapInterface::update() {
          return;
      }
  
@@ -440,7 +486,7 @@ index e8ac795..0a83356 100644
      // @PPV3: also calculate live ppv3
      if(ui->getHUD()->getScoringMetric() == WinCondition::PP || cv::draw_statistics_pp.getBool() ||
         cv::draw_statistics_livestars.getBool()) {
-@@ -2137,6 +2245,21 @@ void BeatmapInterface::update2() {
+@@ -2137,6 +2246,21 @@ void BeatmapInterface::update2() {
          return;
      }
  
@@ -462,7 +508,52 @@ index e8ac795..0a83356 100644
      // detect and handle music end (the music track's virtual time goes on past it until the last hitobject is done, plus
      // end_delay_time, because some beatmaps have hitobjects going until >= the exact end of the music ffs)
      if(!this->bIsWaiting && this->music.isReady()) {
-@@ -2662,6 +2785,10 @@ void BeatmapInterface::onModUpdate(bool rebuildSliderVertexBuffers, bool recompu
+@@ -2303,23 +2427,33 @@ void BeatmapInterface::update2() {
+         // schedule skip
+         this->bSkipScheduled = true;
+         this->bClickedSkipButton = true;
+-
+-        if(BanchoState::is_playing_a_multi_map()) {
+-            Packet packet;
+-            packet.id = OUTP_MATCH_SKIP_REQUEST;
+-            BANCHO::Net::send_packet(packet);
+-        }
+     }
+ 
+     // skipping
+-    if(this->bSkipScheduled) {
++    if(BanchoState::is_playing_a_multi_map()) {
++        if(this->bSkipScheduled) {
++            if(this->all_players_loaded && this->bIsInSkippableSection && !this->bIsPaused &&
++               this->getCurrentHitObjectIndex() < 1) {
++                if(!this->bSentMultiSkipRequest) {
++                    this->bSentMultiSkipRequest = true;
++                    Packet packet;
++                    packet.id = OUTP_MATCH_SKIP_REQUEST;
++                    BANCHO::Net::send_packet(packet);
++                }
++            }
++            this->bSkipScheduled = false;
++        }
++
++        if(this->all_players_skipped && this->bIsInSkippableSection && !this->bIsPaused &&
++           this->getCurrentHitObjectIndex() < 1) {
++            this->skipEmptySection();
++            this->all_players_skipped = false;
++            this->bSkipScheduled = false;
++        }
++    } else if(this->bSkipScheduled) {
+         if(this->bIsInSkippableSection && !this->bIsPaused) {
+             bool can_skip_intro = (cv::skip_intro_enabled.getBool() && this->getCurrentHitObjectIndex() < 1);
+             bool can_skip_break = (cv::skip_breaks_enabled.getBool() && this->getCurrentHitObjectIndex() > 0);
+-            if(BanchoState::is_playing_a_multi_map()) {
+-                can_skip_intro = this->all_players_skipped;
+-                can_skip_break = false;
+-            }
+ 
+             if(can_skip_intro || can_skip_break) {
+                 this->skipEmptySection();
+@@ -2662,6 +2796,10 @@ void BeatmapInterface::onModUpdate(bool rebuildSliderVertexBuffers, bool recompu
      // Updates not just speed but also nightcore state
      this->setMusicSpeed(this->getSpeedMultiplier());
  
@@ -474,7 +565,7 @@ index e8ac795..0a83356 100644
      if(osu->getModHR() != this->bWasHREnabled ||
         cv::playfield_mirror_horizontal.getBool() != this->bWasHorizontalMirrorEnabled ||
 diff --git a/src/App/Neomod/BeatmapInterface.h b/src/App/Neomod/BeatmapInterface.h
-index 126038b..b10bd1c 100644
+index 126038b..bad4514 100644
 --- a/src/App/Neomod/BeatmapInterface.h
 +++ b/src/App/Neomod/BeatmapInterface.h
 @@ -155,6 +155,16 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
@@ -494,7 +585,15 @@ index 126038b..b10bd1c 100644
      // the replay of score from start_ms, in map time like seekMS()
      bool watch(const FinishedScore &score, u32 start_ms);
      bool spectate();
-@@ -410,6 +420,8 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
+@@ -231,6 +241,7 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
+     // multiplayer
+     bool all_players_loaded = false;
+     bool all_players_skipped = false;
++    bool bSentMultiSkipRequest{false};
+     bool player_loaded = false;
+ 
+     // used by HitObject children and ModSelector
+@@ -410,6 +421,8 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
      PlayKind kind{PlayKind::PLAY};
      i32 iTestStartMS{0};
      i32 iTestEndMS{0};
@@ -540,7 +639,7 @@ index 21f04e1..f33cc2f 100644
  
      BeatmapDifficulty *getBeatmapDifficulty(const MD5Hash &md5hash) const;
 diff --git a/src/App/Neomod/HUD.cpp b/src/App/Neomod/HUD.cpp
-index e634875..15c3bc5 100644
+index e634875..fc8035f 100644
 --- a/src/App/Neomod/HUD.cpp
 +++ b/src/App/Neomod/HUD.cpp
 @@ -16,6 +16,7 @@
@@ -704,7 +803,32 @@ index e634875..15c3bc5 100644
              msColor = rgb(0xdddd00);
          } else {
              const f32 pulse = std::abs(std::sin(engine->getTime() * 4));
-@@ -2659,6 +2734,178 @@ void HUD::resetHitErrorBar() { this->hiterrors.clear(); }
+@@ -1277,6 +1352,24 @@ void HUD::drawAccuracy(f32 accuracy) {
+ 
+ void HUD::drawSkip() {
+     const f32 scale = cv::hud_scale.getFloat();
++    const auto &pf = osu->getMapInterface();
++
++    if(BanchoState::is_playing_a_multi_map()) {
++        if(pf->getCurrentHitObjectIndex() >= 1) return;
++
++        if(pf->bSentMultiSkipRequest && !pf->all_players_skipped) {
++            McFont *font = osu->getSubTitleFont();
++            const std::string text{_("Waiting for players to skip...")};
++            const f32 textWidth = font->getStringWidth(text);
++            const f32 margin = 20.f * Osu::getUIScale();
++            g->pushTransform();
++            g->translate((i32)std::round(osu->getVirtScreenWidth() - textWidth - margin),
++                         (i32)std::round(osu->getVirtScreenHeight() - margin));
++            g->drawString(font, text, TextFX{.col_text = rgba(255, 255, 255, 210), .offs_px = 1.f});
++            g->popTransform();
++            return;
++        }
++    }
+ 
+     g->setColor(Colors::WHITE);
+     osu->getSkin()->i_play_skip.draw(osu->getVirtScreenSize() - (osu->getSkin()->i_play_skip.getSize() / 2.f) * scale,
+@@ -2659,6 +2752,178 @@ void HUD::resetHitErrorBar() { this->hiterrors.clear(); }
  
  void HUD::resetInputOverlayTrail() {
      for(auto &blocks : this->inputOverlayTrails) blocks.clear();
@@ -2183,6 +2307,151 @@ index 3662401..f18aa8a 100644
              }
          }
  
+diff --git a/src/App/Neomod/RoomScreen.cpp b/src/App/Neomod/RoomScreen.cpp
+index f9aa6c9..578a6b0 100644
+--- a/src/App/Neomod/RoomScreen.cpp
++++ b/src/App/Neomod/RoomScreen.cpp
+@@ -264,6 +264,12 @@ RoomScreen::RoomScreen() : UIScreen() {
+     this->slotlist->setHorizontalScrolling(false);
+     this->addBaseUIElement(this->slotlist);
+ 
++    this->invite_players_btn = new UIButton(0, 0, 0, 0, "invite_players_btn", _("Invite players"));
++    this->invite_players_btn->setColor(rgb(0x0c7c99));
++    this->invite_players_btn->setUseDefaultSkin();
++    this->invite_players_btn->setClickCallback(SA::MakeDelegate<&RoomScreen::onInvitePlayersClicked>(this));
++    this->addBaseUIElement(this->invite_players_btn);
++
+     this->addBaseUIElement(this->ready_btn);
+ 
+     this->contextMenu = new UIContextMenu(50, 50, 150, 0, "", this->settings);
+@@ -591,6 +597,12 @@ void RoomScreen::updateLayout(vec2 newResolution) {
+         column_width - margin - this->pauseButton->getSize().x,
+         margin + std::round((this->player_list_label->getSize().y - this->pauseButton->getSize().y) / 2.f));
+ 
++    this->invite_players_btn->onResized();
++    this->invite_players_btn->setSizeToContent(8.f * dpiScale, 6.f * dpiScale);
++    this->invite_players_btn->setPos(
++        this->pauseButton->getPos().x - 10.f * dpiScale - this->invite_players_btn->getSize().x,
++        margin + std::round((this->player_list_label->getSize().y - this->invite_players_btn->getSize().y) / 2.f));
++
+     // HACK: the chat takes the bottom of the column unless it is hidden in the discord activity
+     const f32 slotlist_y = margin + this->player_list_label->getSize().y + 10.f * dpiScale;
+     const f32 slotlist_bottom =
+@@ -1238,6 +1250,93 @@ void RoomScreen::onChangeWinConditionClicked() {
+     this->contextMenu->setVisible(true);
+ }
+ 
++void RoomScreen::onInvitePlayersClicked() {
++    if(!BanchoState::is_in_a_multi_room()) return;
++
++    struct InviteCandidate {
++        i32 user_id;
++        std::string name;
++        bool is_friend;
++    };
++    std::vector<InviteCandidate> candidates;
++    const i32 self_id = BanchoState::get_uid();
++
++    for(const auto &[uid, uinfo] : BANCHO::User::online_users) {
++        if(uid == self_id || !uinfo || uinfo->name.empty() || uinfo->irc_user) continue;
++
++        bool already_in_room = false;
++        for(const auto &slot : BanchoState::room.slots) {
++            if(slot.has_player() && slot.player_id == uid) {
++                already_in_room = true;
++                break;
++            }
++        }
++        if(already_in_room) continue;
++
++        candidates.push_back(InviteCandidate{
++            .user_id = uid,
++            .name = uinfo->name,
++            .is_friend = uinfo->is_friend(),
++        });
++    }
++
++    Mc::ranges::sort(candidates, [](const InviteCandidate &a, const InviteCandidate &b) {
++        if(a.is_friend != b.is_friend) return a.is_friend > b.is_friend;
++        return a.name < b.name;
++    });
++
++    this->contextMenu->setVisible(false);
++    this->contextMenu->begin();
++
++    constexpr size_t MAX_INVITE_ENTRIES = 20;
++    const size_t count = Mc::min(candidates.size(), MAX_INVITE_ENTRIES);
++    if(count == 0) {
++        auto *emptyBtn = this->contextMenu->addButton(_("No other players online"), -2);
++        emptyBtn->setEnabled(false);
++    } else {
++        for(size_t i = 0; i < count; i++) {
++            const auto &c = candidates[i];
++            std::string label = c.is_friend ? fmt::format("[Friend] {}", c.name) : c.name;
++            this->contextMenu->addButton(label, c.user_id);
++        }
++    }
++
++    this->contextMenu->addButton(_("Open player list (F9)..."), -1);
++    this->contextMenu->end(false, false);
++    this->contextMenu->setPos(mouse->getPos());
++    this->contextMenu->setClickCallback(SA::MakeDelegate<&RoomScreen::onInvitePlayerSelected>(this));
++    this->contextMenu->setVisible(true);
++}
++
++void RoomScreen::onInvitePlayerSelected(std::string_view /*player_name*/, int user_id) {
++    if(user_id == -2) return;
++    if(user_id == -1) {
++        auto *chat = ui->getChat();
++        chat->user_wants_chat = true;
++        chat->user_list->setVisible(true);
++        chat->updateUserList();
++        chat->updateVisibility();
++        return;
++    }
++
++    if(!BanchoState::is_in_a_multi_room()) return;
++
++    const UserInfo *uinfo = BANCHO::User::get_user_info(user_id, false);
++    if(!uinfo || uinfo->name.empty()) return;
++
++    auto invite_msg = fmt::format("\001ACTION has invited you to join [osump://{:d}/{:s} {:s}]\001",
++                                  BanchoState::room.id, BanchoState::room.password, BanchoState::room.name);
++    Packet packet;
++    packet.id = OUTP_SEND_PRIVATE_MESSAGE;
++    packet.write_string(BanchoState::get_username());
++    packet.write_string(invite_msg);
++    packet.write_string(uinfo->name);
++    packet.write<i32>(BanchoState::get_uid());
++    BANCHO::Net::send_packet(packet);
++
++    ui->getNotificationOverlay()->addToast(fmt::format("Invited {:s} to the game", uinfo->name), ToastClr::INFO);
++}
++
+ void RoomScreen::onWinConditionSelected(std::string_view /*win_condition_str*/, int win_condition) {
+     assert(win_condition >= 0 && win_condition <= 255);
+ 
+diff --git a/src/App/Neomod/RoomScreen.h b/src/App/Neomod/RoomScreen.h
+index f3981f8..cb395fd 100644
+--- a/src/App/Neomod/RoomScreen.h
++++ b/src/App/Neomod/RoomScreen.h
+@@ -111,6 +111,8 @@ class RoomScreen final : public UIScreen {
+     void onChangePasswordClicked();
+     void onChangeWinConditionClicked();
+     void onWinConditionSelected(std::string_view win_condition_str, int win_condition);
++    void onInvitePlayersClicked();
++    void onInvitePlayerSelected(std::string_view player_name, int user_id);
+     void set_new_password(std::string_view new_password);
+     void set_current_map(const DatabaseBeatmap* map);
+     void onFreemodCheckboxChanged(CBaseUICheckbox* checkbox);
+@@ -137,6 +139,7 @@ class RoomScreen final : public UIScreen {
+     UIModList* mods{nullptr};
+     CBaseUILabel* no_mods_selected{nullptr};
+     UIButton* ready_btn{nullptr};
++    UIButton* invite_players_btn{nullptr};
+     UIContextMenu* contextMenu{nullptr};
+ 
+     CBaseUILabel* player_list_label{nullptr};
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
 index d6d1ea9..7fc1371 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
@@ -3022,7 +3291,7 @@ index ee8253e..937d221 100644
      }
      g->popTransform();
 diff --git a/src/App/Neomod/UIUserContextMenu.cpp b/src/App/Neomod/UIUserContextMenu.cpp
-index 417c3dd..4d25642 100644
+index 417c3dd..e668968 100644
 --- a/src/App/Neomod/UIUserContextMenu.cpp
 +++ b/src/App/Neomod/UIUserContextMenu.cpp
 @@ -4,6 +4,8 @@
@@ -3055,7 +3324,42 @@ index 417c3dd..4d25642 100644
      if(!is_self) {
          if(BanchoState::room.is_host() && slot_number != -1) {
              this->menu->addButton("Set as Host", UA_TRANSFER_HOST);
-@@ -240,6 +247,11 @@ void UIUserContextMenuScreen::on_action(std::string_view text, int user_action)
+@@ -120,8 +127,9 @@ void UIUserContextMenuScreen::open(i32 user_id, bool is_song_browser_button) {
+             // Without user info, we don't have the username
+             this->menu->addButton("Start Chat", UA_START_CHAT);
+ 
+-            // XXX: Not implemented
+-            // menu->addButton("Invite to game", INVITE_TO_GAME);
++            if(BanchoState::is_in_a_multi_room() && slot_number == -1 && !user_info->name.empty()) {
++                this->menu->addButton("Invite to game", UA_INVITE_TO_GAME);
++            }
+         }
+ 
+         if(user_info->is_friend()) {
+@@ -195,6 +203,22 @@ void UIUserContextMenuScreen::on_action(std::string_view text, int user_action)
+         case UA_START_CHAT: {
+             ui->getChat()->openChannel(user_info->name);
+         } break;
++        case UA_INVITE_TO_GAME: {
++            if(BanchoState::is_in_a_multi_room() && user_info && !user_info->name.empty()) {
++                auto invite_msg = fmt::format("\001ACTION has invited you to join [osump://{:d}/{:s} {:s}]\001",
++                                              BanchoState::room.id, BanchoState::room.password, BanchoState::room.name);
++                Packet packet;
++                packet.id = OUTP_SEND_PRIVATE_MESSAGE;
++                packet.write_string(BanchoState::get_username());
++                packet.write_string(invite_msg);
++                packet.write_string(user_info->name);
++                packet.write<i32>(BanchoState::get_uid());
++                BANCHO::Net::send_packet(packet);
++
++                ui->getNotificationOverlay()->addToast(
++                    fmt::format("Invited {:s} to the game", user_info->name), ToastClr::INFO);
++            }
++        } break;
+         case UA_VIEW_PROFILE: {
+             // Fallback in case we're offline
+             auto endpoint = BanchoState::endpoint;
+@@ -240,6 +264,11 @@ void UIUserContextMenuScreen::on_action(std::string_view text, int user_action)
                  if(ui->getUserStatsScreen()->isVisible()) ui->getUserStatsScreen()->rebuildScoreButtons();
              }
          } break;
