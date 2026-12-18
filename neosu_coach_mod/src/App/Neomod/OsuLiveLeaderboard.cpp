@@ -498,7 +498,7 @@ ParseResult parseOsuLiveScoresJson(std::string_view jsonBody, const MD5Hash &bea
         const auto &ppVal = jsonGet(item, "pp");
         if(ppVal.IsNumber() && ppVal.GetDouble() > 0.0) {
             sc.ppv2_score = static_cast<float>(ppVal.GetDouble());
-            sc.ppv2_version = DiffCalc::PP_ALGORITHM_VERSION;
+            sc.ppv2_version = neomod::DiffCalc::PP_ALGORITHM_VERSION;
         }
 
         const auto &user = jsonGet(item, "user");
