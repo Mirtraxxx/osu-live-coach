@@ -23,13 +23,17 @@ index 0260a76..ecbb70b 100644
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
 diff --git a/src/App/Neomod/AboutScreen.cpp b/src/App/Neomod/AboutScreen.cpp
-index 7fbf2c8..79a3477 100644
+index 7fbf2c8..5aa96e5 100644
 --- a/src/App/Neomod/AboutScreen.cpp
 +++ b/src/App/Neomod/AboutScreen.cpp
-@@ -83,6 +83,22 @@ class ChangelogTitleLabel final : public CBaseUILabel {
+@@ -83,6 +83,26 @@ class ChangelogTitleLabel final : public CBaseUILabel {
          : CBaseUILabel(0, 0, 0, 0, "", std::string{text}) {
          if(text.empty()) return;
  
++        if(text.starts_with("DesgracadaoOsu! 0.0.5 beta")) {
++            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.0.5-beta";
++            return;
++        }
 +        if(text.starts_with("DesgracadaoOsu! 0.0.4 beta")) {
 +            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.0.4-beta";
 +            return;
@@ -49,12 +53,20 @@ index 7fbf2c8..79a3477 100644
          const auto [curVerStr, curVerNum] = parseVerFromText(text);
  
          // NOTE: PACKAGE_URL should point to https://github.com/neomodnet/neomod
-@@ -395,6 +411,57 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
+@@ -395,6 +415,65 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
  void AboutScreen::buildChangelog() {
      std::vector<CHANGELOG> changelogs;
  
++    CHANGELOG desgracadao_0_0_5_beta;
++    desgracadao_0_0_5_beta.title = "DesgracadaoOsu! 0.0.5 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_0_5_beta.changes = {
++        "- Displayed official osu! player avatars (from a.ppy.sh) in Global (osu!live) leaderboards and opened their osu.ppy.sh profile on avatar click.",
++        "- Moved Global (osu!live) directly below Global in the leaderboard filter dropdown and removed the unsupported Country (osu!live) option.",
++    };
++    changelogs.push_back(std::move(desgracadao_0_0_5_beta));
++
 +    CHANGELOG desgracadao_0_0_4_beta;
-+    desgracadao_0_0_4_beta.title = "DesgracadaoOsu! 0.0.4 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_0_4_beta.title = "DesgracadaoOsu! 0.0.4 beta (2026-12-18)";
 +    desgracadao_0_0_4_beta.changes = {
 +        "- Added Global (osu!live) and Country (osu!live) hybrid leaderboards using zero-auth public osu! scores with debounce and caching.",
 +        "- Highlighted non-official server scores (with server tag and extra emphasis for your own plays) merged into Top 50.",
@@ -2094,7 +2106,7 @@ index af56e20..07b5ded 100644
      CBaseUIScrollView* list;
      i32 room_to_join{0};
 diff --git a/src/App/Neomod/MainMenu.cpp b/src/App/Neomod/MainMenu.cpp
-index 6a65d7d..d22bfb6 100644
+index 6a65d7d..857aa7c 100644
 --- a/src/App/Neomod/MainMenu.cpp
 +++ b/src/App/Neomod/MainMenu.cpp
 @@ -1,5 +1,6 @@
@@ -2196,7 +2208,7 @@ index 6a65d7d..d22bfb6 100644
 -        this->versionButton->setTextColor(rgb(255, 220, 220))->setText(versionString);
 -    } else {
 -        static std::string versionString = tformat("Version {:.2f}", cv::version.getFloat());
-+            tformat("DesgracadaoOsu! 0.0.4 beta ({:s})", cv::build_timestamp.getString());
++            tformat("DesgracadaoOsu! 0.0.5 beta ({:s})", cv::build_timestamp.getString());
          this->versionButton->setTextColor(rgb(255, 255, 255))->setText(versionString);
      }
  
@@ -3494,7 +3506,7 @@ index ff072b2..77e3b3a 100644
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(slider); it != this->uiToOptElemMap.end() && (element = it->second)) {
 diff --git a/src/App/Neomod/Osu.cpp b/src/App/Neomod/Osu.cpp
-index daaef7a..251f25c 100644
+index daaef7a..910f3de 100644
 --- a/src/App/Neomod/Osu.cpp
 +++ b/src/App/Neomod/Osu.cpp
 @@ -2,6 +2,8 @@
@@ -3506,7 +3518,15 @@ index daaef7a..251f25c 100644
  #include "ContainerRanges.h"
  #include "BeatmapInstaller.h"
  #include "Migrations.h"
-@@ -76,6 +78,7 @@
+@@ -11,6 +13,7 @@
+ #include "BackgroundImageHandler.h"
+ #include "Bancho.h"
+ #include "BanchoNetworking.h"
++#include "OsuLiveLeaderboard.h"
+ #include "BeatmapInterface.h"
+ #include "GameplayJudge.h"
+ #include "CBaseUIScrollView.h"
+@@ -76,6 +79,7 @@
  #include "SongBrowser/SongBrowser.h"
  #include "SoundEngine.h"
  #include "SpectatorScreen.h"
@@ -3514,7 +3534,7 @@ index daaef7a..251f25c 100644
  #include "TooltipOverlay.h"
  #include "TransferOverlay.h"
  #include "Touch.h"
-@@ -440,6 +443,8 @@ void Osu::doDeferredInitTasks() {
+@@ -440,6 +444,8 @@ void Osu::doDeferredInitTasks() {
      // update mod settings
      this->updateMods();
  
@@ -3523,7 +3543,7 @@ index daaef7a..251f25c 100644
      this->loadCJKFont();
  
      // Init online functionality (multiplayer/leaderboards/etc)
-@@ -482,6 +487,8 @@ void Osu::doDeferredInitTasks() {
+@@ -482,6 +488,8 @@ void Osu::doDeferredInitTasks() {
  }
  
  Osu::~Osu() {
@@ -3532,7 +3552,7 @@ index daaef7a..251f25c 100644
      // remove mouse listener status (TODO: don't register ourselves explicitly, let apprunner do that)
      {
          mouse->removeListener(this);
-@@ -639,6 +646,9 @@ void Osu::update() {
+@@ -639,6 +647,9 @@ void Osu::update() {
      // gated out of play mode so we don't auto-select a map mid-gameplay.
      if(!this->isInPlayMode()) {
          this->beatmapInstaller->update();
@@ -3542,7 +3562,18 @@ index daaef7a..251f25c 100644
  
          // a score opened from the command line (e.g. the website's score-preview link) can't show its
          // ranking screen until its beatmap is in the db: the map may still be installing from a .osz
-@@ -1823,6 +1833,8 @@ void Osu::doChangeFocus(bool focused) {
+@@ -681,8 +692,8 @@ void Osu::update() {
+         }
+     }
+ 
+-    // thumbnails (avatars/beatmap thumbnails) are currently only relevant when online
+-    if(BanchoState::is_online()) {
++    // thumbnails (avatars/beatmap thumbnails) are relevant when online or browsing osu!live
++    if(BanchoState::is_online() || OsuLive::isOsuLiveFilter(cv::songbrowser_scores_filteringtype.getString())) {
+         // XXX: there are too many flags/states to individually check whether or not we're in a "low-latency session" or not
+         // TODO: offline/local avatars?
+         if(!this->isInPlayModeAndNotPaused() || this->map_iface->isInBreak() ||
+@@ -1823,6 +1834,8 @@ void Osu::doChangeFocus(bool focused) {
      // grab/ungrab cursor+keyboard
      this->updateConfineCursor();
      this->updateWindowsKeyDisable();
@@ -3551,7 +3582,7 @@ index daaef7a..251f25c 100644
  }
  
  void Osu::onMinimized() {
-@@ -1849,6 +1861,8 @@ bool Osu::onShutdown() {
+@@ -1849,6 +1862,8 @@ bool Osu::onShutdown() {
          return false;
      }
  
@@ -5263,7 +5294,7 @@ index 9fee510..2b8b5af 100644
      const std::string titleText{fmt::format("{:s} - {:s} [{:s}]", this->sArtist, this->sTitle, this->sDiff)};
      const std::string subTitleText{tformat("Mapped by {:s}", this->sMapper)};
 diff --git a/src/App/Neomod/SongBrowser/ScoreButton.cpp b/src/App/Neomod/SongBrowser/ScoreButton.cpp
-index 09473a6..131a2fc 100644
+index 09473a6..6a28dc3 100644
 --- a/src/App/Neomod/SongBrowser/ScoreButton.cpp
 +++ b/src/App/Neomod/SongBrowser/ScoreButton.cpp
 @@ -1,5 +1,7 @@
@@ -5413,7 +5444,7 @@ index 09473a6..131a2fc 100644
              if(!sc.has_possible_replay())  // e.g. mcosu scores will never have replays
              {
                  replayButton->setEnabled(false);
-@@ -686,9 +735,21 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
+@@ -686,14 +735,30 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
  
      this->is_friend = false;
      this->is_submitting = BANCHO::Net::is_score_pending(sc);
@@ -5431,12 +5462,23 @@ index 09473a6..131a2fc 100644
 +    }
  
      this->avatar.reset();
--    if(sc.player_id != 0) {
-+    if(sc.player_id != 0 && sc.server != "ppy.sh") {
+     if(sc.player_id != 0) {
++        const std::string_view avatarServer =
++            (sc.is_online_score && !sc.server.empty()) ? std::string_view{sc.server} : std::string_view{};
          this->avatar = std::make_unique<UIAvatar>(this, sc.player_id, this->getPos().x, this->getPos().y,
-                                                   this->getSize().y, this->getSize().y);
+-                                                  this->getSize().y, this->getSize().y);
++                                                  this->getSize().y, this->getSize().y, avatarServer);
  
-@@ -749,6 +810,10 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
+-        const UserInfo *user = BANCHO::User::try_get_user_info(sc.player_id);
+-        this->is_friend = user && user->is_friend();
++        if(sc.server != "ppy.sh") {
++            const UserInfo *user = BANCHO::User::try_get_user_info(sc.player_id);
++            this->is_friend = user && user->is_friend();
++        }
+     }
+ 
+     // display
+@@ -749,6 +814,10 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
  
      // tooltip
      this->tooltipLines.clear();
@@ -5467,7 +5509,7 @@ index 82a3c43..a01ada1 100644
 +    bool is_self_score{false};
  };
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-index d6d1ea9..3311edb 100644
+index d6d1ea9..4ebd634 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
 +++ b/src/App/Neomod/SongBrowser/SongBrowser.cpp
 @@ -25,6 +25,8 @@
@@ -5970,16 +6012,19 @@ index d6d1ea9..3311edb 100644
      SAFE_DELETE(this->personalBestButton);
      // (a menu opened from a score button would act on a deleted button, or one that shows another score below)
      this->contextMenu->setVisible2(false);
-@@ -2720,14 +2826,27 @@ void SongBrowserImpl::rebuildScoreButtons() {
+@@ -2720,14 +2826,30 @@ void SongBrowserImpl::rebuildScoreButtons() {
      pending->map = osu->getMapInterface()->getBeatmap();
      if(const auto *map = pending->map) {
          const MD5Hash &mapHash = map->getMD5();
 -        const bool is_online = (BanchoState::is_online() || BanchoState::is_logging_in()) &&
 -                               cv::songbrowser_scores_filteringtype.getString() != _("Local");
-+        const std::string &filterType = cv::songbrowser_scores_filteringtype.getString();
-+        const bool is_osulive_global = OsuLive::isGlobalFilter(filterType);
-+        const bool is_osulive_country = OsuLive::isCountryFilter(filterType);
-+        const bool is_osulive = is_osulive_global || is_osulive_country;
++        std::string filterType = cv::songbrowser_scores_filteringtype.getString();
++        if(OsuLive::isCountryFilter(filterType)) {
++            filterType = std::string{OsuLive::FILTER_GLOBAL};
++            cv::songbrowser_scores_filteringtype.setValue(filterType);
++            this->filterScoresDropdown->setText(filterType);
++        }
++        const bool is_osulive = OsuLive::isGlobalFilter(filterType);
 +        const bool is_online = is_osulive || ((BanchoState::is_online() || BanchoState::is_logging_in()) &&
 +                                              filterType != _("Local"));
 +        pending->is_online = is_online;
@@ -5994,14 +6039,14 @@ index d6d1ea9..3311edb 100644
                  // onGotNewLeaderboard() comes back here
 -                BANCHO::Leaderboard::fetch_online_scores(map);
 +                if(is_osulive) {
-+                    OsuLive::fetch_leaderboard(map, is_osulive_country);
++                    OsuLive::fetch_leaderboard(map, false);
 +                } else {
 +                    BANCHO::Leaderboard::fetch_online_scores(map);
 +                }
                  return;
              }
              pending->lb = search->second;
-@@ -2735,15 +2854,19 @@ void SongBrowserImpl::rebuildScoreButtons() {
+@@ -2735,15 +2857,19 @@ void SongBrowserImpl::rebuildScoreButtons() {
              auto &scores = pending->lb.scores;
  
              // show passes that are still being submitted where the server will list them
@@ -6024,7 +6069,7 @@ index d6d1ea9..3311edb 100644
                      continue;
                  }
                  scores.push_back(std::move(sc));
-@@ -2808,13 +2931,91 @@ void SongBrowserImpl::buildScoreButtons() {
+@@ -2808,13 +2934,91 @@ void SongBrowserImpl::buildScoreButtons() {
          }
      }
  
@@ -6116,7 +6161,7 @@ index d6d1ea9..3311edb 100644
          for(int i = 0; i < numScores; i++) {
              ScoreButton *button = this->scoreButtonCache[i];
              button->setScore(scores[i], map, i + 1);
-@@ -2936,6 +3137,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
+@@ -2936,6 +3140,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
          datebtns[4] = mkcbtn(_("Over 6 months ago"));
      }
  
@@ -6135,7 +6180,7 @@ index d6d1ea9..3311edb 100644
      // length
      if(auto &lenbtns = this->lengthCollectionButtons; lenbtns.size() != 7) {
          lenbtns.resize(7);
-@@ -3152,6 +3365,8 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
+@@ -3152,6 +3368,8 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
          if(this->bInSearch) {
              if(group.numVisibleChildren == 0) continue;
              this->currentVisibleSearchMatches += group.numVisibleChildren;
@@ -6144,7 +6189,7 @@ index d6d1ea9..3311edb 100644
          }
          this->visibleGroups.push_back(groupButton);
          if(this->openGroup == CarouselNode::group(groupButton)) show(group.diffs);
-@@ -3177,22 +3392,40 @@ void SongBrowserImpl::rebuildSearchResults(bool scrollToTop) {
+@@ -3177,22 +3395,39 @@ void SongBrowserImpl::rebuildSearchResults(bool scrollToTop) {
  }
  
  void SongBrowserImpl::onFilterScoresClicked(CBaseUIButton *button) {
@@ -6152,12 +6197,11 @@ index d6d1ea9..3311edb 100644
 +    static const std::array onlineFilters{
 +        std::string{_("Local")},
 +        std::string{_("Global")},
++        std::string{OsuLive::FILTER_GLOBAL},
 +        std::string{_("Selected mods")},
 +        std::string{_("Country")},
 +        std::string{_("Friends")},
 +        std::string{_("Team")},
-+        std::string{OsuLive::FILTER_GLOBAL},
-+        std::string{OsuLive::FILTER_COUNTRY},
 +    };
 +    static const std::array offlineFilters{
 +        std::string{_("Local")},
@@ -6192,7 +6236,7 @@ index d6d1ea9..3311edb 100644
          }
      }
      this->contextMenu->end(false, false);
-@@ -3235,6 +3468,7 @@ void SongBrowserImpl::onFilterScoresChange(std::string_view text, int id) {
+@@ -3235,6 +3470,7 @@ void SongBrowserImpl::onFilterScoresChange(std::string_view text, int id) {
      if(id == SongBrowser::LOGIN_STATE_FILTER_ID) this->refreshGrades();
  
      this->filterScoresDropdown->setText(text_to_set);
@@ -6200,7 +6244,7 @@ index d6d1ea9..3311edb 100644
      db->getOnlineLeaderboards().clear();
      this->rebuildScoreButtons();
      this->scoreBrowser->scrollToTop();
-@@ -3298,33 +3532,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
+@@ -3298,33 +3534,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
      this->contextMenu->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onGroupChange>(this));
  }
  
@@ -6278,7 +6322,7 @@ index d6d1ea9..3311edb 100644
      }
  
      rebuildAfterGroupOrSortChange(group_id);
-@@ -3425,6 +3683,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3425,6 +3685,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
          }
      }
  
@@ -6290,7 +6334,7 @@ index d6d1ea9..3311edb 100644
      // the shown difficulties follow the new order at once, a running search only holds back the rows
      this->rebuildVisibleSongButtons();
  
-@@ -3437,7 +3700,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3437,7 +3702,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
  
      if(!rowsMoved) return;
  
@@ -6301,7 +6345,7 @@ index d6d1ea9..3311edb 100644
          this->scrollToBestButton(false);
      } else {
          // (can't call it right here because we maybe have async)
-@@ -3534,6 +3799,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+@@ -3534,6 +3801,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
  
          cmenu->addButtonJustified("[+Set] Add to Collection", TEXT_JUSTIFICATION::LEFT, 2);
  
@@ -6312,7 +6356,7 @@ index d6d1ea9..3311edb 100644
          if(this->curGroup == GroupType::COLLECTIONS) {
              CBaseUIButton *spacer = cmenu->addButtonJustified("---", TEXT_JUSTIFICATION::CENTERED);
              spacer->setEnabled(false);
-@@ -3587,6 +3856,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+@@ -3587,6 +3858,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
  void SongBrowserImpl::onSongContextMenu(std::string_view text, int id) {
      auto *cmenu{this->contextMenu};
  
@@ -6797,6 +6841,82 @@ index 361eabc..e89b419 100644
  
      // debugging
      std::unique_ptr<UIDebug> debuglayer{nullptr};
+diff --git a/src/App/Neomod/UIAvatar.cpp b/src/App/Neomod/UIAvatar.cpp
+index 4fc25fd..b79621d 100644
+--- a/src/App/Neomod/UIAvatar.cpp
++++ b/src/App/Neomod/UIAvatar.cpp
+@@ -17,13 +17,26 @@
+ 
+ #include <cmath>
+ 
+-UIAvatar::UIAvatar(CBaseUIElement *parent, i32 player_id, float xPos, float yPos, float xSize, float ySize)
++UIAvatar::UIAvatar(CBaseUIElement *parent, i32 player_id, float xPos, float yPos, float xSize, float ySize,
++                   std::string_view server)
+     : CBaseUIButton(xPos, yPos, xSize, ySize, "avatar", ""),
+       parent(parent),
+-      thumb_id(new ThumbIdentifier{
+-          .save_path = fmt::format("{}/avatars/{}/{}", Mc::Paths::cache(), BanchoState::endpoint, player_id),
+-          .download_url = fmt::format("a.{}/{:d}", BanchoState::endpoint, player_id),
+-          .id = player_id}) {
++      thumb_id([&]() {
++          const std::string_view endpoint = server.empty() ? std::string_view{BanchoState::endpoint} : server;
++          if(!server.empty() && server != BanchoState::endpoint) {
++              static std::string lastCreatedDir;
++              const std::string dir = fmt::format("{}/avatars/{}", Mc::Paths::cache(), endpoint);
++              if(lastCreatedDir != dir) {
++                  Environment::createDirectory(dir);
++                  lastCreatedDir = dir;
++              }
++          }
++          return std::make_unique<ThumbIdentifier>(ThumbIdentifier{
++              .save_path = fmt::format("{}/avatars/{}/{}", Mc::Paths::cache(), endpoint, player_id),
++              .download_url = fmt::format("a.{}/{:d}", endpoint, player_id),
++              .id = player_id});
++      }()),
++      server_override(server) {
+     this->setClickCallback(SA::MakeDelegate<&UIAvatar::onAvatarClicked>(this));
+ 
+     if(this->isVisible()) {
+@@ -116,5 +129,10 @@ void UIAvatar::onAvatarClicked(CBaseUIButton * /*btn*/) {
+         return;
+     }
+ 
++    if(!this->server_override.empty() && this->server_override != BanchoState::endpoint) {
++        env->openURLInDefaultBrowser(fmt::format("https://osu.{:s}/u/{:d}", this->server_override, this->thumb_id->id));
++        return;
++    }
++
+     ui->getUIUserContextMenuScreen()->open(this->thumb_id->id);
+ }
+diff --git a/src/App/Neomod/UIAvatar.h b/src/App/Neomod/UIAvatar.h
+index eeb9d50..643320b 100644
+--- a/src/App/Neomod/UIAvatar.h
++++ b/src/App/Neomod/UIAvatar.h
+@@ -3,12 +3,16 @@
+ 
+ #include "CBaseUIButton.h"
+ 
++#include <string>
++#include <string_view>
++
+ struct ThumbIdentifier;
+ 
+ class UIAvatar final : public CBaseUIButton {
+     NOCOPY_NOMOVE(UIAvatar)
+    public:
+-    UIAvatar(CBaseUIElement *parent, i32 player_id, float xPos, float yPos, float xSize, float ySize);
++    UIAvatar(CBaseUIElement *parent, i32 player_id, float xPos, float yPos, float xSize, float ySize,
++             std::string_view server = {});
+     ~UIAvatar() override;
+ 
+     bool isVisible() override;
+@@ -20,5 +24,6 @@ class UIAvatar final : public CBaseUIButton {
+ 
+     CBaseUIElement *parent;
+     std::unique_ptr<ThumbIdentifier> thumb_id;
++    std::string server_override;
+     bool load_requested;
+ };
 diff --git a/src/App/Neomod/UIModSelectorModButton.cpp b/src/App/Neomod/UIModSelectorModButton.cpp
 index 549e75a..7fb8fce 100644
 --- a/src/App/Neomod/UIModSelectorModButton.cpp
