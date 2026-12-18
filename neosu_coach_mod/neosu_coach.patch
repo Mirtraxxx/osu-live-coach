@@ -3661,7 +3661,7 @@ index 6c4757a..b87cb5f 100644
      UIScreen::draw();
  }
 diff --git a/src/App/Neomod/RankingScreen.cpp b/src/App/Neomod/RankingScreen.cpp
-index ab7ef24..68c5f61 100644
+index ab7ef24..1e44b6c 100644
 --- a/src/App/Neomod/RankingScreen.cpp
 +++ b/src/App/Neomod/RankingScreen.cpp
 @@ -1,5 +1,8 @@
@@ -3944,8 +3944,8 @@ index ab7ef24..68c5f61 100644
 +        f32 y = this->getPos().y + padding + lineHeight;
 +
 +        const std::string title =
-+            tformat("{} · {}", _("Multiplayer results, participants only"),
-+                    tformat("{}: {}", _("Ranked by"), multiplayerWinConditionName(this->condition)));
++            fmt::format("{} - {}", _("Multiplayer results, participants only"),
++                        tformat("{}: {}", _("Ranked by"), multiplayerWinConditionName(this->condition)));
 +        drawCardTextFit(font, title, left, y, width, rgb(0xf4f7ff), 0.86f * dpiScale);
 +        y += lineHeight + 4.f * dpiScale;
 +
@@ -4000,7 +4000,7 @@ index ab7ef24..68c5f61 100644
 +            }
 +
 +            const auto formatOptional = [](const auto &value) -> std::string {
-+                return value ? fmt::format("{}", *value) : std::string{"—"};
++                return value ? fmt::format("{}", *value) : std::string{"-"};
 +            };
 +            std::string rankMetric{};
 +            switch(this->condition) {
@@ -4008,7 +4008,7 @@ index ab7ef24..68c5f61 100644
 +                    rankMetric = formatOptional(entry.currentCombo);
 +                    break;
 +                case WinCondition::PP:
-+                    rankMetric = entry.pp ? fmt::format("{:.2f}", *entry.pp) : std::string{"—"};
++                    rankMetric = entry.pp ? fmt::format("{:.2f}", *entry.pp) : std::string{"-"};
 +                    break;
 +                case WinCondition::ACCURACY:
 +                case WinCondition::MISSES:
@@ -4019,17 +4019,17 @@ index ab7ef24..68c5f61 100644
 +                    break;
 +            }
 +
-+            const std::string scoreText = entry.score ? SString::thousands(*entry.score) : "—";
-+            const std::string accuracyText = entry.accuracy ? fmt::format("{:.2f}%", *entry.accuracy * 100.f) : "—";
-+            const std::string comboText = entry.maxCombo ? fmt::format("{}x", *entry.maxCombo) : "—";
-+            std::string hitsText = "—";
++            const std::string scoreText = entry.score ? SString::thousands(*entry.score) : "-";
++            const std::string accuracyText = entry.accuracy ? fmt::format("{:.2f}%", *entry.accuracy * 100.f) : "-";
++            const std::string comboText = entry.maxCombo ? fmt::format("{}x", *entry.maxCombo) : "-";
++            std::string hitsText = "-";
 +            if(entry.num300s && entry.num100s && entry.num50s && entry.numMisses) {
 +                hitsText = fmt::format("{}/{}/{}/{}", *entry.num300s, *entry.num100s, *entry.num50s,
 +                                       *entry.numMisses);
 +            }
 +
 +            const auto rankValue = multiplayerRankValue(entry, this->condition);
-+            const std::string rankText = rankValue ? std::to_string(index + 1) : "—";
++            const std::string rankText = rankValue ? std::to_string(index + 1) : "-";
 +            const std::array<std::string, 8> cells{rankText,      entry.playerName, status, scoreText,
 +                                                   rankMetric,    accuracyText,    comboText, hitsText};
 +            x = left;
