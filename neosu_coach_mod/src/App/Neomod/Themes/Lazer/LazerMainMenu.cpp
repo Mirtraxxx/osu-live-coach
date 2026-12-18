@@ -194,7 +194,7 @@ void LazerMainMenu::drawTipDisplay(float w, float h) {
     if(font == nullptr) return;
 
     static const char *TIPS_INITIAL[] = {
-        "Click the osu! logo to begin",
+        "Click the logo to begin",
         "Press Ctrl+O anytime to open settings",
         "Switch themes live between Lazer and Neomod in Settings",
         "Use F1-F5 or Z/X/C/V/B to control music playback"

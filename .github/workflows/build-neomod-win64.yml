@@ -244,6 +244,7 @@ jobs:
             release-assets/DesgracadaoOsu-win64.zip \
             release-assets/latest-version-win-x64.txt \
             --repo "${{ github.repository }}" \
+            --target "$GITHUB_SHA" \
             --title "$TITLE" \
             --notes "Build Windows x64 do DesgracadaoOsu! (neomod + Live Coach + osu!Collector nativo + servidor padrao desgracadaoosu.games + PP coerente com plays editadas + auto-update via GitHub Releases)." \
             --latest

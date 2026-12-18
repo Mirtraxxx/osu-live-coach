@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.0.3-beta
+
+- Added the optional Lazer theme with live switching in Settings and retained the Neomod theme as the default.
+- Added automatic download retries through Mirria and Nekoha when the selected beatmap source fails.
+- Validated the exact difficulty version before installing a beatmap for spectating or multiplayer.
+- Displayed the room host and synchronized custom speed and difficulty settings on desgracadaoosu.games.
+- Saved and submitted eligible completed multiplayer plays through the standard score pipeline.
+
 ## v0.0.2-beta (2026-12-17)
 
 ### Added
