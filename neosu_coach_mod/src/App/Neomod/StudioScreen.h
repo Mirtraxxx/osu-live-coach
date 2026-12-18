@@ -1,7 +1,9 @@
 #pragma once
 
 #include "CoachAnalyzer.h"
+#include "CoachHabits.h"
 #include "DrunkDeerAnalog.h"
+#include "MusicTrack.h"
 #include "ReplayFile.h"
 #include "ScreenBackable.h"
 #include "score.h"
@@ -39,7 +41,11 @@ struct StudioHitObj {
     i32 timeMS{0};
     i32 endTimeMS{0};
     vec2 pos{0.f};
+    vec2 sliderEndPos{0.f};
     f32 radius{32.f};
+    i32 comboNumber{0};
+    i32 repeatCount{1};
+    std::vector<vec2> sliderPoints;
     bool isSlider{false};
 };
 
@@ -73,7 +79,8 @@ class StudioScreen final : public ScreenBackable {
 
     CBaseUIContainer *setVisible(bool visible) override;
 
-    void openForScore(const FinishedScore &score);
+    void openForScore(const FinishedScore &score,
+                      const CoachHabits::CoachHabitStatus *liveHabitStatus = nullptr);
     void pollAiStatus();
 
    private:
@@ -91,11 +98,19 @@ class StudioScreen final : public ScreenBackable {
     void updateSpeedButtons();
     void updateStyleButtons();
     void updateCompareButtonLabel();
+    void updateAudioButton();
+    void toggleAudio();
+    void loadStudioMusic();
+    void syncStudioMusic(bool forceSeek = false);
+    void stopStudioMusic(bool resumeSharedTrack);
 
     void stepTime(i32 deltaMS);
     void jumpToMiss(bool next);
     void jumpToMissCategory(CoachMissKind kind);
     void setPlaybackSpeed(f32 speed);
+    void setSmartSliceRange(u32 startMS, u32 endMS);
+    void setSliceSpeedPreset(f32 speed);
+    void updateSliceSpeedPresetButtons();
     void togglePlayPause();
     void launchPlaySlice();
 
@@ -127,12 +142,19 @@ class StudioScreen final : public ScreenBackable {
     f32 analogBigJumpMm{0.f};
 
     f32 approachTimeMS{600.f};
+    i32 maxHitObjectDurationMS{0};
     f32 clockRate{1.0f};
     u32 totalLengthMS{20000};
     f64 currentTimeMS{0.0};
     f32 playbackSpeed{0.20f};
     bool isPlaying{false};
     bool zoomCloseUp{true};
+    bool audioEnabled{false};
+    bool studioMusicLoaded{false};
+    bool sharedMusicWasPlaying{false};
+    i32 mapOffsetMS{0};
+
+    MusicTrack studioMusic;
 
     u32 sliceStartMS{0};
     u32 sliceEndMS{20000};
@@ -175,6 +197,8 @@ class StudioScreen final : public ScreenBackable {
     McRect compareCardRect{};
     McRect tappingCardRect{};
     McRect missesCardRect{};
+    McRect quickSliceCardRect{};
+    McRect sessionHabitsCardRect{};
     McRect aiCardRect{};
     McRect aiStarsBoxRect{};
     McRect aiStyleLabelRect{};
@@ -184,6 +208,7 @@ class StudioScreen final : public ScreenBackable {
     McRect aiProgressRect{};
 
     // Widgets (owned by CBaseUIContainer)
+    FlatButton *audioBtn{nullptr};
     FlatButton *zoomBtn{nullptr};
     FlatButton *backBtn{nullptr};
 
@@ -199,6 +224,14 @@ class StudioScreen final : public ScreenBackable {
     UISlider *sliceSpeedSlider{nullptr};
     UICheckbox *sliceLoopCheck{nullptr};
     FlatButton *playSliceBtn{nullptr};
+    FlatButton *sliceWorstChokeBtn{nullptr};
+    std::array<FlatButton *, 4> sliceKiaiBtns{};
+    std::array<FlatButton *, 3> sliceSpeedPresetBtns{};
+    CoachHabits::CoachMapStyle freshMapStyle{CoachHabits::CoachMapStyle::AUTO};
+    std::array<FlatButton *, 4> freshStyleBtns{};
+    FlatButton *freshSimilarMapBtn{nullptr};
+    std::optional<CoachHabits::CoachHabitStatus> liveHabitStatus;
+    bool compactTappingCard{false};
 
     FlatButton *tabAnalysisBtn{nullptr};
     FlatButton *tabAiBtn{nullptr};

@@ -91,7 +91,7 @@ void LazerOsuLogo::updateVisualisation(float dt) {
 void LazerOsuLogo::update(float dt, vec2 /*center*/, float /*baseRadius*/, bool isHovered) {
     if(!this->logoImgRequested) {
         this->logoImgRequested = true;
-        this->logoImg = resourceManager->loadImage("neomod.png", "LAZER_LOGO", true);
+        this->logoImg = resourceManager->loadImage("lazer_logo.png", "LAZER_LOGO", true);
     }
 
     const float targetHover = isHovered ? 1.08f : 1.0f;
@@ -275,7 +275,7 @@ void LazerOsuLogo::draw(vec2 center, float baseRadius, float alpha) {
 
     const float radius = baseRadius * this->hoverScale * this->beatScale;
 
-    // Additive logo ripple
+    // 2. Ripple (lazer_logo.png additive)
     if(this->rippleProgress < 1.0f && this->logoImg != nullptr && this->logoImg->isReady()) {
         const float rp = this->rippleProgress;
         const float rippleScale = 1.0f + 0.04f * rp;
@@ -320,7 +320,7 @@ void LazerOsuLogo::draw(vec2 center, float baseRadius, float alpha) {
         g->setBlendMode(DrawBlendMode::ALPHA);
     }
 
-    // Client logo
+    // 6. Official lazer_logo.png sprite
     if(this->logoImg != nullptr && this->logoImg->isReady()) {
         const float diameter = radius * 2.0f;
         g->setColor(rgba(0xFFFFFF, alpha));

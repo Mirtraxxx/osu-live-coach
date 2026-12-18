@@ -9,6 +9,7 @@
 #include "Image.h"
 #include "Mouse.h"
 #include "Osu.h"
+#include "OsuConVars.h"
 #include "ResourceManager.h"
 #include "Sound.h"
 #include "SoundEngine.h"
@@ -20,6 +21,18 @@
 #include <cstdlib>
 
 LazerMainMenu::LazerMainMenu() = default;
+
+void LazerMainMenu::activate() {
+    this->logo.triggerClick();
+    if(isInInitialState()) {
+        static Sound *s = resourceManager->loadSound("lazer/osu-logo-select.wav", "LAZER_SND_LOGO_SELECT", false, true);
+        if(s != nullptr && s->isReady()) soundEngine->play(s, 0.f, 0.f, cv::volume_effects.getFloat());
+        this->logo.triggerImpact();
+        this->buttons.setState(LazerButtonSystem::State::TopLevel);
+    } else {
+        this->buttons.triggerFirstRightButton();
+    }
+}
 
 void LazerMainMenu::stepBack() {
     using State = LazerButtonSystem::State;
@@ -93,15 +106,7 @@ void LazerMainMenu::update(CBaseUIEventCtx &c) {
 
     if(logoHovered && mouse->isLeftPressed() && !c.mouse_consumed()) {
         c.consume_mouse();
-        this->logo.triggerClick();
-        if(isInitial) {
-            static Sound *s = resourceManager->loadSound("lazer/osu-logo-select.wav", "LAZER_SND_LOGO_SELECT", false, true);
-            if(s != nullptr && s->isReady()) soundEngine->play(s);
-            this->logo.triggerImpact();
-            this->buttons.setState(LazerButtonSystem::State::TopLevel);
-        } else {
-            this->buttons.triggerFirstRightButton();
-        }
+        this->activate();
     }
 
     this->buttons.update(c, dt, logoCenter, this->logoRadiusAnim);

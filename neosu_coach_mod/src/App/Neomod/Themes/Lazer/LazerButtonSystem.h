@@ -51,6 +51,7 @@ class LazerButtonSystem {
 
    private:
     void rebuildButtons();
+    float buttonWidth(vec2 center, float radius) const;
     void drawParallelogram(float x, float y, float w, float h, Color col);
 
     State state{State::Initial};

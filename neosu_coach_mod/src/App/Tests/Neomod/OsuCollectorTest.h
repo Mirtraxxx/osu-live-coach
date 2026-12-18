@@ -13,9 +13,9 @@ class OsuCollectorTest final : public App {
     void update() override;
 
    private:
-    int passes{0};
-    int failures{0};
-    bool done{false};
+    int m_passes{0};
+    int m_failures{0};
+    bool m_done{false};
 };
 
 }  // namespace Mc::Tests

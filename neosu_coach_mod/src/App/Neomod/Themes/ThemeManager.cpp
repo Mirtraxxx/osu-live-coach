@@ -4,9 +4,9 @@
 
 UITheme ThemeManager::getTheme() {
     const std::string val = cv::ui_theme.getString();
-    if(val == "lazer") return UITheme::Lazer;
+    if(val == "neomod") return UITheme::Neomod;
     if(val == "stable") return UITheme::Stable;
-    return UITheme::Neomod;
+    return UITheme::Lazer;
 }
 
 bool ThemeManager::isLazer() { return getTheme() == UITheme::Lazer; }

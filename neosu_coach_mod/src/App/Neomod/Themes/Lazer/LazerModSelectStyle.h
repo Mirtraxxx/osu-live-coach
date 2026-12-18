@@ -59,7 +59,7 @@ inline void drawScaledText(McFont* font, std::string_view text, float x, float y
 
 inline void drawOverlayBackdrop(float screenWidth, float screenHeight, float anim) {
     const float top = LazerToolbar::HEIGHT;
-    g->setColor(Color(overlayBg()).setA(0.96f * anim));
+    g->setColor(Color(overlayBg()).setA(anim));
     g->fillRectf(0.0f, top, screenWidth, screenHeight - top);
 }
 
@@ -96,7 +96,9 @@ inline void drawCategoryColumnBackdrop(McFont* font, int colIndex, float x, floa
     g->fillRectf(x, y, w, h);
     g->setColor(Color(cat).setA(0.85f * anim));
     g->fillRectf(x, y, w, 3.0f);
-    drawScaledText(font, categoryTitle(colIndex), x + 8.0f, y + 8.0f, 0.82f, Color(cat).setA(anim));
+    const auto title = categoryTitle(colIndex);
+    const float scale = std::min(.82f, (w - 16.f) / std::max(1.f, font->getStringWidth(title)));
+    drawScaledText(font, title, x + 8.f, y + 8.f, scale, Color(cat).setA(anim));
 }
 
 inline void drawCustomisationPanel(McFont* font, float x, float y, float w, float h, float anim) {

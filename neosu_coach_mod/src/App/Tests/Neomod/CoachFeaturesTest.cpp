@@ -1,0 +1,645 @@
+#include "CoachFeaturesTest.h"
+
+#include "CoachAnalyzer.h"
+#include "CoachHabits.h"
+#include "HitObjects.h"
+#include "HitSounds.h"
+#include "StudioAudioSync.h"
+#include "StudioReplayGeometry.h"
+#include "Engine.h"
+#include "TestMacros.h"
+#include "VertexArrayObject.h"
+
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <initializer_list>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace Mc::Tests {
+namespace {
+
+using namespace neomod;
+
+Primitives::TimingPoints makeTimingPoints(std::initializer_list<std::pair<f64, bool>> points) {
+    std::vector<DBType::TIMINGPOINT> values;
+    values.reserve(points.size());
+    for(const auto &[timeMS, active] : points) {
+        values.push_back(DBType::TIMINGPOINT{timeMS, 0.0, 0, 0, 0, true, active});
+    }
+    return Primitives::TimingPoints{std::move(values)};
+}
+
+std::int64_t localTimestampDaysAgo(int days) {
+    const std::time_t now = std::time(nullptr);
+    std::tm localTime{};
+#ifdef _WIN32
+    localtime_s(&localTime, &now);
+#else
+    localtime_r(&now, &localTime);
+#endif
+    localTime.tm_mday -= days;
+    localTime.tm_hour = 12;
+    localTime.tm_min = 0;
+    localTime.tm_sec = 0;
+    return static_cast<std::int64_t>(std::mktime(&localTime));
+}
+
+CoachHabits::CompletedRun habitRun(std::string md5, int daysAgo, float acc, int misses, float ur) {
+    return {.unixTimestamp = localTimestampDaysAgo(daysAgo),
+            .md5 = std::move(md5),
+            .mods = 8,
+            .acc = acc,
+            .misses = misses,
+            .ur = ur,
+            .meanErrorMs = 1.25f,
+            .timingSpreadMs = 8.5f};
+}
+
+}  // namespace
+
+CoachFeaturesTest::CoachFeaturesTest() { logRaw("CoachFeaturesTest created"); }
+
+void CoachFeaturesTest::update() {
+    if(m_ran) return;
+    m_ran = true;
+    this->runTests();
+    TEST_PRINT_RESULTS("CoachFeaturesTest");
+    engine->shutdown();
+}
+
+void CoachFeaturesTest::runTests() {
+    using CoachAnalyzer::extractKiaiSections;
+    using CoachAnalyzer::normalizeSmartSliceRange;
+    using CoachAnalyzer::pickLongestKiaiSection;
+
+    TEST_SECTION("Studio replay geometry");
+    {
+        using StudioReplayGeometry::objectAlpha;
+        using StudioReplayGeometry::visibleInFuture;
+
+        constexpr f64 startTimeMS = 10000.0;
+        for(const f32 approachTimeMS : {450.f, 300.f}) {
+            TEST_ASSERT(visibleInFuture(startTimeMS - approachTimeMS, startTimeMS, approachTimeMS),
+                        "a future object is visible exactly at its AR approach boundary");
+            TEST_ASSERT(!visibleInFuture(startTimeMS - approachTimeMS - 1.0, startTimeMS, approachTimeMS),
+                        "a future object stays hidden one millisecond before its AR approach boundary");
+            TEST_ASSERT(objectAlpha(startTimeMS - approachTimeMS - 1.0, startTimeMS, startTimeMS, approachTimeMS) ==
+                            0.f,
+                        "objects before the approach boundary have no alpha");
+        }
+        TEST_ASSERT(objectAlpha(startTimeMS - 225.0, startTimeMS, startTimeMS, 450.f) > 0.f,
+                    "an approaching object fades in during its actual approach window");
+        TEST_ASSERT(objectAlpha(startTimeMS, startTimeMS, startTimeMS, 450.f) == 1.f,
+                    "an object is fully visible at its start time");
+        TEST_ASSERT(objectAlpha(startTimeMS + 250.0, startTimeMS, startTimeMS, 450.f) == 0.f,
+                    "a finished object fades out over the subtle post-end window");
+    }
+
+    TEST_SECTION("Curved sliderball spans and transforms");
+    {
+        const std::array<vec2, 4> controlPoints{{{64.f, 90.f}, {160.f, 28.f}, {292.f, 120.f}, {418.f, 286.f}}};
+        neomod::HitObjects hitObjects;
+        hitObjects.types.push_back(HitObjectType::SLIDER);
+        hitObjects.typeIndices.push_back(0);
+        hitObjects.clickTimes.push_back(1000);
+        hitObjects.endTimes.push_back(4000);
+        hitObjects.sliders.emplace_back(SLIDERCURVETYPE::BEZIER, std::span<const vec2>{controlPoints}, 0.f);
+        auto &slider = hitObjects.sliderAt(0);
+        slider.repeat = 3;
+        slider.sliderTimeMSWithoutRepeats = 1000.f;
+        slider.sliderTimeMS = 3000.f;
+        slider.stackOffset = vec2{6.f, -4.f};
+
+        const auto stackedPoints = StudioReplayGeometry::transformSliderPoints(
+            slider.curve.getPoints(), slider.stackOffset, [](vec2 point) { return point; });
+        const auto near = [](vec2 a, vec2 b, f32 tolerance = 1.5f) {
+            return std::abs(a.x - b.x) <= tolerance && std::abs(a.y - b.y) <= tolerance;
+        };
+
+        struct SliderParityPoint {
+            i32 timeMS;
+            i32 spanIndex;
+            f32 progress;
+            bool reversed;
+        };
+        const std::array<SliderParityPoint, 11> parityPoints{{
+            {1000, 0, 0.f, false}, {1100, 0, 0.1f, false}, {1999, 0, 0.999f, false},
+            {2000, 1, 1.f, true},  {2200, 1, 0.8f, true},  {2999, 1, 0.001f, true},
+            {3000, 2, 0.f, false}, {3500, 2, 0.5f, false}, {3999, 2, 0.999f, false},
+            {4000, 2, 1.f, false}, {4500, 2, 1.f, false},
+        }};
+        for(const SliderParityPoint &point : parityPoints) {
+            const auto sample = StudioReplayGeometry::sampleSlider(stackedPoints, point.timeMS, 1000.0, 4000.0, 3);
+            const vec2 rawPos = hitObjects.rawPosAt(0, point.timeMS);
+            StudioReplayGeometry::SliderSpanProgress expectedSpan{point.progress, point.spanIndex, point.reversed};
+            const auto actualSpan = StudioReplayGeometry::sliderSpanProgress(point.timeMS, 1000.0, 4000.0, 3);
+            TEST_ASSERT_EQ(actualSpan.spanIndex, expectedSpan.spanIndex, "slider samples stay on the expected repeat span");
+            TEST_ASSERT_EQ(actualSpan.reversed, expectedSpan.reversed, "slider sample direction alternates on repeats");
+            TEST_ASSERT(std::abs(actualSpan.progress - expectedSpan.progress) < 0.002f,
+                        "repeat endpoints clamp to the correct forward or reverse endpoint");
+            TEST_ASSERT(near(sample.position, rawPos), "curved sliderball sampling matches HitObjects::rawPosAt");
+
+            neomod::updateSlide(slider, 1000, point.timeMS, true);
+            TEST_ASSERT(near(sample.position, slider.curPointRaw),
+                        "curved sliderball sampling matches SliderState updated by updateSlide");
+        }
+
+        const std::span<const vec2> rawPoints = slider.curve.getPoints();
+        for(const bool hardRock : {false, true}) {
+            const vec2 stackOffset = hardRock ? vec2{12.f, -12.f} : vec2{12.f, 12.f};
+            const auto pixels = StudioReplayGeometry::transformSliderPoints(
+                rawPoints, stackOffset, [hardRock](vec2 point) {
+                    if(hardRock) point.y = 384.f - point.y;
+                    return point;
+                });
+            for(const f32 progress : {0.f, 0.5f, 1.f}) {
+                const vec2 curvePoint = StudioReplayGeometry::samplePolyline(pixels, progress).position;
+                vec2 expected = slider.curve.pointAt(progress);
+                expected.x -= stackOffset.x;
+                expected.y -= stackOffset.y;
+                if(hardRock) expected.y = 384.f - expected.y;
+                TEST_ASSERT(near(curvePoint, expected, 2.f),
+                            "normal and HR curve points subtract stack before one judge-space transform");
+            }
+        }
+    }
+
+    TEST_SECTION("Combo numbers survive combo breaks");
+    {
+        const std::array<i32, 3> comboNumbers{1, 2, 1};
+        const std::array<HitObjectType, 3> objectTypes{HitObjectType::CIRCLE, HitObjectType::SLIDER,
+                                                       HitObjectType::CIRCLE};
+        TEST_ASSERT(objectTypes[0] == HitObjectType::CIRCLE, "the first combo number belongs to a circle");
+        TEST_ASSERT_EQ(StudioReplayGeometry::comboNumberAt(comboNumbers, 0), 1,
+                       "circle combo number starts at one");
+        TEST_ASSERT_EQ(StudioReplayGeometry::comboNumberAt(comboNumbers, 1), 2,
+                       "slider combo number continues before the combo break");
+        TEST_ASSERT_EQ(StudioReplayGeometry::comboNumberAt(comboNumbers, 2), 1,
+                       "circle combo number resets after the combo break");
+        TEST_ASSERT(objectTypes[1] == HitObjectType::SLIDER, "the continued combo test covers a slider");
+        TEST_ASSERT(objectTypes[2] == HitObjectType::CIRCLE, "the reset combo number belongs to a circle");
+        TEST_ASSERT_EQ(StudioReplayGeometry::comboNumberAt(comboNumbers, 3), 0,
+                       "missing combo data falls back to an empty display number");
+    }
+
+    TEST_SECTION("Studio audio sync helpers");
+    {
+        using StudioAudioSync::computeStudioAudioRate;
+        using StudioAudioSync::chartTimeToAudioPosMS;
+        using StudioAudioSync::shouldResyncStudioAudio;
+
+        TEST_ASSERT(std::abs(computeStudioAudioRate(0.10f, 0.75f) - 0.075f) < 0.0001f,
+                    "Half Time rate scales 0.10x playback cleanly");
+        TEST_ASSERT(std::abs(computeStudioAudioRate(0.10f, 1.50f) - 0.15f) < 0.0001f,
+                    "Double Time rate scales 0.10x playback cleanly");
+        TEST_ASSERT(std::abs(computeStudioAudioRate(0.05f, 1.0f) - 0.05f) < 0.0001f,
+                    "audio rate keeps the exact 0.05x floor");
+        TEST_ASSERT(std::abs(computeStudioAudioRate(0.01f, 1.0f) - 0.05f) < 0.0001f,
+                    "audio rate clamps below-floor values");
+        TEST_ASSERT(std::abs(computeStudioAudioRate(1.0f, 1.0f) - 1.0f) < 0.0001f,
+                    "normal playback keeps a 1.0x audio rate");
+
+        TEST_ASSERT_EQ(chartTimeToAudioPosMS(1000.0, 100), 900, "positive map offset is removed from chart time");
+        TEST_ASSERT_EQ(chartTimeToAudioPosMS(1000.0, -100), 1100, "negative map offset advances audio position");
+        TEST_ASSERT_EQ(chartTimeToAudioPosMS(50.0, 100), -50, "audio positions support negative lead-in");
+
+        TEST_ASSERT(!shouldResyncStudioAudio(1000.0, 950.0, 0), "audio drift within threshold does not resync");
+        TEST_ASSERT(shouldResyncStudioAudio(1000.0, 930.0, 0), "audio drift beyond threshold resyncs");
+    }
+
+    TEST_SECTION("Kiai extraction");
+    {
+        const auto noPoints = extractKiaiSections(Primitives::TimingPoints{}, 10000);
+        const auto noKiai = extractKiaiSections(makeTimingPoints({{0, false}, {3000, false}}), 10000);
+        TEST_ASSERT(noPoints.empty(), "empty timing points produce no Kiai sections");
+        TEST_ASSERT(noKiai.empty(), "inactive timing points produce no Kiai sections");
+    }
+    {
+        const auto sections = extractKiaiSections(makeTimingPoints({{1000, true}, {2500, false}, {3000, true}}),
+                                                  5000, 0);
+        TEST_ASSERT_EQ(sections.size(), 2u, "active ranges remain separate when merging is disabled");
+        TEST_ASSERT_EQ(sections[0].startMS, 1000u, "active range starts at its timing point");
+        TEST_ASSERT_EQ(sections[0].endMS, 2500u, "active range ends at the next timing point");
+        TEST_ASSERT_EQ(sections[1].startMS, 3000u, "final active range starts at its timing point");
+        TEST_ASSERT_EQ(sections[1].endMS, 5000u, "final active range extends to the map end");
+    }
+    {
+        const auto sections = extractKiaiSections(
+            makeTimingPoints({{0, false}, {1000, true}, {2000, true}, {2000, false}, {3000, true}}), 4000, 0);
+        TEST_ASSERT_EQ(sections.size(), 2u, "last same-timestamp transition wins");
+        TEST_ASSERT_EQ(sections[0].endMS, 2000u, "active interval ends at the same-timestamp transition");
+        TEST_ASSERT_EQ(sections[1].startMS, 3000u, "same-timestamp off state stays inactive until next point");
+    }
+    {
+        const auto merged = extractKiaiSections(makeTimingPoints({{0, true}, {1500, false}, {2000, true},
+                                                                  {3500, false}}),
+                                                4000);
+        const auto separate = extractKiaiSections(makeTimingPoints({{0, true}, {1500, false}, {2001, true},
+                                                                    {3500, false}}),
+                                                  4000);
+        TEST_ASSERT_EQ(merged.size(), 1u, "off gaps of exactly 500ms merge");
+        TEST_ASSERT_EQ(merged[0].endMS, 3500u, "merged Kiai interval includes the gap");
+        TEST_ASSERT_EQ(separate.size(), 2u, "off gaps of 501ms stay separate");
+    }
+    {
+        const auto flicker = extractKiaiSections(makeTimingPoints({{0, true}, {999, false}}), 3000);
+        const auto minimum = extractKiaiSections(makeTimingPoints({{0, true}, {1000, false}}), 3000);
+        TEST_ASSERT(flicker.empty(), "active flickers shorter than 1000ms are discarded");
+        TEST_ASSERT_EQ(minimum.size(), 1u, "an interval exactly 1000ms long is kept");
+    }
+    {
+        const auto one = extractKiaiSections(makeTimingPoints({{500, true}, {2500, false}}), 5000);
+        const auto many = extractKiaiSections(makeTimingPoints({{0, true}, {1500, false}, {2101, true},
+                                                                {3700, false}, {4300, true}, {5800, false}}),
+                                              6000);
+        TEST_ASSERT_EQ(one.size(), 1u, "one active interval produces one section");
+        TEST_ASSERT_EQ(one[0].label, std::string("Main Kiai"), "one section uses the Main Kiai label");
+        TEST_ASSERT_EQ(many.size(), 3u, "separated intervals produce multiple sections");
+        TEST_ASSERT_EQ(many[0].label, std::string("Kiai 1"), "first multiple section label");
+        TEST_ASSERT_EQ(many[1].label, std::string("Kiai 2"), "second multiple section label");
+        TEST_ASSERT_EQ(many[2].label, std::string("Kiai 3"), "third multiple section label");
+    }
+
+    TEST_SECTION("Longest Kiai selection");
+    {
+        const std::vector<CoachKiaiSection> sections{{0, 1000, "first"}, {2000, 5000, "longest"},
+                                                     {6000, 9000, "same length"}};
+        const auto longest = pickLongestKiaiSection(sections);
+        TEST_ASSERT(!pickLongestKiaiSection({}).has_value(), "empty Kiai list has no longest section");
+        TEST_ASSERT(longest.has_value(), "longest Kiai section exists");
+        TEST_ASSERT_EQ(longest.value(), size_t{1}, "longest selection keeps the earliest tie");
+    }
+
+    TEST_SECTION("Smart slice normalization");
+    {
+        auto range = normalizeSmartSliceRange(0, 200, 5000);
+        TEST_ASSERT_EQ(range.first, 0u, "minimum slice at map start clamps to zero");
+        TEST_ASSERT_EQ(range.second, 2000u, "minimum slice at map start expands to 2000ms");
+
+        range = normalizeSmartSliceRange(4900, 5500, 5000);
+        TEST_ASSERT_EQ(range.first, 3000u, "minimum slice at map end expands within bounds");
+        TEST_ASSERT_EQ(range.second, 5000u, "minimum slice at map end clamps to map length");
+
+        range = normalizeSmartSliceRange(2100, 2200, 5000);
+        TEST_ASSERT_EQ(range.first, 1150u, "short range expands around its midpoint");
+        TEST_ASSERT_EQ(range.second, 3150u, "expanded range meets the requested minimum");
+
+        range = normalizeSmartSliceRange(500, 2500, 1000);
+        TEST_ASSERT_EQ(range.first, 500u, "short maps retain their clamped start");
+        TEST_ASSERT_EQ(range.second, 1000u, "short maps clamp end without exceeding map length");
+
+        range = normalizeSmartSliceRange(4000, 1000, 5000, 2000);
+        TEST_ASSERT_EQ(range.first, 1000u, "reversed bounds are swapped into ascending order");
+        TEST_ASSERT_EQ(range.second, 4000u, "reversed bounds preserve an already long range");
+    }
+
+    TEST_SECTION("Retry streak tracking");
+    {
+        CoachHabits::SessionTracker tracker;
+        tracker.onMapSelected("map-a");
+        TEST_ASSERT_EQ(tracker.onCompletedRun("map-a"), 0, "the first completed run is cold, not a retry");
+        tracker.onMidMapRetry("map-a");
+        tracker.onMidMapRetry("map-a");
+        TEST_ASSERT_EQ(tracker.onCompletedRun("map-a"), 2, "mid-map restarts count without a completion double-count");
+        TEST_ASSERT_EQ(tracker.onCompletedRun("map-a"), 3, "a repeated completed run increments the retry streak");
+        TEST_ASSERT(tracker.shouldShowRetryNudge(), "three consecutive retries trigger the nudge");
+
+        tracker.onMapSelected("map-b");
+        TEST_ASSERT_EQ(tracker.consecutiveRetries(), 0, "switching maps resets the retry streak");
+        TEST_ASSERT_EQ(tracker.onCompletedRun("map-b"), 0, "the first completion after a map switch is cold");
+        tracker.onMidMapRetry("map-c");
+        TEST_ASSERT_EQ(tracker.consecutiveRetries(), 1, "a retry event on a new map starts at one");
+    }
+    {
+        CoachHabits::SessionTracker tracker;
+        for(int i = 0; i < 21; ++i) tracker.onMidMapRetry("map-" + std::to_string(i));
+        TEST_ASSERT_EQ(tracker.recentMD5s().size(), size_t{20}, "recent map history is bounded to twenty entries");
+        TEST_ASSERT_EQ(tracker.recentMD5s().front(), std::string("map-1"), "the oldest recent map is evicted first");
+        tracker.onMidMapRetry("map-20");
+        TEST_ASSERT_EQ(tracker.recentMD5s().size(), size_t{20}, "replaying a recent map does not create duplicates");
+        TEST_ASSERT_EQ(tracker.recentMD5s().back(), std::string("map-20"), "a replayed map moves to the newest position");
+    }
+    TEST_SECTION("Suggestion history deduplication and bound");
+    {
+        CoachHabits::SessionTracker tracker;
+        tracker.rememberSuggestion("suggestion-a");
+        tracker.rememberSuggestion("suggestion-b");
+        tracker.rememberSuggestion("");
+        tracker.rememberSuggestion("suggestion-a");
+        TEST_ASSERT_EQ(tracker.recentSuggestions().size(), size_t{2}, "empty and duplicate suggestions are ignored");
+        TEST_ASSERT_EQ(tracker.recentSuggestions().front(), std::string("suggestion-b"),
+                       "a repeated suggestion moves to the newest position");
+        TEST_ASSERT_EQ(tracker.recentSuggestions().back(), std::string("suggestion-a"),
+                       "the most recent suggestion is stored last");
+
+        for(int i = 0; i < 25; ++i) tracker.rememberSuggestion("suggestion-" + std::to_string(i));
+        TEST_ASSERT_EQ(tracker.recentSuggestions().size(), size_t{24}, "suggestion history is bounded to 24 entries");
+        TEST_ASSERT_EQ(tracker.recentSuggestions().front(), std::string("suggestion-1"),
+                       "the oldest suggestion is evicted first");
+    }
+
+    const auto tempRoot = std::filesystem::temp_directory_path() /
+                          ("coach-habits-test-" + std::to_string(
+                               std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(tempRoot);
+
+    TEST_SECTION("Cold run TSV round trip and malformed rows");
+    {
+        const std::string today = CoachHabits::localDateFromUnixTimestamp(localTimestampDaysAgo(0));
+        const CoachHabits::ColdRunRecord record{today, "round-trip-md5", 123u, 98.765f, 4, 17.25f, -0.5f, 9.75f};
+        const auto parsed = CoachHabits::parseColdRunLine(CoachHabits::serializeColdRunRecord(record));
+        TEST_ASSERT(parsed.has_value(), "serialized cold row parses successfully");
+        TEST_ASSERT_EQ(parsed->date, record.date, "date survives TSV round trip");
+        TEST_ASSERT_EQ(parsed->md5, record.md5, "MD5 survives TSV round trip");
+        TEST_ASSERT_EQ(parsed->mods, record.mods, "mods survive TSV round trip");
+        TEST_ASSERT(std::abs(parsed->acc - record.acc) < 0.0001f, "accuracy survives TSV round trip");
+        TEST_ASSERT_EQ(parsed->misses, record.misses, "miss count survives TSV round trip");
+        TEST_ASSERT(std::abs(parsed->ur - record.ur) < 0.0001f, "UR survives TSV round trip");
+        TEST_ASSERT(!CoachHabits::parseColdRunLine(today + "\ttruncated"), "truncated TSV rows are ignored");
+        TEST_ASSERT(!CoachHabits::parseColdRunLine(today + "\tbad\tnot-a-mask\t1\t2\t3\t4\t5"),
+                    "malformed numeric fields are ignored");
+
+        const auto path = (tempRoot / "round-trip.tsv").string();
+        {
+            std::ofstream file(path);
+            file << CoachHabits::serializeColdRunRecord(record) << '\n'
+                 << "truncated\trow\n"
+                 << today << "\tbad\tnot-a-mask\t1\t2\t3\t4\t5\n";
+        }
+        const auto loaded = CoachHabits::loadColdRuns(path);
+        TEST_ASSERT_EQ(loaded.size(), size_t{1}, "loading skips malformed and truncated rows");
+    }
+
+    TEST_SECTION("First cold run per map and local day");
+    {
+        const auto path = (tempRoot / "first-run.tsv").string();
+        CoachHabits::SessionTracker tracker;
+        const auto first = habitRun("daily-map", 0, 97.5f, 6, 120.f);
+        const auto firstStatus = CoachHabits::recordOrLookupColdRun(tracker, path, first);
+        TEST_ASSERT(firstStatus.isColdFirstRunToday, "the first run for a map today is marked cold");
+
+        auto second = first;
+        second.acc = 99.1f;
+        second.misses = 1;
+        const auto secondStatus = CoachHabits::recordOrLookupColdRun(tracker, path, second);
+        TEST_ASSERT(!secondStatus.isColdFirstRunToday, "a later run the same day is not cold");
+        const auto saved = CoachHabits::loadColdRuns(path);
+        TEST_ASSERT_EQ(saved.size(), size_t{1}, "the same map and day is stored only once");
+        TEST_ASSERT(std::abs(saved.front().acc - first.acc) < 0.0001f, "the first daily run is never overwritten");
+        TEST_ASSERT_EQ(saved.front().misses, first.misses, "the first run's miss count is preserved");
+    }
+
+    TEST_SECTION("Latest earlier cold run deltas");
+    {
+        const auto path = (tempRoot / "deltas.tsv").string();
+        const auto old = habitRun("delta-map", 4, 94.0f, 9, 130.f);
+        const auto recent = habitRun("delta-map", 2, 96.5f, 5, 110.f);
+        {
+            std::ofstream file(path);
+            file << CoachHabits::serializeColdRunRecord(
+                        {CoachHabits::localDateFromUnixTimestamp(old.unixTimestamp), old.md5, old.mods, old.acc,
+                         old.misses, old.ur, old.meanErrorMs, old.timingSpreadMs})
+                 << '\n';
+            file << CoachHabits::serializeColdRunRecord(
+                        {CoachHabits::localDateFromUnixTimestamp(recent.unixTimestamp), recent.md5, recent.mods,
+                         recent.acc, recent.misses, recent.ur, recent.meanErrorMs, recent.timingSpreadMs})
+                 << '\n';
+        }
+        CoachHabits::SessionTracker tracker;
+        const auto todayRun = habitRun("delta-map", 0, 98.0f, 2, 100.f);
+        const auto status = CoachHabits::recordOrLookupColdRun(tracker, path, todayRun);
+        TEST_ASSERT(status.hasPreviousColdRun, "a previous cold run is found");
+        TEST_ASSERT_EQ(status.previousDate, CoachHabits::localDateFromUnixTimestamp(recent.unixTimestamp),
+                       "deltas use the latest earlier calendar day");
+        TEST_ASSERT(std::abs(status.deltaAcc - 1.5f) < 0.0001f, "accuracy delta compares with latest earlier run");
+        TEST_ASSERT_EQ(status.deltaMisses, -3, "miss delta compares with latest earlier run");
+        TEST_ASSERT(std::abs(status.deltaUR + 10.f) < 0.0001f, "UR delta compares with latest earlier run");
+    }
+
+    TEST_SECTION("Fresh similar map filtering and ranking");
+    {
+        const CoachHabits::CoachMapCandidate current{"current", "current-set", 5.0f, 180.f, "Current"};
+        const std::vector<CoachHabits::CoachMapCandidate> excluded{
+            {"current", "other-set", 5.0f, 180.f, "Current duplicate"},
+            {"same-set", "current-set", 5.0f, 180.f, "Same set"},
+            {"recent", "recent-set", 5.0f, 180.f, "Recently played"},
+            {"bad-stars", "bad-set", 0.0f, 180.f, "Invalid stars"},
+            {"bad-bpm", "bad-set", 5.0f, 0.0f, "Invalid BPM"},
+            {"low-stars", "edge-set", 4.549f, 180.f, "Outside low star bound"},
+            {"high-stars", "edge-set", 5.451f, 180.f, "Outside high star bound"},
+            {"low-bpm", "edge-set", 5.0f, 152.9f, "Outside low BPM bound"},
+            {"high-bpm", "edge-set", 5.0f, 207.1f, "Outside high BPM bound"},
+        };
+        TEST_ASSERT(!CoachHabits::pickFreshSimilarMap(current, excluded, {"recent"}).has_value(),
+                    "current, same-set, recent, and invalid candidates are excluded");
+
+        const std::vector<CoachHabits::CoachMapCandidate> boundaries{
+            {"star-low", "set-1", 4.55f, 180.f, "Lower star boundary"},
+            {"star-high", "set-2", 5.45f, 180.f, "Upper star boundary"},
+            {"bpm-low", "set-3", 5.0f, 153.f, "Lower BPM boundary"},
+            {"bpm-high", "set-4", 5.0f, 207.f, "Upper BPM boundary"},
+        };
+        for(const auto &candidate : boundaries) {
+            TEST_ASSERT(CoachHabits::pickFreshSimilarMap(current, {candidate}, {}).has_value(),
+                        "inclusive star and BPM tolerance boundaries qualify");
+        }
+
+        const std::vector<CoachHabits::CoachMapCandidate> ranked{
+            {"far", "set-far", 5.2f, 180.f, "Farther"},
+            {"best", "set-best", 5.1f, 180.f, "Closest"},
+        };
+        const auto best = CoachHabits::pickFreshSimilarMap(current, ranked, {});
+        TEST_ASSERT(best.has_value(), "the ranked pool has a valid candidate");
+        TEST_ASSERT_EQ(best->md5, std::string("best"), "the lowest normalized distance wins");
+
+        const std::vector<CoachHabits::CoachMapCandidate> tied{
+            {"z-tie", "set-z", 5.1f, 180.f, "Tie"},
+            {"a-tie", "set-a", 5.1f, 180.f, "Tie"},
+        };
+        const auto tieBreak = CoachHabits::pickFreshSimilarMap(current, tied, {});
+        TEST_ASSERT(tieBreak.has_value(), "equal-distance candidates are available");
+        TEST_ASSERT_EQ(tieBreak->md5, std::string("a-tie"), "equal distances break ties by MD5");
+
+        const std::vector<CoachHabits::CoachMapCandidate> none{
+            {"current", "set", 5.0f, 180.f, "Current"},
+            {"outside", "other", 6.0f, 180.f, "Outside tolerance"},
+        };
+        TEST_ASSERT(!CoachHabits::pickFreshSimilarMap(current, none, {}).has_value(),
+                    "no qualifying map returns nullopt");
+    }
+
+    TEST_SECTION("Fresh map pattern classification and style selection");
+    {
+        using namespace CoachHabits;
+        std::vector<CoachPatternNote> jumps, streams, tech;
+        for(int i = 0; i < 20; ++i) {
+            jumps.push_back({i % 2 ? 420.f : 60.f, 120.f, (19 - i) * 300});
+            streams.push_back({float(i * 8), 120.f, i * 150});
+            const int time = (i / 2) * 650 + (i % 2) * 200;
+            tech.push_back({float(i * 10), 120.f, time, time + 140, i % 2 == 0, true, 2});
+        }
+        const auto jump = analyzeMapPatternProfile(jumps, 100.f);
+        const auto stream = analyzeMapPatternProfile(streams, 100.f);
+        const auto technical = analyzeMapPatternProfile(tech, 100.f);
+        TEST_ASSERT(jump.valid && jump.primaryStyle == CoachMapStyle::JUMP && jump.jumpSpacing == 360.f,
+                    "unsorted wide half beats classify as jump");
+        TEST_ASSERT(stream.valid && stream.primaryStyle == CoachMapStyle::STREAM && stream.streamRatio == 1.f,
+                    "dense quarter beats classify as stream");
+        TEST_ASSERT(technical.valid && technical.primaryStyle == CoachMapStyle::TECH && technical.sliderRatio == 0.5f,
+                    "repeated curves with irregular rhythm classify as tech");
+        streams.resize(4);
+        TEST_ASSERT(analyzeMapPatternProfile(streams, 100.f).burstRatio == 1.f, "four notes form a burst");
+        TEST_ASSERT(!analyzeMapPatternProfile({}, 100.f).valid, "empty map has no profile");
+
+        CoachMapCandidate current{"current", "base", 5.f, 180.f, {}, 4.f, 9.f, 90000, jump};
+        const CoachMapCandidate aim{"z", "aim", 5.f, 180.f, {}, 4.f, 9.f, 100000, jump};
+        const CoachMapCandidate flow{"b", "flow", 5.f, 180.f, {}, 4.f, 9.f, 100000, stream};
+        const CoachMapCandidate tricky{"a", "tricky", 5.f, 180.f, {}, 4.f, 9.f, 100000, technical};
+        const std::vector<CoachMapCandidate> pool{aim, flow, tricky};
+        const auto chooses = [&](CoachMapStyle style, const CoachMapCandidate &expected) {
+            const auto best = pickFreshSimilarMap(current, pool, {}, {}, {}, style, 5);
+            return best && best->md5 == expected.md5;
+        };
+        TEST_ASSERT(chooses(CoachMapStyle::AUTO, aim), "auto matches jump");
+        TEST_ASSERT(chooses(CoachMapStyle::STREAM, flow), "forced stream overrides jump");
+        TEST_ASSERT(chooses(CoachMapStyle::TECH, tricky), "forced tech overrides jump");
+        current.styleProfile = stream;
+        TEST_ASSERT(chooses(CoachMapStyle::AUTO, flow), "auto matches stream");
+        TEST_ASSERT(chooses(CoachMapStyle::JUMP, aim), "forced jump overrides stream");
+        const auto fallback = pickFreshSimilarMap(current, {aim}, {}, {}, {}, CoachMapStyle::TECH, 0);
+        TEST_ASSERT(fallback && fallback->md5 == aim.md5, "unavailable style falls back to a compatible map");
+
+        current.styleProfile = jump;
+        auto marathon = aim;
+        marathon.md5 = "marathon";
+        marathon.lengthMS = 360000;
+        const auto shortPick = pickFreshSimilarMap(current, {marathon, aim}, {}, {}, {}, 0);
+        TEST_ASSERT(shortPick && shortPick->md5 == aim.md5, "length breaks equal style and difficulty ties");
+        auto incompatible = aim;
+        incompatible.md5 = "bad";
+        incompatible.ar = 3.f;
+        incompatible.cs = 7.f;
+        for(const auto mods : {CoachModContext{false, false, 1.5f}, CoachModContext{true, false, 1.f},
+                               CoachModContext{true, false, 1.5f}}) {
+            const auto next = pickFreshSimilarMap(current, {aim, marathon, incompatible, flow}, {}, {aim.md5},
+                                                  mods, CoachMapStyle::JUMP, 0);
+            TEST_ASSERT(next && next->md5 == marathon.md5, "style rotation respects DT, HR and DTHR filters");
+        }
+    }
+
+    TEST_SECTION("Fresh similar map suggestion rotation");
+    {
+        const CoachHabits::CoachMapCandidate current{"current", "current-set", 5.0f, 180.f, "Current"};
+        const std::vector<CoachHabits::CoachMapCandidate> pool{
+            {"current", "other-set", 5.0f, 180.f, "Current duplicate"},
+            {"same-set", "current-set", 5.0f, 180.f, "Same set"},
+            {"alpha", "set-alpha", 5.0f, 180.f, "Alpha"},
+            {"beta", "set-beta", 5.0f, 180.f, "Beta"},
+            {"gamma", "set-gamma", 5.0f, 180.f, "Gamma"},
+        };
+        const CoachHabits::CoachModContext mods{};
+        std::vector<std::string> suggestions;
+        std::vector<std::string> returned;
+        for(int i = 0; i < 3; ++i) {
+            const auto next = CoachHabits::pickFreshSimilarMap(current, pool, {}, suggestions, mods, 0);
+            TEST_ASSERT(next.has_value(), "an unseen similar map remains available");
+            if(!next) continue;
+            returned.push_back(next->md5);
+            suggestions.push_back(next->md5);
+        }
+        TEST_ASSERT_EQ(returned.size(), size_t{3}, "rotation returns all three candidates before wrapping");
+        TEST_ASSERT_EQ(returned[0], std::string("alpha"), "rotation starts with the lowest MD5 tie");
+        TEST_ASSERT_EQ(returned[1], std::string("beta"), "rotation skips the first suggestion on the next pick");
+        TEST_ASSERT_EQ(returned[2], std::string("gamma"), "rotation reaches the final unseen suggestion");
+
+        const auto wrapped = CoachHabits::pickFreshSimilarMap(current, pool, {}, suggestions, mods, 0);
+        TEST_ASSERT(wrapped.has_value(), "all-seen suggestions gracefully wrap to the first candidate");
+        if(wrapped) TEST_ASSERT_EQ(wrapped->md5, std::string("alpha"), "wrap-around cycles through suggestions");
+
+        const std::vector<std::string> allPlayed{"alpha", "beta", "gamma"};
+        const auto playedFallback = CoachHabits::pickFreshSimilarMap(current, pool, allPlayed, suggestions, mods, 1);
+        TEST_ASSERT(playedFallback.has_value(), "all-played history falls back to the top candidate pool");
+        if(playedFallback) {
+            TEST_ASSERT_EQ(playedFallback->md5, std::string("beta"), "fallback remains deterministic for its seed");
+            TEST_ASSERT(playedFallback->md5 != current.md5 && playedFallback->setKey != current.setKey,
+                        "fallback still excludes the current map and same set");
+        }
+    }
+
+    TEST_SECTION("Fresh similar map Hard Rock stats and filtering");
+    {
+        const CoachHabits::CoachModContext hr{true, false, 1.0f};
+        TEST_ASSERT(std::abs(CoachHabits::effectiveCS(5.0f, hr) - 6.5f) < 0.0001f,
+                    "Hard Rock scales CS by 1.3");
+        TEST_ASSERT(std::abs(CoachHabits::effectiveAR(9.0f, hr) - 10.0f) < 0.0001f,
+                    "Hard Rock caps base AR at ten before timing conversion");
+
+        const CoachHabits::CoachMapCandidate current{"hr-current", "hr-current-set", 5.0f, 180.f, "HR current",
+                                                       5.0f, 9.0f};
+        const std::vector<CoachHabits::CoachMapCandidate> candidates{
+            {"hr-bad-cs", "hr-set-bad", 5.0f, 180.f, "CS mismatch", 1.0f, 9.0f},
+            {"hr-good", "hr-set-good", 5.0f, 180.f, "Compatible", 5.5f, 9.0f},
+        };
+        const auto best = CoachHabits::pickFreshSimilarMap(current, candidates, {}, {}, hr, 0);
+        TEST_ASSERT(best.has_value(), "Hard Rock filtering retains a compatible CS candidate");
+        if(best) TEST_ASSERT_EQ(best->md5, std::string("hr-good"), "Hard Rock rejects the CS mismatch");
+        TEST_ASSERT(!CoachHabits::pickFreshSimilarMap(current, {candidates.front()}, {}, {}, hr, 0).has_value(),
+                    "a pool containing only a Hard Rock CS mismatch returns no map");
+    }
+
+    TEST_SECTION("Fresh similar map Double Time stats and filtering");
+    {
+        const CoachHabits::CoachModContext dt{false, false, 1.5f};
+        TEST_ASSERT(std::abs(CoachHabits::effectiveAR(9.0f, dt) - 10.333333f) < 0.001f,
+                    "AR nine converts to about 10.33 under Double Time");
+        TEST_ASSERT(std::abs(CoachHabits::effectiveBPM(180.0f, dt) - 270.0f) < 0.0001f,
+                    "Double Time scales BPM by 1.5");
+
+        const CoachHabits::CoachMapCandidate current{"dt-current", "dt-current-set", 5.0f, 180.f, "DT current",
+                                                       5.0f, 9.0f};
+        const std::vector<CoachHabits::CoachMapCandidate> candidates{
+            {"dt-bad-ar", "dt-set-bad", 5.0f, 180.f, "AR mismatch", 5.0f, 5.0f},
+            {"dt-good", "dt-set-good", 5.0f, 180.f, "Compatible", 5.0f, 9.0f},
+        };
+        const auto best = CoachHabits::pickFreshSimilarMap(current, candidates, {}, {}, dt, 0);
+        TEST_ASSERT(best.has_value(), "Double Time filtering retains a compatible AR candidate");
+        if(best) TEST_ASSERT_EQ(best->md5, std::string("dt-good"), "Double Time rejects the AR mismatch");
+        TEST_ASSERT(!CoachHabits::pickFreshSimilarMap(current, {candidates.front()}, {}, {}, dt, 0).has_value(),
+                    "a pool containing only a Double Time AR mismatch returns no map");
+    }
+
+    TEST_SECTION("Fresh similar map Double Time Hard Rock combined ranking");
+    {
+        const CoachHabits::CoachModContext dtHR{true, false, 1.5f};
+        TEST_ASSERT(std::abs(CoachHabits::effectiveCS(5.0f, dtHR) - 6.5f) < 0.0001f,
+                    "combined mods retain Hard Rock CS scaling");
+        TEST_ASSERT(std::abs(CoachHabits::effectiveAR(7.0f, dtHR) - 10.866667f) < 0.001f,
+                    "combined Hard Rock and Double Time adjust AR through milliseconds");
+        TEST_ASSERT(std::abs(CoachHabits::effectiveBPM(180.0f, dtHR) - 270.0f) < 0.0001f,
+                    "combined mods scale BPM by the active speed");
+
+        const CoachHabits::CoachMapCandidate current{"dthr-current", "dthr-current-set", 5.0f, 180.f,
+                                                       "DTHR current", 5.0f, 7.0f};
+        const std::vector<CoachHabits::CoachMapCandidate> candidates{
+            {"dthr-bad-cs", "dthr-set-bad-cs", 5.0f, 180.f, "CS mismatch", 1.0f, 7.0f},
+            {"dthr-bad-ar", "dthr-set-bad-ar", 5.0f, 180.f, "AR mismatch", 5.0f, 5.0f},
+            {"dthr-bad-bpm", "dthr-set-bad-bpm", 5.0f, 100.f, "BPM mismatch", 5.0f, 7.0f},
+            {"dthr-worse", "dthr-set-worse", 5.0f, 180.f, "Less similar stats", 5.8f, 8.0f},
+            {"dthr-best", "dthr-set-best", 5.0f, 180.f, "Closest stats", 5.0f, 7.0f},
+        };
+        const auto best = CoachHabits::pickFreshSimilarMap(current, candidates, {}, {}, dtHR, 0);
+        TEST_ASSERT(best.has_value(), "combined filtering leaves compatible DTHR candidates");
+        if(best) TEST_ASSERT_EQ(best->md5, std::string("dthr-best"),
+                                "combined CS, AR, and BPM distance ranks the closest candidate first");
+    }
+
+    std::filesystem::remove_all(tempRoot);
+}
+
+}  // namespace Mc::Tests
