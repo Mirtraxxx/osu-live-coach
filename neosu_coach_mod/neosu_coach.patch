@@ -1,23 +1,25 @@
 diff --git a/src/App/AppRegistry.cpp b/src/App/AppRegistry.cpp
-index 0260a76..ecbb70b 100644
+index 0260a76..5414ec1 100644
 --- a/src/App/AppRegistry.cpp
 +++ b/src/App/AppRegistry.cpp
-@@ -21,6 +21,9 @@
+@@ -21,6 +21,10 @@
  #include "FileTest.h"
  #include "EmojiRenderTest.h"
  #include "NetworkTest.h"
 +#include "OsuCollectorTest.h"
 +#include "BanchoAdminTest.h"
++#include "BanchoReconnectTest.h"
 +#include "OsuLiveLeaderboardTest.h"
  #include "PacketTest.h"
  #include "PlayfieldTest.h"
  #include "SliderRenderTest.h"
-@@ -47,6 +50,9 @@ static constexpr std::array sDescriptors{
+@@ -47,6 +51,10 @@ static constexpr std::array sDescriptors{
      AppDescriptor{"EmojiRenderTest", [] -> App * { return new Mc::Tests::EmojiRenderTest(); }},
      AppDescriptor{"FileTest", [] -> App * { return new Mc::Tests::FileTest(); }},
      AppDescriptor{"NetworkTest", [] -> App * { return new Mc::Tests::NetworkTest(); }},
 +    AppDescriptor{"OsuCollectorTest", [] -> App * { return new Mc::Tests::OsuCollectorTest(); }},
 +    AppDescriptor{"BanchoAdminTest", [] -> App * { return new Mc::Tests::BanchoAdminTest(); }},
++    AppDescriptor{"BanchoReconnectTest", [] -> App * { return new Mc::Tests::BanchoReconnectTest(); }},
 +    AppDescriptor{"OsuLiveLeaderboardTest", [] -> App * { return new Mc::Tests::OsuLiveLeaderboardTest(); }},
      AppDescriptor{"PacketTest", [] -> App * { return new Mc::Tests::PacketTest(); }},
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
@@ -108,7 +110,7 @@ index 7fbf2c8..e777d0b 100644
      v45_04.title = "45.04 (" CHANGELOG_TIMESTAMP ")";
      v45_04.changes = {
 diff --git a/src/App/Neomod/Bancho.cpp b/src/App/Neomod/Bancho.cpp
-index 0e0d422..1354555 100644
+index 0e0d422..6384b6b 100644
 --- a/src/App/Neomod/Bancho.cpp
 +++ b/src/App/Neomod/Bancho.cpp
 @@ -11,6 +11,7 @@
@@ -193,7 +195,25 @@ index 0e0d422..1354555 100644
              const Account *account = Accounts::find(BanchoState::endpoint);
              BanchoState::is_oauth = account && !account->oauth_token.empty();
  
-@@ -405,6 +439,10 @@ void BanchoState::handle_packet(PacketReader &packet) {
+@@ -278,6 +312,7 @@ void BanchoState::handle_packet(PacketReader &packet) {
+                     return;
+                 }
+ 
++                BANCHO::Net::notify_login_succeeded();
+                 debugLog("Logged in as user #{:d}.", new_user_id);
+                 cv::mp_autologin.setValue(true);
+                 BanchoState::print_new_channels = true;
+@@ -288,6 +323,9 @@ void BanchoState::handle_packet(PacketReader &packet) {
+                 // If server sent a score submission policy, update options menu to hide the checkbox
+                 ui->getOptionsOverlay()->scheduleLayoutUpdate();
+             } else {
++                // when reconnecting, the server may just not have let go of the lost session yet
++                if(BANCHO::Net::retry_rejected_login(new_user_id)) return;
++
+                 cv::mp_autologin.setValue(false);
+                 if(BanchoState::is_oauth) {
+                     Accounts::get(BanchoState::endpoint).oauth_token.clear();
+@@ -405,6 +443,10 @@ void BanchoState::handle_packet(PacketReader &packet) {
              if(Mc::ranges::find(BanchoState::spectators, spectator_id) == BanchoState::spectators.end()) {
                  debugLog("Spectator joined: user id {:d}", spectator_id);
                  BanchoState::spectators.push_back(spectator_id);
@@ -204,7 +224,7 @@ index 0e0d422..1354555 100644
              }
  
              break;
-@@ -416,6 +454,10 @@ void BanchoState::handle_packet(PacketReader &packet) {
+@@ -416,6 +458,10 @@ void BanchoState::handle_packet(PacketReader &packet) {
              if(it != BanchoState::spectators.end()) {
                  debugLog("Spectator left: user id {:d}", spectator_id);
                  BanchoState::spectators.erase(it);
@@ -215,7 +235,7 @@ index 0e0d422..1354555 100644
              }
  
              break;
-@@ -637,7 +679,12 @@ void BanchoState::handle_packet(PacketReader &packet) {
+@@ -637,7 +683,12 @@ void BanchoState::handle_packet(PacketReader &packet) {
              int protocol_version = packet.read<i32>();
              if(protocol_version == 128) {
                  BanchoState::initialize_neomod_server_session();
@@ -229,7 +249,17 @@ index 0e0d422..1354555 100644
                  std::string text{
                      fmt::format("This server may use an unsupported protocol version ({}).", protocol_version)};
                  ui->getNotificationOverlay()->addToast(std::move(text), ToastClr::ERROR);
-@@ -707,6 +754,23 @@ void BanchoState::handle_packet(PacketReader &packet) {
+@@ -700,13 +751,32 @@ void BanchoState::handle_packet(PacketReader &packet) {
+ 
+             // Some servers send "restart" packets when password is incorrect
+             // So, don't retry unless actually logged in
++            // (bancho.py sends this when it no longer knows our token, e.g. after it restarted:
++            // retry with backoff, since the server may still be starting up)
+             if(BanchoState::is_online()) {
+-                BanchoState::reconnect();
++                BANCHO::Net::request_auto_reconnect();
+             }
+             break;
          }
  
          case INP_ROOM_INVITE: {
@@ -253,7 +283,7 @@ index 0e0d422..1354555 100644
              break;
          }
  
-@@ -792,6 +856,7 @@ void BanchoState::handle_packet(PacketReader &packet) {
+@@ -792,6 +862,7 @@ void BanchoState::handle_packet(PacketReader &packet) {
              // Note that we don't go through the login process again, but just
              // reuse the existing login token.
              BanchoState::game_endpoint = packet.read_string();
@@ -261,10 +291,38 @@ index 0e0d422..1354555 100644
              BanchoState::reconnect_websocket();
              break;
          }
+@@ -1004,7 +1075,7 @@ std::string BanchoState::build_login_packet() {
+ }
+ 
+ const std::string &BanchoState::get_username() {
+-    if(BanchoState::is_online()) {
++    if(BanchoState::is_online() || BANCHO::Net::is_auto_reconnecting()) {
+         return BanchoState::username;
+     } else {
+         return cv::name.getString();
+@@ -1012,7 +1083,8 @@ const std::string &BanchoState::get_username() {
+ }
+ 
+ bool BanchoState::can_submit_scores() {
+-    if(!BanchoState::is_online()) {
++    // while the connection is being restored, scores are queued and sent once the same account is back
++    if(!BanchoState::is_online() && !BANCHO::Net::is_auto_reconnecting()) {
+         return false;
+     } else if(BanchoState::score_submission_policy == ServerPolicy::NO_PREFERENCE) {
+         return cv::submit_scores.getBool();
 diff --git a/src/App/Neomod/Bancho.h b/src/App/Neomod/Bancho.h
-index fdf9f74..416f969 100644
+index fdf9f74..110709c 100644
 --- a/src/App/Neomod/Bancho.h
 +++ b/src/App/Neomod/Bancho.h
+@@ -16,7 +16,7 @@ enum class ServerPolicy : uint8_t {
+     NO_PREFERENCE,
+ };
+ 
+-enum class OnlineStatus : u8 { LOGGED_OUT, POLLING, LOGIN_IN_PROGRESS, LOGGED_IN };
++enum class OnlineStatus : u8 { LOGGED_OUT, POLLING, LOGIN_IN_PROGRESS, RECONNECTING, LOGGED_IN };
+ 
+ struct BanchoState final {
+     // entirely static
 @@ -35,6 +35,8 @@ struct BanchoState final {
      static std::array<u8, 32> oauth_verifier;
      static bool is_oauth;
@@ -282,6 +340,17 @@ index fdf9f74..416f969 100644
      static void check_and_notify_nonsubmittable();
  
      // cached uuid
+@@ -100,8 +103,8 @@ struct BanchoState final {
+     [[nodiscard]] static const std::string &get_username();
+ 
+     static void poll_login();
+-    static void disconnect(bool shutdown = false);
+-    static void reconnect();
++    static void disconnect(bool shutdown = false, bool automatic_reconnect = false);
++    static void reconnect(bool automatic_reconnect = false);
+     static void reconnect_websocket();
+ 
+     // headless/offline testing: fake a logged-in session with NO server and NO network I/O,
 diff --git a/src/App/Neomod/BanchoLeaderboard.cpp b/src/App/Neomod/BanchoLeaderboard.cpp
 index 1e72e7d..a9541be 100644
 --- a/src/App/Neomod/BanchoLeaderboard.cpp
@@ -365,10 +434,129 @@ index ccd28e4..13d522a 100644
  void fetch_online_scores(const DatabaseBeatmap *beatmap);
  }  // namespace BANCHO::Leaderboard
 diff --git a/src/App/Neomod/BanchoNetworking.cpp b/src/App/Neomod/BanchoNetworking.cpp
-index 9cfc405..1b9dcf9 100644
+index 9cfc405..48c4e88 100644
 --- a/src/App/Neomod/BanchoNetworking.cpp
 +++ b/src/App/Neomod/BanchoNetworking.cpp
-@@ -119,6 +119,10 @@ void attempt_logging_in() {
+@@ -6,6 +6,7 @@
+ #include "Accounts.h"
+ #include "Bancho.h"
+ #include "BanchoProtocol.h"
++#include "BanchoReconnectPolicy.h"
+ #include "BanchoSubmitter.h"
+ #include "BanchoUsers.h"
+ #include "BeatmapInstaller.h"
+@@ -53,6 +54,7 @@ Packet outgoing;
+ u64 last_packet_ms{0};
+ double seconds_between_pings{1.0};
+ double pong_expected_before{-1.};
++u64 networking_generation{0};
+ std::string auth_token = "";
+ bool use_websockets = false;
+ std::shared_ptr<Mc::Net::WSInstance> websocket{nullptr};
+@@ -62,6 +64,16 @@ double login_poll_timeout{-1.};
+ // at most one login-related request is ever in flight at a time, so a single source suffices.
+ Sync::stop_source login_cancel;
+ 
++bool auto_reconnect_active{false};
++bool auto_reconnect_in_flight{false};
++// only a ping timeout can turn out to be a false alarm (the reply was just slow)
++bool auto_reconnect_restorable{false};
++double auto_reconnect_at{-1.0};
++unsigned auto_reconnect_attempt{0};
++unsigned auto_reconnect_rejections{0};
++std::string auto_reconnect_server;
++i32 auto_reconnect_user_id{0};
++
+ // the wire form of a packet: id, compression flag (never set), payload length, payload
+ void append_to_batch(Packet &batch, const Packet &packet) {
+     batch.write<u16>(packet.id);
+@@ -70,9 +82,77 @@ void append_to_batch(Packet &batch, const Packet &packet) {
+     batch.write_bytes(packet.data);
+ }
+ 
++void clear_auto_reconnect_state() {
++    auto_reconnect_active = false;
++    auto_reconnect_in_flight = false;
++    auto_reconnect_restorable = false;
++    auto_reconnect_at = -1.0;
++    auto_reconnect_attempt = 0;
++    auto_reconnect_rejections = 0;
++    auto_reconnect_server.clear();
++    auto_reconnect_user_id = 0;
++}
++
++void schedule_auto_reconnect_retry() {
++    if(!auto_reconnect_active) return;
++    auto_reconnect_in_flight = false;
++    pong_expected_before = -1.0;
++    auto_reconnect_at = engine->getTime() + ReconnectPolicy::delay_seconds(auto_reconnect_attempt++);
++    BanchoState::update_online_status(OnlineStatus::RECONNECTING);
++}
++
++void begin_auto_reconnect(bool restorable = false) {
++    if(auto_reconnect_active || BanchoState::fake_online || !BanchoState::is_online()) return;
++
++    const std::string server = BanchoState::endpoint;
++    if(server.empty()) return;
++    if(server != cv::mp_server.getString()) {
++        BanchoState::disconnect();
++        return;
++    }
++
++    auto_reconnect_active = true;
++    auto_reconnect_restorable = restorable;
++    auto_reconnect_server = server;
++    auto_reconnect_user_id = BanchoState::get_uid();
++    auto_reconnect_attempt = 0;
++
++    const bool defer_until_solo_play_ends = ReconnectPolicy::defer_for_active_solo_play(
++        osu && osu->isInPlayMode(), BanchoState::is_playing_a_multi_map(), BanchoState::spectating);
++    const auto message = defer_until_solo_play_ends
++                             ? fmt::format("Connection to {} lost. Reconnecting after this solo play...", server)
++                             : fmt::format("Connection to {} lost. Reconnecting...", server);
++    ui->getNotificationOverlay()->addToast(message, ToastClr::INFO);
++
++    schedule_auto_reconnect_retry();
++}
++
++bool should_defer_auto_reconnect_for_solo_play() {
++    return ReconnectPolicy::defer_for_active_solo_play(osu && osu->isInPlayMode(),
++                                                       BanchoState::is_playing_a_multi_map(),
++                                                       BanchoState::spectating);
++}
++
++void restore_after_late_packet() {
++    // A response can arrive after the ping deadline. If reauthentication has not started,
++    // keep the existing session and cancel the scheduled login.
++    if(!auto_reconnect_active || !auto_reconnect_restorable || auto_reconnect_in_flight ||
++       !BanchoState::is_online()) {
++        return;
++    }
++
++    const std::string server = auto_reconnect_server;
++    clear_auto_reconnect_state();
++    BanchoState::update_online_status(OnlineStatus::LOGGED_IN);
++    ui->getNotificationOverlay()->addToast(fmt::format("Connection to {} restored.", server), ToastClr::INFO);
++}
++
+ void parse_packets(std::span<const u8> packet_data) {
+     PacketReader batch{packet_data};
+ 
++    // a reply to a request sent before the connection was declared lost, while the reconnect hasn't started yet
++    const bool late_reply = auto_reconnect_active && !auto_reconnect_in_flight;
++
+     // Treat packet_data as a PONG even if it's empty
+     // For HTTP polling, this makes sense (bancho.py sends nothing to save bandwidth)
+     // And on websockets, we only call parse_packets() when it's not empty
+@@ -106,6 +186,7 @@ void parse_packets(std::span<const u8> packet_data) {
+ 
+     // once per batch, so the friends online at login get one toast
+     BANCHO::User::notify_status_changes();
++    if(late_reply) restore_after_late_packet();
+ }
+ 
+ void attempt_logging_in() {
+@@ -119,6 +200,10 @@ void attempt_logging_in() {
      };
  
      options.headers["x-mcosu-ver"] = BanchoState::neomod_version;
@@ -379,14 +567,278 @@ index 9cfc405..1b9dcf9 100644
  
      last_packet_ms = Timing::getTicksMS();
  
-@@ -386,6 +390,7 @@ void BanchoState::poll_login() {
+@@ -126,9 +211,24 @@ void attempt_logging_in() {
+     login_cancel = {};
+     options.cancel_token = login_cancel.get_token();
+ 
+-    networkHandler->httpRequestAsync(BanchoState::game_endpoint, std::move(options), [](Mc::Net::Response response) {
+-        if(!response.success) {
+-            auto errmsg = fmt::format("Failed to log in: {}", response.error_msg);
++    const u64 request_generation = networking_generation;
++    networkHandler->httpRequestAsync(BanchoState::game_endpoint, std::move(options),
++                                     [request_generation](Mc::Net::Response response) {
++        if(request_generation != networking_generation) return;
++
++        if(!response.success || response.response_code < 200 || response.response_code >= 300) {
++            if(auto_reconnect_in_flight && ReconnectPolicy::retryable_http_status(response.response_code)) {
++                debugLog("Automatic Bancho reconnect failed temporarily (HTTP {}), retrying",
++                         response.response_code);
++                schedule_auto_reconnect_retry();
++                return;
++            }
++
++            const bool was_auto_reconnect = auto_reconnect_in_flight;
++            if(was_auto_reconnect) clear_auto_reconnect_state();
++            const std::string reason = response.error_msg.empty() ? fmt::format("HTTP {}", response.response_code)
++                                                                  : response.error_msg;
++            auto errmsg = fmt::format("Failed to log in: {}", reason);
+             ui->getNotificationOverlay()->addToast(errmsg, ToastClr::ERROR);
+             BanchoState::update_online_status(OnlineStatus::LOGGED_OUT);
+ 
+@@ -166,6 +266,11 @@ void attempt_logging_in() {
+         }
+ 
+         parse_packets(response.body);
++        if(auto_reconnect_in_flight && BanchoState::get_online_status() == OnlineStatus::RECONNECTING) {
++            clear_auto_reconnect_state();
++            BanchoState::update_online_status(OnlineStatus::LOGGED_OUT);
++            ui->getNotificationOverlay()->addToast("Failed to log in: server sent no account ID.", ToastClr::ERROR);
++        }
+     });
  }
  
- void BanchoState::disconnect(bool shutdown) {
+@@ -184,9 +289,20 @@ void send_bancho_packet_http(std::span<const u8> batch) {
+     // copy outgoing packet data for POST
+     options.post_data.assign(batch.begin(), batch.end());
+ 
+-    networkHandler->httpRequestAsync(BanchoState::game_endpoint, std::move(options), [](Mc::Net::Response response) {
+-        if(!response.success) {
+-            debugLog("Failed to send packet, HTTP error {}", response.response_code);
++    const u64 request_generation = networking_generation;
++    networkHandler->httpRequestAsync(BanchoState::game_endpoint, std::move(options),
++                                     [request_generation](Mc::Net::Response response) {
++        if(request_generation != networking_generation) return;
++
++        if(!response.success || response.response_code < 200 || response.response_code >= 300) {
++            if(ReconnectPolicy::retryable_http_status(response.response_code)) {
++                debugLog("Failed to send Bancho packet temporarily, HTTP error {}", response.response_code);
++                begin_auto_reconnect();
++            } else {
++                debugLog("Bancho rejected the session, HTTP error {}", response.response_code);
++                ui->getNotificationOverlay()->addToast("Server rejected the Bancho session.", ToastClr::ERROR);
++                BanchoState::disconnect();
++            }
+             return;
+         }
+ 
+@@ -226,6 +342,57 @@ void send_bancho_packet_ws(std::span<const u8> batch) {
+ 
+ }  // namespace
+ 
++void request_auto_reconnect() { begin_auto_reconnect(); }
++
++void cancel_auto_reconnect() { clear_auto_reconnect_state(); }
++
++bool is_auto_reconnecting() { return auto_reconnect_active; }
++
++bool get_score_session(std::string &server, i32 &user_id) {
++    if(auto_reconnect_active) {
++        server = auto_reconnect_server;
++        user_id = auto_reconnect_user_id;
++        return true;
++    }
++    if(!BanchoState::is_online()) return false;
++    server = BanchoState::endpoint;
++    user_id = BanchoState::get_uid();
++    return true;
++}
++
++void notify_login_succeeded() {
++    if(!auto_reconnect_active || !auto_reconnect_in_flight) return;
++
++    const std::string server = auto_reconnect_server;
++    const bool same_identity = BanchoState::endpoint == server && BanchoState::get_uid() == auto_reconnect_user_id;
++    clear_auto_reconnect_state();
++
++    if(same_identity) {
++        ui->getNotificationOverlay()->addToast(fmt::format("Reconnected to {}.", server), ToastClr::INFO);
++    } else {
++        ui->getNotificationOverlay()->addToast(
++            fmt::format("Connected to {}, but the account changed; previous scores remain pending.", server),
++            ToastClr::INFO);
++    }
++}
++
++bool retry_rejected_login(i32 user_id) {
++    if(!auto_reconnect_active || !auto_reconnect_in_flight) return false;
++
++    if(ReconnectPolicy::transient_login_rejection(user_id, BanchoState::cho_token) &&
++       auto_reconnect_rejections < ReconnectPolicy::MAX_TRANSIENT_LOGIN_REJECTIONS) {
++        auto_reconnect_rejections++;
++        debugLog("Automatic Bancho reconnect rejected for now ({}, code {}), retrying", BanchoState::cho_token,
++                 user_id);
++        auth_token.clear();  // the token of a rejected login is no session
++        schedule_auto_reconnect_retry();
++        return true;
++    }
++
++    clear_auto_reconnect_state();
++    return false;
++}
++
+ void update_networking() {
+     // fake-online test sessions have no server: keep the network layer fully inert
+     if(BanchoState::fake_online) return;
+@@ -247,8 +414,37 @@ void update_networking() {
+         BanchoState::poll_login();
+     }
+ 
++    if(auto_reconnect_active) {
++        if(auto_reconnect_server != cv::mp_server.getString()) {
++            BanchoState::disconnect();
++            return;
++        } else if(auto_reconnect_in_flight || current_time < auto_reconnect_at ||
++                 should_defer_auto_reconnect_for_solo_play()) {
++            return;
++        } else {
++            auto_reconnect_in_flight = true;
++            BanchoState::reconnect(true);
++            if(BanchoState::get_online_status() != OnlineStatus::RECONNECTING) cancel_auto_reconnect();
++            return;
++        }
++    }
++
+     if(!BanchoState::is_online()) return;
+ 
++    // Check the first outstanding ping before considering another one. A new ping must not
++    // extend the deadline for an older request that is still waiting for its PONG.
++    if(pong_expected_before > 0.0 && current_time > pong_expected_before) {
++        pong_expected_before = -1.;
++        if(use_websockets) {
++            // cloudflare might have silently dropped the connection, try opening a new websocket
++            if(websocket) websocket->status.store(Mc::Net::WSStatus::DISCONNECTED, std::memory_order_relaxed);
++            websocket = nullptr;
++        } else {
++            begin_auto_reconnect(true);
++            return;
++        }
++    }
++
+     update_submissions();
+ 
+     // Append missing presence/stats request packets
+@@ -276,7 +472,7 @@ void update_networking() {
+     //   If you're implementing a server, make sure to send PONGs when using CloudFlare
+     //   to keep the connection open for longer.
+     const bool should_ping = Timing::getTicksMS() - last_packet_ms > (u64)(seconds_between_pings * 1000);
+-    if(should_ping && outgoing.data.empty()) {
++    if(should_ping && outgoing.data.empty() && pong_expected_before <= 0.0) {
+         pong_expected_before = current_time + 10.0;
+ 
+         append_to_batch(outgoing, Packet{OUTP_PING});
+@@ -287,20 +483,6 @@ void update_networking() {
+         }
+     }
+ 
+-    // Server timed out
+-    if(pong_expected_before > 0.0 && current_time > pong_expected_before) {
+-        pong_expected_before = -1.;
+-
+-        if(use_websockets) {
+-            // cloudflare might have silently dropped the connection, try opening a new websocket
+-            if(websocket) websocket->status.store(Mc::Net::WSStatus::DISCONNECTED, std::memory_order_relaxed);
+-            websocket = nullptr;
+-        } else {
+-            BanchoState::disconnect();
+-            return;
+-        }
+-    }
+-
+     if(!outgoing.data.empty()) {
+         last_packet_ms = Timing::getTicksMS();
+ 
+@@ -341,6 +523,8 @@ void send_packet(const Packet &packet) {
+ 
+ void cleanup_networking() {
+     // no thread to kill, just cleanup any remaining state
++    cancel_auto_reconnect();
++    ++networking_generation;
+     auth_token = "";
+     outgoing = {};
+     cleanup_submissions();
+@@ -366,7 +550,10 @@ void BanchoState::poll_login() {
+     BANCHO::Net::login_cancel = {};
+     options.cancel_token = BANCHO::Net::login_cancel.get_token();
+ 
+-    networkHandler->httpRequestAsync(url, std::move(options), [](Mc::Net::Response response) {
++    const u64 request_generation = BANCHO::Net::networking_generation;
++    networkHandler->httpRequestAsync(url, std::move(options), [request_generation](Mc::Net::Response response) {
++        if(request_generation != BANCHO::Net::networking_generation) return;
++
+         if(response.success) {
+             if(response.response_code == 204) {
+                 // callbacks already run on the main thread
+@@ -385,7 +572,14 @@ void BanchoState::poll_login() {
+     });
+ }
+ 
+-void BanchoState::disconnect(bool shutdown) {
++void BanchoState::disconnect(bool shutdown, bool automatic_reconnect) {
++    if(!automatic_reconnect) BANCHO::Net::cancel_auto_reconnect();
++    ++BANCHO::Net::networking_generation;
++    BANCHO::Net::pong_expected_before = -1.0;
++    BANCHO::Net::last_packet_ms = 0;
++    BANCHO::Net::seconds_between_pings = 1.0;
++
 +    BanchoState::supports_multi_mods = false;
      cvars().clearLayer(CvarEditor::SERVER);
  
      // reset
+@@ -419,7 +613,8 @@ void BanchoState::disconnect(bool shutdown) {
+         } else {
+             networkHandler->httpRequestAsync(BanchoState::game_endpoint, std::move(options));
+         }
+-    } else if(BanchoState::is_logging_in() || BanchoState::get_online_status() == OnlineStatus::POLLING) {
++    } else if(BanchoState::is_logging_in() || BanchoState::get_online_status() == OnlineStatus::POLLING ||
++              BanchoState::get_online_status() == OnlineStatus::RECONNECTING) {
+         // cancel the in-flight login/oauth-poll request directly; its callback won't run
+         BANCHO::Net::login_cancel.request_stop();
+         BANCHO::Net::login_poll_timeout = -1.;
+@@ -447,7 +642,7 @@ void BanchoState::disconnect(bool shutdown) {
+     }
+     BanchoState::update_online_status(OnlineStatus::LOGGED_OUT);
+     RichPresence::resetBanchoStatus();
+-    BanchoState::score_submission_policy = ServerPolicy::NO_PREFERENCE;
++    if(!automatic_reconnect) BanchoState::score_submission_policy = ServerPolicy::NO_PREFERENCE;
+ 
+     BANCHO::User::logout_all_users();
+     ui->getChat()->onDisconnect();
+@@ -474,12 +669,13 @@ void BanchoState::disconnect(bool shutdown) {
+     if(Osu::isDiscordActivity() && !shutdown) ui->getRoomScreen()->showActivityOverlay();
+ }
+ 
+-void BanchoState::reconnect() {
+-    BanchoState::disconnect();
++void BanchoState::reconnect(bool automatic_reconnect) {
++    BanchoState::disconnect(false, automatic_reconnect);
+ 
+     // Disable autologin, in case there's an error while logging in
+     // Will be reenabled after the login succeeds
+-    cv::mp_autologin.setValue(false);
++    // (an automatic reconnect reuses credentials that already worked, a rejection turns it off)
++    if(!automatic_reconnect) cv::mp_autologin.setValue(false);
+ 
+     BanchoState::endpoint = cv::mp_server.getString();
+     BanchoState::game_endpoint = "c." + BanchoState::endpoint;
+@@ -515,7 +711,7 @@ void BanchoState::reconnect() {
+         BanchoState::score_submission_policy = ServerPolicy::NO;
+     }
+ 
+-    BanchoState::update_online_status(OnlineStatus::LOGIN_IN_PROGRESS);
++    BanchoState::update_online_status(automatic_reconnect ? OnlineStatus::RECONNECTING : OnlineStatus::LOGIN_IN_PROGRESS);
+ 
+     BANCHO::Net::attempt_logging_in();
+ }
 diff --git a/src/App/Neomod/BanchoProtocol.cpp b/src/App/Neomod/BanchoProtocol.cpp
 index f4a7e6a..badb29c 100644
 --- a/src/App/Neomod/BanchoProtocol.cpp
@@ -695,7 +1147,7 @@ index 5d1e9fa..ba4fcd2 100644
      // same as resolve_and_extract_osz but reading from a path on disk instead of directly from memory
      static std::string read_and_extract_osz(std::string_view path);
 diff --git a/src/App/Neomod/BeatmapInterface.cpp b/src/App/Neomod/BeatmapInterface.cpp
-index e8ac795..7b32ab1 100644
+index e8ac795..40bc84d 100644
 --- a/src/App/Neomod/BeatmapInterface.cpp
 +++ b/src/App/Neomod/BeatmapInterface.cpp
 @@ -10,6 +10,8 @@
@@ -1043,7 +1495,23 @@ index e8ac795..7b32ab1 100644
      // recalculate slider vertexbuffers
      if(osu->getModHR() != this->bWasHREnabled ||
         cv::playfield_mirror_horizontal.getBool() != this->bWasHorizontalMirrorEnabled ||
-@@ -3050,6 +3191,10 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
+@@ -3019,9 +3160,13 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
+         score.player_id = osu->watched_user_id;
+     } else {
+         score.playerName = BanchoState::get_username();
+-        if(BanchoState::is_online()) score.player_id = BanchoState::get_uid();
+     }
+-    if(BanchoState::is_online()) score.server = BanchoState::endpoint;
++    // the live session, or the one an automatic reconnect is restoring (so the score can still be submitted)
++    std::string session_server;
++    i32 session_uid = 0;
++    const bool has_session = BANCHO::Net::get_score_session(session_server, session_uid);
++    if(!isAuto && !this->isWatching() && has_session) score.player_id = session_uid;
++    if(has_session) score.server = session_server;
+     score.passed = isComplete && !isZero && !liveScore->hasDied();
+     score.grade = score.passed ? liveScore->getGrade() : ScoreGrade::F;
+     // (the score is of what was played: the record only names the same content when the file didn't change)
+@@ -3050,6 +3195,10 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
      score.numHitObjects = numHitObjects;
      score.numCircles = numCircles;
      score.mods = liveScore->mods;
@@ -1054,6 +1522,17 @@ index e8ac795..7b32ab1 100644
      if(numSpinners == 0) score.mods.flags &= ~ModFlags::SpunOut;
      if(this->storyboard) score.storyboard_hash = this->storyboard->getHash();
      score.beatmap_hash = played.md5;  // NOTE: necessary for "Use Mods"
+@@ -3067,8 +3216,8 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
+     }
+ 
+     if(!isCheated) {
+-        if(BanchoState::can_submit_scores() && !isZero && this->is_submittable) {
+-            score.server = BanchoState::endpoint;
++        if(BanchoState::can_submit_scores() && !isZero && this->is_submittable && has_session) {
++            score.server = session_server;
+             BANCHO::Net::submit_score(score);
+             // XXX: Save bancho_score_id after getting submission result
+         }
 diff --git a/src/App/Neomod/BeatmapInterface.h b/src/App/Neomod/BeatmapInterface.h
 index 126038b..bad4514 100644
 --- a/src/App/Neomod/BeatmapInterface.h
@@ -3107,7 +3586,7 @@ index 2ce49c1..3c73b0e 100644
      // text
      f32 y = this->getPos().y;
 diff --git a/src/App/Neomod/OptionsOverlay.cpp b/src/App/Neomod/OptionsOverlay.cpp
-index ff072b2..77e3b3a 100644
+index ff072b2..0893411 100644
 --- a/src/App/Neomod/OptionsOverlay.cpp
 +++ b/src/App/Neomod/OptionsOverlay.cpp
 @@ -33,6 +33,9 @@
@@ -3277,7 +3756,29 @@ index ff072b2..77e3b3a 100644
          // HACKHACK:
          if(!parent->bVisible) parent->backButton->draw();
  
-@@ -2303,6 +2382,13 @@ void OptionsOverlayImpl::updateInput(CBaseUIEventCtx &c) {
+@@ -2253,7 +2332,10 @@ void OptionsOverlayImpl::draw() {
+ }
+ 
+ void OptionsOverlayImpl::update_login_button(bool loggedIn) {
+-    if(loggedIn || BanchoState::is_online()) {
++    if(BanchoState::get_online_status() == OnlineStatus::RECONNECTING) {
++        this->logInButton->setText(_("Reconnecting..."));
++        this->logInButton->setColor(rgb(0xd9a900));
++    } else if(loggedIn || BanchoState::is_online()) {
+         this->logInButton->setText(_("Disconnect"));
+         this->logInButton->setColor(rgb(0xd90000));
+     } else if(BanchoState::get_online_status() == OnlineStatus::POLLING) {
+@@ -2263,7 +2345,8 @@ void OptionsOverlayImpl::update_login_button(bool loggedIn) {
+         this->logInButton->setText(_("Log in"));
+         this->logInButton->setColor(rgb(0x00d900));
+     }
+-    this->logInButton->is_loading = BanchoState::is_logging_in();
++    this->logInButton->is_loading = BanchoState::is_logging_in() ||
++                                    BanchoState::get_online_status() == OnlineStatus::RECONNECTING;
+ }
+ 
+ void OptionsOverlayImpl::tick() {
+@@ -2303,6 +2386,13 @@ void OptionsOverlayImpl::updateInput(CBaseUIEventCtx &c) {
      this->contextMenu->updateInput(c);
      if(onlyContextMenuVisible) return;  // HACK: not returning early if options menu is hidden, for skins menu dropdown
  
@@ -3291,7 +3792,7 @@ index ff072b2..77e3b3a 100644
      parent->ScreenBackable::updateInput(c);
  
      // and show a single "forced by ..." tooltip when hovering any locked widget
-@@ -2562,9 +2648,16 @@ void OptionsOverlayImpl::setVisibleInt(bool visible, bool fromOnBack) {
+@@ -2562,9 +2652,16 @@ void OptionsOverlayImpl::setVisibleInt(bool visible, bool fromOnBack) {
  }
  
  bool OptionsOverlayImpl::isMouseInside() {
@@ -3311,7 +3812,7 @@ index ff072b2..77e3b3a 100644
  }
  
  bool OptionsOverlayImpl::isBusy() {
-@@ -2684,6 +2777,9 @@ void OptionsOverlayImpl::updateLayout() {
+@@ -2684,6 +2781,9 @@ void OptionsOverlayImpl::updateLayout() {
  
      int optionsWidth = (int)(osu->getVirtScreenWidth() * optionsScreenWidthPercent);
      optionsWidth = Mc::min((int)(725.0f * (1.0f - categoriesOptionsPercent)), optionsWidth) * dpiScale;
@@ -3321,7 +3822,7 @@ index ff072b2..77e3b3a 100644
  
      // widen the panel so the longest option fits without horizontal scrolling (approximately)
      float baseElementWidth = (float)optionsWidth - 2 * sideMargin - 2 * dpiScale;
-@@ -2697,21 +2793,96 @@ void OptionsOverlayImpl::updateLayout() {
+@@ -2697,21 +2797,96 @@ void OptionsOverlayImpl::updateLayout() {
          checkbox->setWidthToContent(0);
          maxElementWidth = Mc::max(maxElementWidth, checkbox->getSize().x);
      }
@@ -3425,7 +3926,7 @@ index ff072b2..77e3b3a 100644
  
      // reset
      this->options->invalidate();
-@@ -2725,7 +2896,7 @@ void OptionsOverlayImpl::updateLayout() {
+@@ -2725,7 +2900,7 @@ void OptionsOverlayImpl::updateLayout() {
      int subsectionEndSpacing = 65 * dpiScale;       // last subsection element to next subsection title
      int elementSpacing = 5 * dpiScale;
      int elementTextStartOffset = 11 * dpiScale;  // e.g. labels in front of sliders
@@ -3434,7 +3935,7 @@ index ff072b2..77e3b3a 100644
      bool inSkipSection = false;
      bool inSkipSubSection = false;
      bool sectionTitleMatch = false;
-@@ -3247,6 +3418,27 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
+@@ -3247,6 +3422,27 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
      }
  }
  
@@ -3462,7 +3963,17 @@ index ff072b2..77e3b3a 100644
  void OptionsOverlayImpl::onDPIScalingChange(CBaseUICheckbox *checkbox) {
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(checkbox);
-@@ -3861,6 +4053,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
+@@ -3508,7 +3704,8 @@ void OptionsOverlayImpl::onLogInClicked(MouseButtonFlags buttons) {
+     if(flags::has<MouseButtonFlags::MF_LEFT>(buttons) && logging_in) return;
+     soundEngine->play(osu->getSkin()->s_menu_hit);
+ 
+-    if(logging_in || BanchoState::is_online() || BanchoState::get_online_status() == OnlineStatus::POLLING) {
++    if(logging_in || BanchoState::is_online() || BanchoState::get_online_status() == OnlineStatus::POLLING ||
++       BanchoState::get_online_status() == OnlineStatus::RECONNECTING) {
+         BanchoState::disconnect();
+         return;
+     }
+@@ -3861,6 +4058,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
      }
  }
  
@@ -7393,3 +7904,54 @@ index 1d972f1..d40d787 100644
  
      if(!SDL_SetWindowFullscreen(m_window, true)) {
          debugLog("Failed to enable fullscreen: {:s}", SDL_GetError());
+diff --git a/src/App/Neomod/BanchoNetworking.h b/src/App/Neomod/BanchoNetworking.h
+index 2887848..30f9a0e 100644
+--- a/src/App/Neomod/BanchoNetworking.h
++++ b/src/App/Neomod/BanchoNetworking.h
+@@ -2,7 +2,9 @@
+ // Copyright (c) 2023, kiwec, All rights reserved.
+ 
+ #include "config.h"
++#include "types.h"
+ 
++#include <string>
+ #include <string_view>
+ 
+ struct Packet;
+@@ -21,6 +23,22 @@ void send_packet(const Packet& packet);
+ // Process networking logic. Should be called regularly from main thread.
+ void update_networking();
+ 
++// Automatic reconnection after the connection to Bancho was lost (not after a logout or a rejected login).
++// Starts the retry loop for the current session; does nothing when not logged in or already reconnecting.
++void request_auto_reconnect();
++void cancel_auto_reconnect();
++[[nodiscard]] bool is_auto_reconnecting();
++
++// The session that a score set right now belongs to: the live one, or the one being restored.
++// Returns false when there is neither.
++[[nodiscard]] bool get_score_session(std::string& server, i32& user_id);
++
++// Called by the login packet handler.
++void notify_login_succeeded();
++// Returns true when a rejected login was only transient and the automatic reconnect will try again
++// (the caller then keeps the saved login); false when it is final, which also ends the automatic reconnect.
++[[nodiscard]] bool retry_rejected_login(i32 user_id);
++
+ // Clean up networking. Should be called once when exiting neomod.
+ void cleanup_networking();
+ 
+diff --git a/src/App/Neomod/NeomodUrl.cpp b/src/App/Neomod/NeomodUrl.cpp
+index d816589..64a6c3a 100644
+--- a/src/App/Neomod/NeomodUrl.cpp
++++ b/src/App/Neomod/NeomodUrl.cpp
+@@ -109,7 +109,8 @@ void handle_neomod_url(std::string_view url) {
+                 run_online_action(action);
+                 return;
+             }
+-            if(BanchoState::is_logging_in() || BanchoState::get_online_status() == OnlineStatus::POLLING) {
++            if(BanchoState::is_logging_in() || BanchoState::get_online_status() == OnlineStatus::POLLING ||
++               BanchoState::get_online_status() == OnlineStatus::RECONNECTING) {
+                 pending = {.server = std::string{server}, .action = std::string{action}};
+                 return;
+             }
