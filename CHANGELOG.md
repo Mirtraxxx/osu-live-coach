@@ -7,6 +7,8 @@
 - Validated the exact difficulty version before installing a beatmap for spectating or multiplayer.
 - Displayed the room host and synchronized custom speed and difficulty settings on desgracadaoosu.games.
 - Saved and submitted eligible completed multiplayer plays through the standard score pipeline.
+- Enforced mutual exclusivity for contradictory mods (`EZ`/`HR`, `DT`/`HT`, `NF`/`SD`/`PF`/`RX`/`AP`/`SO`/`Auto`) in `ModSelector`.
+- Added an end-of-match Multiplayer Results comparison table on the Ranking Screen (in both Neomod and Lazer themes).
 
 ## v0.0.2-beta (2026-12-17)
 

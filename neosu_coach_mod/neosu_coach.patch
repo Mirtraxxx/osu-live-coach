@@ -21,7 +21,7 @@ index 0260a76..a03f8f3 100644
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
 diff --git a/src/App/Neomod/AboutScreen.cpp b/src/App/Neomod/AboutScreen.cpp
-index 7fbf2c8..b70b1a6 100644
+index 7fbf2c8..6ddebac 100644
 --- a/src/App/Neomod/AboutScreen.cpp
 +++ b/src/App/Neomod/AboutScreen.cpp
 @@ -83,6 +83,18 @@ class ChangelogTitleLabel final : public CBaseUILabel {
@@ -43,7 +43,7 @@ index 7fbf2c8..b70b1a6 100644
          const auto [curVerStr, curVerNum] = parseVerFromText(text);
  
          // NOTE: PACKAGE_URL should point to https://github.com/neomodnet/neomod
-@@ -395,6 +407,46 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
+@@ -395,6 +407,48 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
  void AboutScreen::buildChangelog() {
      std::vector<CHANGELOG> changelogs;
  
@@ -55,6 +55,8 @@ index 7fbf2c8..b70b1a6 100644
 +        "- Validated the exact difficulty version before installing a beatmap for spectating or multiplayer.",
 +        "- Displayed the room host and synchronized custom speed and difficulty settings on desgracadaoosu.games.",
 +        "- Saved and submitted eligible completed multiplayer plays through the standard score pipeline.",
++        "- Enforced mutual exclusivity for contradictory mods (EZ/HR, DT/HT, NF/SD/PF/RX/AP/SO/Auto) in ModSelector.",
++        "- Added an end-of-match Multiplayer Results comparison table on the Ranking Screen.",
 +    };
 +    changelogs.push_back(std::move(desgracadao_0_0_3_beta));
 +
@@ -331,7 +333,7 @@ index f4a7e6a..badb29c 100644
              Packet blob;
              Replay::Mods::pack_and_write(blob, mods);
 diff --git a/src/App/Neomod/BanchoProtocol.h b/src/App/Neomod/BanchoProtocol.h
-index 201b127..03e0db2 100644
+index 201b127..b5a1459 100644
 --- a/src/App/Neomod/BanchoProtocol.h
 +++ b/src/App/Neomod/BanchoProtocol.h
 @@ -173,7 +173,7 @@ enum MC_DEFINE_ENUM(IncomingPackets, uint8_t, INP_ENUM_VALS, IncomingPackets_to_
@@ -343,6 +345,23 @@ index 201b127..03e0db2 100644
      X(OUTP_CHANGE_ROOM_PASSWORD, = 90)           \
      X(OUTP_TOURNAMENT_MATCH_INFO_REQUEST, = 93)  \
      X(OUTP_USER_PRESENCE_REQUEST, = 97)          \
+@@ -225,6 +225,16 @@ struct Slot {
+     f32 accuracy = 0.f;
+     f32 pp = 0.f;
+ 
++    // Runtime availability flags: stable servers can send just the win-condition metric,
++    // while ScoreFrame-capable servers provide the full hit counts.
++    bool has_score_data = false;
++    bool has_result_evidence = false;
++    bool has_hit_counts = false;
++    bool has_accuracy = false;
++    bool has_max_combo = false;
++    bool has_current_combo = false;
++    bool has_pp = false;
++
+     // locked
+     [[nodiscard]] inline bool is_locked() const { return (this->status & 0b00000010); }
+ 
 diff --git a/src/App/Neomod/BeatmapInstaller.cpp b/src/App/Neomod/BeatmapInstaller.cpp
 index 642c4f0..1dcca11 100644
 --- a/src/App/Neomod/BeatmapInstaller.cpp
@@ -2698,7 +2717,7 @@ index 67802b1..5896806 100644
      PinButton *pinButton;
      SeekBar *seekBar;
 diff --git a/src/App/Neomod/ModSelector.cpp b/src/App/Neomod/ModSelector.cpp
-index 03715cb..68b4998 100644
+index 03715cb..26adb53 100644
 --- a/src/App/Neomod/ModSelector.cpp
 +++ b/src/App/Neomod/ModSelector.cpp
 @@ -1,6 +1,8 @@
@@ -2710,7 +2729,83 @@ index 03715cb..68b4998 100644
  
  #include <memory>
  #include <utility>
-@@ -525,8 +527,36 @@ void ModSelector::draw() {
+@@ -486,6 +488,75 @@ void ModSelector::updateButtons(bool initial) {
+ #undef MKIMGGETR
+ }
+ 
++bool ModSelector::canManuallyChange(const UIModSelectorModButton *button) const {
++    if(button == nullptr || button->iState < 0 || static_cast<size_t>(button->iState) >= button->states.size()) return false;
++    if(osu->isInPlayMode() && osu->getMapInterface()->isWatching()) return false;
++    if(BanchoState::is_in_a_multi_room() && !BanchoState::room.freemods && !BanchoState::room.is_host()) return false;
++
++    const ConVar *modCvar = button->states[button->iState].cvar;
++    if(modCvar == &cv::mod_doubletime_dummy || modCvar == &cv::mod_halftime_dummy) modCvar = &cv::speed_override;
++    if(modCvar == nullptr || modCvar->getMaster() != CvarEditor::CLIENT) return false;
++    return !BanchoState::is_in_a_multi_room() || Replay::Mods::covers(*modCvar);
++}
++
++void ModSelector::resolveManualModConflicts(UIModSelectorModButton *selected) {
++    if(selected == nullptr || !selected->isOn()) return;
++    if(osu->isInPlayMode() && osu->getMapInterface()->isWatching()) return;
++
++    // Resolve only the mutually exclusive legacy mod pairs after player input. Mods received
++    // from a replay or the room are applied through Replay::Mods::use()/useRoomMods() instead.
++    const auto conflicts = [this](const UIModSelectorModButton *a, const UIModSelectorModButton *b) {
++        const auto isPair = [a, b](const UIModSelectorModButton *x, const UIModSelectorModButton *y) {
++            return (a == x && b == y) || (a == y && b == x);
++        };
++
++        return isPair(this->modButtonEZ, this->modButtonHR) ||
++               isPair(this->modButtonDT, this->modButtonHT) ||
++               isPair(this->modButtonNF, this->modButtonSDPF) ||
++               isPair(this->modButtonNF, this->modButtonRX) ||
++               isPair(this->modButtonNF, this->modButtonAP) ||
++               isPair(this->modButtonNF, this->modButtonAUTO) ||
++               isPair(this->modButtonSDPF, this->modButtonRX) ||
++               isPair(this->modButtonSDPF, this->modButtonAP) ||
++               isPair(this->modButtonSDPF, this->modButtonAUTO) ||
++               isPair(this->modButtonRX, this->modButtonAP) ||
++               isPair(this->modButtonRX, this->modButtonAUTO) ||
++               isPair(this->modButtonAP, this->modButtonSO) ||
++               isPair(this->modButtonAP, this->modButtonAUTO) ||
++               isPair(this->modButtonSO, this->modButtonAUTO);
++    };
++
++    for(auto *other : this->modButtons) {
++        if(other == nullptr || other == selected || !other->isOn() || !conflicts(selected, other)) continue;
++
++        bool canDisableOther = true;
++        for(const auto &state : other->states) {
++            if(state.cvar == nullptr || !state.cvar->getBool()) continue;
++            const ConVar *modCvar = state.cvar;
++            if(modCvar == &cv::mod_doubletime_dummy || modCvar == &cv::mod_halftime_dummy)
++                modCvar = &cv::speed_override;
++            if(modCvar->getMaster() != CvarEditor::CLIENT ||
++               (BanchoState::is_in_a_multi_room() && !Replay::Mods::covers(*modCvar))) {
++                canDisableOther = false;
++                break;
++            }
++        }
++
++        if(canDisableOther) {
++            other->setOn(false);
++            continue;
++        }
++
++        // A server-forced opponent wins. Revert just the newly selected client mod and keep the
++        // locked state intact; this also avoids sending a transient contradictory room update.
++        if(this->canManuallyChange(selected)) selected->setOn(false);
++        break;
++    }
++
++    this->updateScoreMultiplierLabelText();
++    this->updateOverrideSliderLabels();
++}
++
+ void ModSelector::updateScoreMultiplierLabelText() {
+     const float scoreMultiplier = osu->getScoreMultiplier();
+ 
+@@ -525,8 +596,36 @@ void ModSelector::draw() {
  
      // outside of play mode the base screen stays visible beneath us, so dim it osu-style
      if(!this->isInCompactMode()) {
@@ -2749,7 +2844,7 @@ index 03715cb..68b4998 100644
      }
  
      if(this->showsGridOnly()) {
-@@ -906,6 +936,84 @@ void ModSelector::updateLayout() {
+@@ -906,6 +1005,84 @@ void ModSelector::updateLayout() {
  
      if(!this->isInCompactMode())  // normal layout
      {
@@ -2834,7 +2929,7 @@ index 03715cb..68b4998 100644
          vec2 center = osu->getVirtScreenSize() / 2.0f;
          vec2 size = osu->getSkin()->i_modselect_ez.getSizeBase() * uiScale;
          vec2 offset = vec2(size.x * 1.0f, size.y * 0.33f);
-@@ -1016,6 +1124,7 @@ void ModSelector::updateLayout() {
+@@ -1016,6 +1193,7 @@ void ModSelector::updateLayout() {
              this->scoreMultiplierLabel->setPos(
                  0, (this->nonSubmittableWarning->getPos().y + this->nonSubmittableWarning->getSize().y) + 20 * uiScale);
          }
@@ -2842,6 +2937,20 @@ index 03715cb..68b4998 100644
      } else  // compact in-beatmap mode
      {
          // mod grid buttons
+diff --git a/src/App/Neomod/ModSelector.h b/src/App/Neomod/ModSelector.h
+index d35a64c..48d903a 100644
+--- a/src/App/Neomod/ModSelector.h
++++ b/src/App/Neomod/ModSelector.h
+@@ -54,6 +54,9 @@ class ModSelector final : public UIScreen {
+     bool isMouseInside() override;
+ 
+     void updateButtons(bool initial = false);
++    // Called only for a manual click or hotkey on a mod button.
++    [[nodiscard]] bool canManuallyChange(const UIModSelectorModButton *button) const;
++    void resolveManualModConflicts(UIModSelectorModButton *selected);
+     void updateExperimentalButtons();
+     void updateOverrideSliderLabels();
+     void updateScoreMultiplierLabelText();
 diff --git a/src/App/Neomod/MusicTrack.cpp b/src/App/Neomod/MusicTrack.cpp
 index 2e86cb0..72eb51a 100644
 --- a/src/App/Neomod/MusicTrack.cpp
@@ -3552,7 +3661,7 @@ index 6c4757a..b87cb5f 100644
      UIScreen::draw();
  }
 diff --git a/src/App/Neomod/RankingScreen.cpp b/src/App/Neomod/RankingScreen.cpp
-index ab7ef24..1750fd1 100644
+index ab7ef24..68c5f61 100644
 --- a/src/App/Neomod/RankingScreen.cpp
 +++ b/src/App/Neomod/RankingScreen.cpp
 @@ -1,5 +1,8 @@
@@ -3564,7 +3673,15 @@ index ab7ef24..1750fd1 100644
  #include "Algorithms.h"
  
  #include <array>
-@@ -18,6 +21,7 @@
+@@ -10,6 +13,7 @@
+ #include "AnimationHandler.h"
+ #include "BackgroundImageHandler.h"
+ #include "Bancho.h"
++#include "BanchoProtocol.h"
+ #include "BanchoApi.h"
+ #include "BanchoSubmitter.h"
+ #include "BeatmapInterface.h"
+@@ -18,6 +22,7 @@
  #include "CBaseUILabel.h"
  #include "CBaseUIScrollView.h"
  #include "Chat.h"
@@ -3572,7 +3689,7 @@ index ab7ef24..1750fd1 100644
  #include "OsuConVars.h"
  #include "Graphics.h"
  #include "Database.h"
-@@ -47,6 +51,7 @@
+@@ -47,6 +52,7 @@
  #include "SString.h"
  #include "SyncStoptoken.h"
  #include "SpectatorScreen.h"
@@ -3580,7 +3697,7 @@ index ab7ef24..1750fd1 100644
  #include "TooltipOverlay.h"
  #include "UI.h"
  #include "UIButton.h"
-@@ -59,6 +64,165 @@
+@@ -59,6 +65,165 @@
  namespace {
  constexpr vec2 RANKING_PANEL_STATS_SIZE{622, 505};
  
@@ -3746,7 +3863,209 @@ index ab7ef24..1750fd1 100644
  class RankingScreenIndexLabel final : public CBaseUILabel {
     public:
      RankingScreenIndexLabel() : CBaseUILabel(-1, 0, 0, 0, "", _("You achieved the #1 score on local rankings!")) {
-@@ -238,6 +402,13 @@ struct RankingScreen::RankingScreenImpl {
+@@ -192,6 +357,186 @@ class RankingScreenOnlinePanel final : public CBaseUIElement {
+     std::array<Column, 2> columns;
+     std::string rating;
+ };
++
++[[nodiscard]] std::string multiplayerWinConditionName(WinCondition condition) {
++    switch(condition) {
++        case WinCondition::ACCURACY: return _("Accuracy");
++        case WinCondition::CURRENT_COMBO: return _("Combo");
++        case WinCondition::SCOREV2: return _("Score V2");
++        case WinCondition::MISSES: return _("Misses");
++        case WinCondition::MAX_COMBO: return _("Max combo");
++        case WinCondition::PP: return _("pp");
++        case WinCondition::SCOREV1:
++        default: return _("Score");
++    }
++}
++
++[[nodiscard]] std::optional<f64> multiplayerRankValue(const MultiplayerResultEntry &entry,
++                                                       WinCondition condition) {
++    switch(condition) {
++        case WinCondition::ACCURACY:
++            if(entry.accuracy) return *entry.accuracy;
++            return std::nullopt;
++        case WinCondition::CURRENT_COMBO:
++            if(entry.currentCombo) return *entry.currentCombo;
++            return std::nullopt;
++        case WinCondition::MISSES:
++            if(entry.numMisses) return *entry.numMisses;
++            return std::nullopt;
++        case WinCondition::MAX_COMBO:
++            if(entry.maxCombo) return *entry.maxCombo;
++            return std::nullopt;
++        case WinCondition::PP:
++            if(entry.pp) return *entry.pp;
++            return std::nullopt;
++        case WinCondition::SCOREV1:
++        case WinCondition::SCOREV2:
++        default:
++            if(entry.score) return static_cast<f64>(*entry.score);
++            return std::nullopt;
++    }
++}
++
++class MultiplayerResultsContent final : public CBaseUIElement {
++   public:
++    MultiplayerResultsContent() : CBaseUIElement(0, 0, 0, 0, "multiplayerResultsContent") {}
++
++    void setData(std::vector<MultiplayerResultEntry> results, WinCondition condition) {
++        this->results = std::move(results);
++        this->condition = condition;
++        const bool lowerIsBetter = condition == WinCondition::MISSES;
++        Mc::ranges::stable_sort(this->results, [condition, lowerIsBetter](const auto &a, const auto &b) {
++            const auto av = multiplayerRankValue(a, condition);
++            const auto bv = multiplayerRankValue(b, condition);
++            if(av.has_value() != bv.has_value()) return av.has_value();
++            if(!av) return false;
++            return lowerIsBetter ? *av < *bv : *av > *bv;
++        });
++    }
++
++    [[nodiscard]] f32 contentHeight(f32 dpiScale) const {
++        const McFont *font = engine->getDefaultFont();
++        const f32 lineHeight = (font ? font->getHeight() : 20.f) * 0.8f * dpiScale;
++        return 28.f * dpiScale + lineHeight * 2.f + static_cast<f32>(this->results.size()) * (lineHeight + 9.f * dpiScale);
++    }
++
++    void draw() override {
++        if(!this->isVisible()) return;
++        McFont *font = engine->getDefaultFont();
++        if(!font) return;
++
++        const f32 dpiScale = Osu::getUIScale();
++        const f32 padding = 12.f * dpiScale;
++        const f32 lineHeight = font->getHeight() * 0.8f * dpiScale;
++        const f32 rowHeight = lineHeight + 9.f * dpiScale;
++        const f32 left = this->getPos().x + padding;
++        const f32 width = this->getSize().x - padding * 2.f;
++        f32 y = this->getPos().y + padding + lineHeight;
++
++        const std::string title =
++            tformat("{} · {}", _("Multiplayer results, participants only"),
++                    tformat("{}: {}", _("Ranked by"), multiplayerWinConditionName(this->condition)));
++        drawCardTextFit(font, title, left, y, width, rgb(0xf4f7ff), 0.86f * dpiScale);
++        y += lineHeight + 4.f * dpiScale;
++
++        constexpr std::array<f32, 8> ratios{0.055f, 0.22f, 0.13f, 0.12f, 0.12f, 0.10f, 0.12f, 0.135f};
++        const std::string extraMetricLabel = this->condition == WinCondition::CURRENT_COMBO
++                                                 ? std::string{_("Combo")}
++                                             : this->condition == WinCondition::PP ? std::string{_("pp")}
++                                                                                   : std::string{};
++        const std::array<std::string, 8> labels{"#", _("Player"), _("Status"), _("Score"), extraMetricLabel,
++                                                _("Acc"), _("Max combo"), _("Hits")};
++        const f32 headerY = y;
++        g->setColor(ThemeManager::isLazer() ? rgba(0x34415a, 0x99) : rgba(0xffffff, 0x25));
++        g->fillRectf(Graphics::FillRectOptions{.x = this->getPos().x,
++                                               .y = headerY - lineHeight,
++                                               .width = this->getSize().x,
++                                               .height = rowHeight});
++
++        f32 x = left;
++        for(size_t i = 0; i < labels.size(); ++i) {
++            const f32 cellWidth = width * ratios[i];
++            drawCardTextFit(font, labels[i], x, headerY, cellWidth - 5.f * dpiScale,
++                            rgb(0xaebbd0), 0.68f * dpiScale);
++            x += cellWidth;
++        }
++        y += rowHeight;
++
++        for(size_t index = 0; index < this->results.size(); ++index) {
++            const MultiplayerResultEntry &entry = this->results[index];
++            const f32 rowTop = y - lineHeight;
++            if((index & 1u) == 0) {
++                g->setColor(ThemeManager::isLazer() ? rgba(0xffffff, 0x08) : rgba(0xffffff, 0x12));
++                g->fillRectf(Graphics::FillRectOptions{.x = this->getPos().x,
++                                                       .y = rowTop,
++                                                       .width = this->getSize().x,
++                                                       .height = rowHeight});
++            }
++
++            std::string status;
++            Color statusColor = rgb(0xaebbd0);
++            switch(entry.status) {
++                case MultiplayerResultStatus::FINISHED:
++                    status = _("Finished");
++                    statusColor = rgb(0x7ee787);
++                    break;
++                case MultiplayerResultStatus::FAILED:
++                    status = _("Failed");
++                    statusColor = rgb(0xff8585);
++                    break;
++                case MultiplayerResultStatus::INCOMPLETE:
++                    status = _("Incomplete");
++                    break;
++            }
++
++            const auto formatOptional = [](const auto &value) -> std::string {
++                return value ? fmt::format("{}", *value) : std::string{"—"};
++            };
++            std::string rankMetric{};
++            switch(this->condition) {
++                case WinCondition::CURRENT_COMBO:
++                    rankMetric = formatOptional(entry.currentCombo);
++                    break;
++                case WinCondition::PP:
++                    rankMetric = entry.pp ? fmt::format("{:.2f}", *entry.pp) : std::string{"—"};
++                    break;
++                case WinCondition::ACCURACY:
++                case WinCondition::MISSES:
++                case WinCondition::MAX_COMBO:
++                case WinCondition::SCOREV1:
++                case WinCondition::SCOREV2:
++                default:
++                    break;
++            }
++
++            const std::string scoreText = entry.score ? SString::thousands(*entry.score) : "—";
++            const std::string accuracyText = entry.accuracy ? fmt::format("{:.2f}%", *entry.accuracy * 100.f) : "—";
++            const std::string comboText = entry.maxCombo ? fmt::format("{}x", *entry.maxCombo) : "—";
++            std::string hitsText = "—";
++            if(entry.num300s && entry.num100s && entry.num50s && entry.numMisses) {
++                hitsText = fmt::format("{}/{}/{}/{}", *entry.num300s, *entry.num100s, *entry.num50s,
++                                       *entry.numMisses);
++            }
++
++            const auto rankValue = multiplayerRankValue(entry, this->condition);
++            const std::string rankText = rankValue ? std::to_string(index + 1) : "—";
++            const std::array<std::string, 8> cells{rankText,      entry.playerName, status, scoreText,
++                                                   rankMetric,    accuracyText,    comboText, hitsText};
++            x = left;
++            for(size_t i = 0; i < cells.size(); ++i) {
++                const f32 cellWidth = width * ratios[i];
++                const Color cellColor = i == 2 ? statusColor : rgb(0xf4f7ff);
++                drawCardTextFit(font, cells[i], x, y, cellWidth - 5.f * dpiScale, cellColor, 0.68f * dpiScale);
++                x += cellWidth;
++            }
++            y += rowHeight;
++        }
++    }
++
++   private:
++    std::vector<MultiplayerResultEntry> results;
++    WinCondition condition{WinCondition::SCOREV1};
++};
+ }  // namespace
+ 
+ struct RankingScreen::RankingScreenImpl {
+@@ -204,6 +549,14 @@ struct RankingScreen::RankingScreenImpl {
+         this->rankings->setDrawScrollbars(false);
+         parent->addBaseUIElement(this->rankings);
+ 
++        this->multiplayerResultsView = new CBaseUIScrollView(0, 0, 0, 0, "multiplayerResults");
++        this->multiplayerResultsView->setHorizontalScrolling(false)->setVerticalScrolling(true)->setDrawBackground(true);
++        this->multiplayerResultsView->setDrawFrame(true)->setDrawScrollbars(true);
++        this->multiplayerResultsView->setVisible(false);
++        this->multiplayerResultsContent = new MultiplayerResultsContent();
++        this->multiplayerResultsView->container.addBaseUIElement(this->multiplayerResultsContent);
++        parent->addBaseUIElement(this->multiplayerResultsView);
++
+         this->songInfo = new UIRankingScreenInfoLabel(5, 5, 0, 0, "");
+         parent->addBaseUIElement(this->songInfo);
+ 
+@@ -238,6 +591,13 @@ struct RankingScreen::RankingScreenImpl {
          this->watch_btn->setClickCallback(SA::MakeDelegate<&RankingScreen::onWatchClicked>(parent));
          this->rankings->container.addBaseUIElement(this->watch_btn);
  
@@ -3760,7 +4079,16 @@ index ab7ef24..1750fd1 100644
          this->onlinePanel = new RankingScreenOnlinePanel();
          this->rankings->container.addBaseUIElement(this->onlinePanel);
  
-@@ -268,6 +439,8 @@ struct RankingScreen::RankingScreenImpl {
+@@ -258,6 +618,8 @@ struct RankingScreen::RankingScreenImpl {
+         this->bIsUnranked = false;
+     }
+     CBaseUIScrollView *rankings;
++    CBaseUIScrollView *multiplayerResultsView{nullptr};
++    MultiplayerResultsContent *multiplayerResultsContent{nullptr};
+ 
+     UIRankingScreenInfoLabel *songInfo;
+     UIRankingScreenRankingPanel *rankingPanel;
+@@ -268,6 +630,8 @@ struct RankingScreen::RankingScreenImpl {
  
      UIButton *retry_btn;
      UIButton *watch_btn;
@@ -3769,7 +4097,7 @@ index ab7ef24..1750fd1 100644
  
      RankingScreenOnlinePanel *onlinePanel;
      UIButton *like_btn;
-@@ -302,6 +475,48 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
+@@ -302,6 +666,49 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
  void RankingScreen::draw() {
      if(!this->bVisible) return;
  
@@ -3811,6 +4139,7 @@ index ab7ef24..1750fd1 100644
 +        if(m_impl->openStudioBtn->isVisible()) m_impl->openStudioBtn->draw();
 +        m_impl->retry_btn->draw();
 +        m_impl->watch_btn->draw();
++        m_impl->multiplayerResultsView->draw();
 +        if(this->backButton) this->backButton->draw();
 +        return;
 +    }
@@ -3818,7 +4147,15 @@ index ab7ef24..1750fd1 100644
      // draw background image
      if(cv::draw_rankingscreen_background_image.getBool()) {
          osu->getBackgroundImageHandler()->draw(db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash));
-@@ -503,6 +718,11 @@ void RankingScreen::onRetryClicked() {
+@@ -478,6 +885,7 @@ CBaseUIContainer *RankingScreen::setVisible(bool visible) {
+     if(this->bVisible) {
+         this->backButton->resetAnimation();
+         m_impl->rankings->scrollToY(0, false);
++        m_impl->multiplayerResultsView->scrollToY(0, false);
+ 
+         this->updateLayout();
+     } else {
+@@ -503,7 +911,14 @@ void RankingScreen::onRetryClicked() {
  
  void RankingScreen::onWatchClicked() { Replay::load_and_watch(m_impl->storedScore); }
  
@@ -3828,9 +4165,12 @@ index ab7ef24..1750fd1 100644
 +}
 +
  void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
++    m_impl->multiplayerResultsContent->setData({}, WinCondition::SCOREV1);
++    m_impl->multiplayerResultsView->setVisible(false);
      m_impl->storedScore = newscore;
      auto &sc = m_impl->storedScore;
-@@ -547,6 +767,18 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+ 
+@@ -547,6 +962,18 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setGrade(sc.calculate_grade());
      this->setIndex(-1);
  
@@ -3849,8 +4189,39 @@ index ab7ef24..1750fd1 100644
      m_impl->fUnstableRate = sc.unstableRate;
      m_impl->fHitErrorAvgMin = sc.hitErrorAvgMin;
      m_impl->fHitErrorAvgMax = sc.hitErrorAvgMax;
-@@ -698,6 +930,30 @@ void RankingScreen::updateLayout() {
+@@ -575,6 +1002,13 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+     this->setOnlinePanelText();
+ }
  
++void RankingScreen::setMultiplayerResults(std::vector<MultiplayerResultEntry> results, WinCondition win_condition) {
++    m_impl->multiplayerResultsContent->setData(std::move(results), win_condition);
++    m_impl->multiplayerResultsView->setVisible(true);
++    this->updateLayout();
++    m_impl->multiplayerResultsView->scrollToY(0, false);
++}
++
+ void RankingScreen::onScoreSubmitted(const FinishedScore &score, const BANCHO::Net::SubmissionResult &result) {
+     if(m_impl->online != RankingScreenImpl::Online::SUBMITTING || !(m_impl->storedScore == score)) return;
+ 
+@@ -696,8 +1130,52 @@ void RankingScreen::updateLayout() {
+     const float uiScale = Osu::getRawUIScale();
+     const float dpiScale = Osu::getUIScale();
+ 
++    const auto layoutMultiplayerResults = [this, dpiScale](f32 x, f32 y, f32 width, f32 height) {
++        auto *view = m_impl->multiplayerResultsView;
++        auto *content = m_impl->multiplayerResultsContent;
++        view->setRelPos(x, y);
++        view->setSize(width, Mc::max(80.f * dpiScale, height));
++        view->setBackgroundColor(ThemeManager::isLazer() ? rgba(14, 20, 34, 232) : rgba(0x000000, 0xdd));
++        view->setFrameColor(ThemeManager::isLazer() ? rgb(0x26344d) : rgba(0xffffff, 0x88));
++
++        const f32 contentHeight = Mc::max(view->getSize().y, content->contentHeight(dpiScale));
++        content->setRelPos(0, 0);
++        content->setSize(width, contentHeight);
++        view->container.update_pos();
++        view->setScrollSize(dvec2{width, contentHeight});
++    };
++
      this->setSize(osu->getVirtScreenSize());
  
 +    if(ThemeManager::isLazer()) {
@@ -3874,13 +4245,18 @@ index ab7ef24..1750fd1 100644
 +        m_impl->retry_btn->setSize(actionW, actionH);
 +        m_impl->watch_btn->setPos(rightEdge - actionW, cardY + cardH + 18.0f * dpiScale + actionH + 10.0f * dpiScale);
 +        m_impl->watch_btn->setSize(actionW, actionH);
++
++        const f32 resultsY = cardY + cardH + 18.0f * dpiScale;
++        const f32 resultsHeight = osu->getVirtScreenHeight() - resultsY - 20.0f * dpiScale;
++        layoutMultiplayerResults(36.0f * dpiScale, resultsY, osu->getVirtScreenWidth() - 72.0f * dpiScale,
++                                 resultsHeight);
 +        return;
 +    }
 +
      m_impl->rankingTitle->setImage(osu->getSkin()->i_ranking_title);
      m_impl->rankingTitle->setScale(Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale,
                                     Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale);
-@@ -757,6 +1013,27 @@ void RankingScreen::updateLayout() {
+@@ -757,9 +1235,34 @@ void RankingScreen::updateLayout() {
  
      this->setGrade(m_impl->grade);
  
@@ -3908,11 +4284,53 @@ index ab7ef24..1750fd1 100644
      this->update_pos();
      m_impl->rankings->container.update_pos();
      m_impl->rankings->setScrollSizeToContent(0);
++
++    const f32 resultsY = osu->getVirtScreenHeight() * 0.60f;
++    const f32 resultsHeight = osu->getVirtScreenHeight() - resultsY - 12.0f * dpiScale;
++    layoutMultiplayerResults(0.f, resultsY, osu->getVirtScreenWidth(), resultsHeight);
+ }
+ 
+ void RankingScreen::onBack() {
 diff --git a/src/App/Neomod/RankingScreen.h b/src/App/Neomod/RankingScreen.h
-index 8bdfd7d..607f949 100644
+index 8bdfd7d..79e3b07 100644
 --- a/src/App/Neomod/RankingScreen.h
 +++ b/src/App/Neomod/RankingScreen.h
-@@ -31,6 +31,7 @@ class RankingScreen final : public ScreenBackable {
+@@ -4,6 +4,10 @@
+ #include "StaticPImpl.h"
+ #include "types.h"
+ 
++#include <optional>
++#include <string>
++#include <vector>
++
+ struct FinishedScore;
+ namespace BANCHO::Net {
+ struct SubmissionResult;
+@@ -16,6 +20,23 @@ struct Skin;
+ class SkinImage;
+ 
+ enum class ScoreGrade : uint8_t;
++enum class WinCondition : u8;
++
++enum class MultiplayerResultStatus : u8 { FINISHED, FAILED, INCOMPLETE };
++
++struct MultiplayerResultEntry {
++    std::string playerName;
++    MultiplayerResultStatus status{MultiplayerResultStatus::INCOMPLETE};
++    std::optional<u64> score;
++    std::optional<f32> accuracy;
++    std::optional<u32> maxCombo;
++    std::optional<u32> currentCombo;
++    std::optional<f32> pp;
++    std::optional<u32> num300s;
++    std::optional<u32> num100s;
++    std::optional<u32> num50s;
++    std::optional<u32> numMisses;
++};
+ 
+ class RankingScreen final : public ScreenBackable {
+     NOCOPY_NOMOVE(RankingScreen)
+@@ -31,9 +52,11 @@ class RankingScreen final : public ScreenBackable {
  
      void onRetryClicked();
      void onWatchClicked();
@@ -3920,7 +4338,11 @@ index 8bdfd7d..607f949 100644
  
      // just_played: the score is from a play of the player that just ended, so it can be retried
      void setScore(const FinishedScore &score, bool just_played = false);
-@@ -56,5 +57,5 @@ class RankingScreen final : public ScreenBackable {
++    void setMultiplayerResults(std::vector<MultiplayerResultEntry> results, WinCondition win_condition);
+     const FinishedScore &getScore();
+ 
+     // shows the online ranking of the score, if it is the one on screen
+@@ -56,5 +79,5 @@ class RankingScreen final : public ScreenBackable {
      [[nodiscard]] std::string getPPString() const;
  
      struct RankingScreenImpl;
@@ -4016,7 +4438,7 @@ index 3662401..f18aa8a 100644
          }
  
 diff --git a/src/App/Neomod/RoomScreen.cpp b/src/App/Neomod/RoomScreen.cpp
-index f9aa6c9..8ff4723 100644
+index f9aa6c9..e75d69b 100644
 --- a/src/App/Neomod/RoomScreen.cpp
 +++ b/src/App/Neomod/RoomScreen.cpp
 @@ -1,5 +1,7 @@
@@ -4162,23 +4584,25 @@ index f9aa6c9..8ff4723 100644
  
              const f32 SLOT_HEIGHT = 40.f * dpiScale;
              auto avatar =
-@@ -718,6 +762,7 @@ void RoomScreen::showActivityOverlay() {
+@@ -718,6 +762,8 @@ void RoomScreen::showActivityOverlay() {
  
  // Exit to the lobby (or to the main menu, without a server to be in a lobby of)
  void RoomScreen::ragequit(bool play_sound) {
 +    this->completed_score.reset();
++    this->match_participants.clear();
      BanchoState::match_started = false;
      ui->getHUD()->updateScoringMetric();
  
-@@ -787,6 +832,7 @@ void RoomScreen::on_map_change() {
+@@ -787,6 +833,8 @@ void RoomScreen::on_map_change() {
  }
  
  void RoomScreen::on_room_joined(const Room &room) {
 +    this->completed_score.reset();
++    this->match_participants.clear();
      BanchoState::room = room;
  
      // the host would otherwise rename the room the server made for the activity to what's in the textbox
-@@ -843,7 +889,7 @@ void RoomScreen::onModsChanged() {
+@@ -843,7 +891,7 @@ void RoomScreen::onModsChanged() {
      Replay::Mods mods = Replay::Mods::from_cvars();
      mods.flags &= ~(ModFlags::NoHP | ModFlags::FPoSu | ModFlags::NoPausing | ModFlags::RelaxInputs);
      mods.notelock_type = Replay::Mods{}.notelock_type;
@@ -4187,7 +4611,7 @@ index f9aa6c9..8ff4723 100644
          mods = Replay::Mods::from_legacy(mods.to_legacy());
      }
  
-@@ -858,7 +904,14 @@ void RoomScreen::onModsChanged() {
+@@ -858,7 +906,14 @@ void RoomScreen::onModsChanged() {
      Packet packet;
      packet.id = OUTP_MATCH_CHANGE_MODS;
      packet.write<LegacyFlags>(mods.to_legacy());
@@ -4203,47 +4627,223 @@ index f9aa6c9..8ff4723 100644
      BANCHO::Net::send_packet(packet);
  
      // Don't wait on server response to update UI (that also takes back what the room has no room for)
-@@ -925,7 +978,20 @@ void RoomScreen::on_room_updated(const Room &room) {
+@@ -886,6 +941,13 @@ void RoomScreen::on_room_updated(const Room &room) {
+     bool was_host = BanchoState::room.is_host();
+     bool map_changed = BanchoState::room.map_md5 != room.map_md5;
+     BanchoState::room = room;
++    for(const auto &slot : BanchoState::room.slots) {
++        if(auto participant = Mc::ranges::find(this->match_participants, slot.player_id, &Slot::player_id);
++           participant != this->match_participants.end()) {
++            participant->status = slot.status;
++            participant->died |= slot.died;
++        }
++    }
+ 
+     Slot *player_slot = nullptr;
+     for(auto &slot : BanchoState::room.slots) {
+@@ -925,7 +987,22 @@ void RoomScreen::on_room_updated(const Room &room) {
  }
  
  void RoomScreen::on_match_started(const Room &room) {
 +    this->completed_score.reset();
      BanchoState::room = room;
++    this->match_participants.clear();
 +    for(auto &slot : BanchoState::room.slots) {
-+        if(slot.player_id != BanchoState::get_uid()) continue;
 +        slot.last_update_tms = 0;
 +        slot.num300 = slot.num100 = slot.num50 = slot.num_geki = slot.num_katu = slot.num_miss = 0;
 +        slot.total_score = 0;
 +        slot.max_combo = slot.current_combo = 0;
-+        slot.accuracy = 0.f;
-+        slot.pp = 0.f;
++        slot.accuracy = slot.pp = 0.f;
++        slot.current_hp = 0;
 +        slot.is_perfect = false;
 +        slot.died = false;
-+        break;
++        slot.has_score_data = slot.has_result_evidence = slot.has_hit_counts = slot.has_accuracy = false;
++        slot.has_max_combo = slot.has_current_combo = slot.has_pp = false;
++        if(slot.has_player()) this->match_participants.push_back(slot);
 +    }
      if(osu->getMapInterface()->getBeatmap() == nullptr) {
          debugLog("We received MATCH_STARTED without being ready, wtf!");
          return;
-@@ -1087,7 +1153,9 @@ FinishedScore RoomScreen::get_approximate_score() {
+@@ -950,6 +1027,13 @@ void RoomScreen::on_match_started(const Room &room) {
+ 
+ namespace {
+ void set_slot_score(Slot &slot, const ScoreFrame &frame) {
++    slot.has_score_data = true;
++    slot.has_result_evidence = frame.total_score > 0 || frame.num300 > 0 || frame.num100 > 0 || frame.num50 > 0 ||
++                               frame.num_miss > 0;
++    slot.has_hit_counts = true;
++    slot.has_accuracy = true;
++    slot.has_max_combo = true;
++    slot.has_current_combo = true;
+     slot.last_update_tms = frame.time;
+     slot.num300 = frame.num300;
+     slot.num100 = frame.num100;
+@@ -962,6 +1046,7 @@ void set_slot_score(Slot &slot, const ScoreFrame &frame) {
+     slot.current_combo = frame.current_combo;
+     slot.is_perfect = frame.is_perfect;
+     slot.current_hp = frame.current_hp;
++    slot.died |= frame.current_hp == 0;
+     slot.tag = frame.tag;
+ 
+     // hit_score != total_score: total_score also accounts for spinner bonus & mods
+@@ -979,6 +1064,10 @@ void RoomScreen::on_match_score_updated(PacketReader &packet) {
+     // our own score is always more recent here
+     if(slot->player_id == BanchoState::get_uid()) return;
+     set_slot_score(*slot, frame);
++    if(auto participant = Mc::ranges::find(this->match_participants, slot->player_id, &Slot::player_id);
++       participant != this->match_participants.end()) {
++        *participant = *slot;
++    }
+ 
+     bool is_scorev2 = packet.read<u8>();
+     if(is_scorev2) {
+@@ -1021,13 +1110,39 @@ void RoomScreen::on_match_scores(PacketReader &packet) {
+ 
+         slot->total_score = (i32)total_score;
+         slot->max_combo = max_combo;
++        slot->has_score_data = true;
++        slot->has_result_evidence = total_score > 0 || max_combo > 0 || metric > 0 ||
++                                    (flags & MATCH_SCORE_HAS_MISS) != 0;
++        slot->has_max_combo = true;
+         slot->current_hp = (flags & MATCH_SCORE_DEAD) ? 0 : 1;
++        slot->died |= (flags & MATCH_SCORE_DEAD) != 0;
+         if(room.win_condition == WinCondition::ACCURACY) {
+             slot->accuracy = metric / 10000.f;
++            slot->has_accuracy = true;
+         } else if(room.win_condition == WinCondition::CURRENT_COMBO) {
+             slot->current_combo = metric;
++            slot->has_current_combo = true;
+         } else if(room.win_condition == WinCondition::PP) {
+             slot->pp = metric / 10.f;
++            slot->has_pp = true;
++        }
++        if(auto participant = Mc::ranges::find(this->match_participants, player_id, &Slot::player_id);
++           participant != this->match_participants.end()) {
++            participant->total_score = slot->total_score;
++            participant->max_combo = slot->max_combo;
++            participant->current_hp = slot->current_hp;
++            participant->has_score_data = slot->has_score_data;
++            participant->has_result_evidence = slot->has_result_evidence;
++            participant->has_max_combo = slot->has_max_combo;
++            participant->accuracy = slot->accuracy;
++            participant->has_accuracy = slot->has_accuracy;
++            participant->current_combo = slot->current_combo;
++            participant->has_current_combo = slot->has_current_combo;
++            participant->died = slot->died;
++            participant->pp = slot->pp;
++            participant->has_pp = slot->has_pp;
++        } else if(slot->has_player()) {
++            this->match_participants.push_back(*slot);
+         }
+     }
+ 
+@@ -1051,7 +1166,12 @@ void RoomScreen::on_room_players_updated(PacketReader &packet) {
+ 
+ void RoomScreen::on_player_failed(i32 slot_id) {
+     if(slot_id < 0 || slot_id >= BanchoState::room.slots.size()) return;
+-    BanchoState::room.slots[slot_id].died = true;
++    auto &slot = BanchoState::room.slots[slot_id];
++    slot.died = true;
++    if(auto participant = Mc::ranges::find(this->match_participants, slot.player_id, &Slot::player_id);
++       participant != this->match_participants.end()) {
++        participant->died = true;
++    }
+ }
+ 
+ FinishedScore RoomScreen::get_approximate_score() {
+@@ -1087,7 +1207,81 @@ FinishedScore RoomScreen::get_approximate_score() {
  // All players have finished.
  void RoomScreen::on_match_finished() {
      if(!BanchoState::is_playing_a_multi_map()) return;
 -    osu->onPlayEnd(this->get_approximate_score(), false, /*just_played=*/true);
-+    FinishedScore score = this->completed_score ? std::move(*this->completed_score) : this->get_approximate_score();
++    const bool has_completed_score = this->completed_score != nullptr;
++    FinishedScore score = has_completed_score ? std::move(*this->completed_score) : this->get_approximate_score();
 +    this->completed_score.reset();
++
++    const auto make_entry = [&score, has_completed_score](const Slot &slot) {
++        MultiplayerResultEntry entry;
++        const UserInfo *user_info = BANCHO::User::get_user_info(slot.player_id, true);
++        entry.playerName = slot.player_id == BanchoState::get_uid() ? BanchoState::get_username() : user_info->name;
++        entry.status = slot.died ? MultiplayerResultStatus::FAILED
++                                 : (slot.has_quit() || !slot.has_score_data || !slot.has_result_evidence
++                                        ? MultiplayerResultStatus::INCOMPLETE
++                                        : MultiplayerResultStatus::FINISHED);
++
++        if(slot.has_score_data) entry.score = static_cast<u64>(Mc::max(0, slot.total_score));
++        if(slot.has_accuracy) entry.accuracy = slot.accuracy;
++        if(slot.has_max_combo) entry.maxCombo = slot.max_combo;
++        if(slot.has_current_combo) entry.currentCombo = slot.current_combo;
++        if(slot.has_pp) entry.pp = slot.pp;
++        if(slot.has_hit_counts) {
++            entry.num300s = slot.num300;
++            entry.num100s = slot.num100;
++            entry.num50s = slot.num50;
++            entry.numMisses = slot.num_miss;
++        }
++
++        if(slot.player_id == BanchoState::get_uid()) {
++            if(has_completed_score) {
++                entry.status = score.ragequit ? MultiplayerResultStatus::INCOMPLETE
++                              : score.passed ? MultiplayerResultStatus::FINISHED
++                                             : MultiplayerResultStatus::FAILED;
++                entry.score = score.score;
++                entry.accuracy = LiveScore::calculateAccuracy(score.num300s, score.num100s, score.num50s,
++                                                              score.numMisses);
++                entry.maxCombo = score.comboMax;
++                entry.num300s = score.num300s;
++                entry.num100s = score.num100s;
++                entry.num50s = score.num50s;
++                entry.numMisses = score.numMisses;
++            } else if(slot.has_score_data) {
++                entry.status = slot.died ? MultiplayerResultStatus::FAILED
++                                         : (slot.has_quit() || !slot.has_score_data || !slot.has_result_evidence
++                                                ? MultiplayerResultStatus::INCOMPLETE
++                                                : MultiplayerResultStatus::FINISHED);
++            } else {
++                entry.status = MultiplayerResultStatus::INCOMPLETE;
++            }
++        }
++        return entry;
++    };
++
++    std::vector<MultiplayerResultEntry> results;
++    bool included_local_player = false;
++    const bool has_match_roster = !this->match_participants.empty();
++    const auto &participants = has_match_roster ? this->match_participants : BanchoState::room.slots;
++    for(const auto &slot : participants) {
++        if(!has_match_roster && !slot.has_player()) continue;  // observers are not room participants
++        results.push_back(make_entry(slot));
++        included_local_player |= slot.player_id == BanchoState::get_uid();
++    }
++    if(!included_local_player) {
++        Slot local_slot{};
++        local_slot.player_id = BanchoState::get_uid();
++        local_slot.status = 0b00100000;
++        local_slot.died = score.ragequit || !score.passed;
++        local_slot.has_score_data = has_completed_score;
++        local_slot.has_result_evidence = has_completed_score;
++        local_slot.has_hit_counts = has_completed_score;
++        local_slot.has_accuracy = has_completed_score;
++        local_slot.has_max_combo = has_completed_score;
++        results.push_back(make_entry(local_slot));
++    }
++
++    const WinCondition win_condition = BanchoState::room.win_condition;
 +    osu->onPlayEnd(score, false, /*just_played=*/true);
++    ui->getRankingScreen()->setMultiplayerResults(std::move(results), win_condition);
  
      BanchoState::match_started = false;
      ui->getHUD()->updateScoringMetric();
-@@ -1107,6 +1175,7 @@ void RoomScreen::on_player_skip(i32 user_id) {
+@@ -1107,6 +1301,8 @@ void RoomScreen::on_player_skip(i32 user_id) {
  }
  
  void RoomScreen::on_match_aborted() {
 +    this->completed_score.reset();
++    this->match_participants.clear();
      if(!BanchoState::is_playing_a_multi_map()) return;
      if(osu->isInPlayMode()) {
          osu->getMapInterface()->stop(true);
-@@ -1119,6 +1188,10 @@ void RoomScreen::on_match_aborted() {
+@@ -1119,6 +1315,10 @@ void RoomScreen::on_match_aborted() {
      RichPresence::onMultiplayerLobby();
  }
  
@@ -4254,7 +4854,22 @@ index f9aa6c9..8ff4723 100644
  void RoomScreen::onClientScoreChange(bool force) {
      if(!BanchoState::is_playing_a_multi_map()) return;
  
-@@ -1238,6 +1311,93 @@ void RoomScreen::onChangeWinConditionClicked() {
+@@ -1128,6 +1328,14 @@ void RoomScreen::onClientScoreChange(bool force) {
+     auto &slots = BanchoState::room.slots;
+     if(const auto own = Mc::ranges::find(slots, BanchoState::get_uid(), &Slot::player_id); own != slots.end()) {
+         set_slot_score(*own, frame);
++        if(BanchoState::room.win_condition == WinCondition::PP) {
++            own->pp = Mc::max(0.f, osu->getMapInterface()->live_pp());
++            own->has_pp = true;
++        }
++        if(auto participant = Mc::ranges::find(this->match_participants, own->player_id, &Slot::player_id);
++           participant != this->match_participants.end()) {
++            *participant = *own;
++        }
+     }
+ 
+     // Update at most once every 500ms, which is how often the server passes scores on
+@@ -1238,6 +1446,93 @@ void RoomScreen::onChangeWinConditionClicked() {
      this->contextMenu->setVisible(true);
  }
  
@@ -4349,10 +4964,18 @@ index f9aa6c9..8ff4723 100644
      assert(win_condition >= 0 && win_condition <= 255);
  
 diff --git a/src/App/Neomod/RoomScreen.h b/src/App/Neomod/RoomScreen.h
-index f3981f8..77da519 100644
+index f3981f8..9b96008 100644
 --- a/src/App/Neomod/RoomScreen.h
 +++ b/src/App/Neomod/RoomScreen.h
-@@ -99,6 +99,7 @@ class RoomScreen final : public UIScreen {
+@@ -2,6 +2,7 @@
+ // Copyright (c) 2024, kiwec, All rights reserved.
+ 
+ #include "CBaseUIScrollView.h"
++#include "BanchoProtocol.h"
+ #include "MD5Hash.h"
+ #include "MapFetcher.h"
+ #include "Registration.h"
+@@ -99,6 +100,7 @@ class RoomScreen final : public UIScreen {
      void on_player_skip(i32 user_id);
      void on_match_aborted();
      void onClientScoreChange(bool force = false);
@@ -4360,7 +4983,7 @@ index f3981f8..77da519 100644
      void onReadyButtonClick();
  
      FinishedScore get_approximate_score();
-@@ -111,6 +112,8 @@ class RoomScreen final : public UIScreen {
+@@ -111,6 +113,8 @@ class RoomScreen final : public UIScreen {
      void onChangePasswordClicked();
      void onChangeWinConditionClicked();
      void onWinConditionSelected(std::string_view win_condition_str, int win_condition);
@@ -4369,7 +4992,7 @@ index f3981f8..77da519 100644
      void set_new_password(std::string_view new_password);
      void set_current_map(const DatabaseBeatmap* map);
      void onFreemodCheckboxChanged(CBaseUICheckbox* checkbox);
-@@ -137,6 +140,7 @@ class RoomScreen final : public UIScreen {
+@@ -137,6 +141,7 @@ class RoomScreen final : public UIScreen {
      UIModList* mods{nullptr};
      CBaseUILabel* no_mods_selected{nullptr};
      UIButton* ready_btn{nullptr};
@@ -4377,11 +5000,12 @@ index f3981f8..77da519 100644
      UIContextMenu* contextMenu{nullptr};
  
      CBaseUILabel* player_list_label{nullptr};
-@@ -146,6 +150,7 @@ class RoomScreen final : public UIScreen {
+@@ -146,6 +151,8 @@ class RoomScreen final : public UIScreen {
      McFont* lfont{nullptr};
  
      f64 last_score_packet_time{0.0};
 +    std::unique_ptr<FinishedScore> completed_score;
++    std::vector<Slot> match_participants;
  
      class ActivityOverlay;
      ActivityOverlay* activity_overlay{nullptr};
@@ -5789,6 +6413,27 @@ index 361eabc..e89b419 100644
  
      // debugging
      std::unique_ptr<UIDebug> debuglayer{nullptr};
+diff --git a/src/App/Neomod/UIModSelectorModButton.cpp b/src/App/Neomod/UIModSelectorModButton.cpp
+index 549e75a..7fb8fce 100644
+--- a/src/App/Neomod/UIModSelectorModButton.cpp
++++ b/src/App/Neomod/UIModSelectorModButton.cpp
+@@ -94,6 +94,7 @@ void UIModSelectorModButton::resetState() {
+ 
+ void UIModSelectorModButton::onClicked(MouseButtonFlags /*buttons*/) {
+     if(!this->bAvailable) return;
++    if(!this->osuModSelector->canManuallyChange(this)) return;
+ 
+     // increase state, wrap around, switch on and off
+     if(this->bOn) {
+@@ -111,6 +112,8 @@ void UIModSelectorModButton::onClicked(MouseButtonFlags /*buttons*/) {
+     // set new state
+     this->setState(this->iState);
+ 
++    if(this->bOn) this->osuModSelector->resolveManualModConflicts(this);
++
+     ui->getRoomScreen()->onModsChanged();
+ 
+     if(BanchoState::is_online()) {
 diff --git a/src/App/Neomod/UIRankingScreenRankingPanel.cpp b/src/App/Neomod/UIRankingScreenRankingPanel.cpp
 index ee8253e..ae72f71 100644
 --- a/src/App/Neomod/UIRankingScreenRankingPanel.cpp
