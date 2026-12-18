@@ -43,6 +43,7 @@ struct PlayerPrivInfo {
     i32 id{0};
     std::string name{};
     std::string safeName{};
+    std::string country{};
     u32 priv{0};
     i64 silenceEnd{0};
     std::string error{};
@@ -83,6 +84,7 @@ void refreshSelfPrivileges();
 [[nodiscard]] bool canManageBeatmapStatusForPriv(u32 priv);
 [[nodiscard]] bool canManageUserPermissions();
 [[nodiscard]] bool canManageBeatmapStatus();
+[[nodiscard]] std::string getSelfCountryCode();
 
 // Network & BanchoBot PM dispatch (non-blocking)
 void fetchPlayerPrivileges(std::string_view idOrName, std::function<void(PlayerPrivInfo)> callback);

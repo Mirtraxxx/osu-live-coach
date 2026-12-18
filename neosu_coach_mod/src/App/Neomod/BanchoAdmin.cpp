@@ -10,6 +10,7 @@
 #include <fmt/format.h>
 #include <rapidjson/document.h>
 
+#include <cctype>
 #include <mutex>
 
 namespace BanchoAdmin {
@@ -20,6 +21,7 @@ u32 g_selfPriv{0};
 bool g_selfPrivLoaded{false};
 i32 g_selfPrivUid{0};
 std::string g_selfPrivEndpoint{};
+std::string g_selfCountry{};
 }  // namespace
 
 std::string sanitizeBanchoUsername(std::string_view username) {
@@ -82,6 +84,11 @@ PlayerPrivInfo parsePlayerPrivJson(std::string_view jsonBody) {
     if(data.HasMember("id") && data["id"].IsInt()) info.id = data["id"].GetInt();
     if(data.HasMember("name") && data["name"].IsString()) info.name = data["name"].GetString();
     if(data.HasMember("safe_name") && data["safe_name"].IsString()) info.safeName = data["safe_name"].GetString();
+    if(data.HasMember("country") && data["country"].IsString()) {
+        std::string cc = data["country"].GetString();
+        for(char &c : cc) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        if(cc.size() == 2 && cc != "XX") info.country = std::move(cc);
+    }
     if(data.HasMember("priv") && data["priv"].IsUint()) {
         info.priv = data["priv"].GetUint();
     } else if(data.HasMember("priv") && data["priv"].IsInt64()) {
@@ -105,6 +112,7 @@ void clearSelfPrivileges() {
     g_selfPrivLoaded = false;
     g_selfPrivUid = 0;
     g_selfPrivEndpoint.clear();
+    g_selfCountry.clear();
 }
 
 void refreshSelfPrivileges() {
@@ -128,6 +136,7 @@ void refreshSelfPrivileges() {
         std::scoped_lock lock(g_selfPrivMutex);
         if(g_selfPrivUid == uid && g_selfPrivEndpoint == endpointCopy) {
             g_selfPriv = info.priv;
+            g_selfCountry = info.country;
             g_selfPrivLoaded = true;
         }
     });
@@ -186,6 +195,12 @@ bool canManageBeatmapStatus() {
     const u8 p = self->privileges;
     return (p & (static_cast<u8>(Privileges::NOMINATOR) | static_cast<u8>(Privileges::OWNER) |
                  static_cast<u8>(Privileges::DEVELOPER))) != 0;
+}
+
+std::string getSelfCountryCode() {
+    if(!BanchoState::is_online()) return {};
+    std::scoped_lock lock(g_selfPrivMutex);
+    return g_selfCountry;
 }
 
 void fetchPlayerPrivileges(std::string_view idOrName, std::function<void(PlayerPrivInfo)> callback) {

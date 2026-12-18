@@ -30,10 +30,11 @@ BanchoAdminTest::BanchoAdminTest() : App() {
 
     // 4. JSON parsing for /api/v2/players/{id}
     const auto info = BanchoAdmin::parsePlayerPrivJson(
-        R"({"status":"success","data":{"id":4,"name":"rED dRAGON","safe_name":"rED_dRAGON","priv":31751,"silence_end":0}})");
+        R"({"status":"success","data":{"id":4,"name":"rED dRAGON","safe_name":"rED_dRAGON","country":"br","priv":31751,"silence_end":0}})");
     assert(info.valid);
     assert(info.id == 4);
     assert(info.safeName == "rED_dRAGON");
+    assert(info.country == "BR");
     assert(info.priv == 31751u);
     assert(!info.isRestricted());
     assert(!info.isSilenced(1700000000));
