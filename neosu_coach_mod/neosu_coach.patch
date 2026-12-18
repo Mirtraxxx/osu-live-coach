@@ -21,7 +21,7 @@ index 0260a76..a03f8f3 100644
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
 diff --git a/src/App/Neomod/AboutScreen.cpp b/src/App/Neomod/AboutScreen.cpp
-index 7fbf2c8..faae066 100644
+index 7fbf2c8..97ce05f 100644
 --- a/src/App/Neomod/AboutScreen.cpp
 +++ b/src/App/Neomod/AboutScreen.cpp
 @@ -83,6 +83,14 @@ class ChangelogTitleLabel final : public CBaseUILabel {
@@ -39,13 +39,14 @@ index 7fbf2c8..faae066 100644
          const auto [curVerStr, curVerNum] = parseVerFromText(text);
  
          // NOTE: PACKAGE_URL should point to https://github.com/neomodnet/neomod
-@@ -395,6 +403,34 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
+@@ -395,6 +403,35 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
  void AboutScreen::buildChangelog() {
      std::vector<CHANGELOG> changelogs;
  
 +    CHANGELOG desgracadao_0_0_2_beta;
 +    desgracadao_0_0_2_beta.title = "DesgracadaoOsu! 0.0.2 beta (" CHANGELOG_TIMESTAMP ")";
 +    desgracadao_0_0_2_beta.changes = {
++        R"(- Added color-coded beatmap ranked-status badge (Ranked, Approved, Qualified, Loved, Unranked, Outdated, Not Submitted) and accurate empty-leaderboard status messages in Song Select online leaderboards)",
 +        R"(- Replaced the Windows app icon (.exe, taskbar, shortcut) and Discord Rich Presence icon with the new D! Neon Pro emblem while keeping the original Main Menu logo intact)",
 +        R"(- Updated Discord Rich Presence to display "neomod - <server>" (e.g. "neomod - desgracadaoosu.games") while connected)",
 +        R"(- Added strictly permission-gated in-game right-click menus: "Manage permissions" on online users (Moderator/Admin/Developer only) and "Manage ranked status" on online beatmaps (Nominator/Mod/Admin/Developer only))",
@@ -207,6 +208,26 @@ index fdf9f74..32a1a26 100644
      static void check_and_notify_nonsubmittable();
  
      // cached uuid
+diff --git a/src/App/Neomod/BanchoLeaderboard.cpp b/src/App/Neomod/BanchoLeaderboard.cpp
+index 1e72e7d..be5e4ee 100644
+--- a/src/App/Neomod/BanchoLeaderboard.cpp
++++ b/src/App/Neomod/BanchoLeaderboard.cpp
+@@ -103,7 +103,14 @@ void process_leaderboard_response(const MD5Hash &beatmap_hash, std::string_view
+         return i < info_tokens.size() ? info_tokens[i] : std::string_view{};
+     };
+ 
+-    info.ranked_status = Parsing::strto<i32>(info_at(0));
++    const std::string_view status_tok = info_at(0);
++    if(!status_tok.empty()) {
++        i32 parsed_status = 0;
++        if(Parsing::parse(status_tok, &parsed_status)) {
++            info.ranked_status = parsed_status;
++            lb.ranked_status = parsed_status;
++        }
++    }
+     info.server_has_osz2 = info_at(1) == "true";
+     info.beatmap_id = Parsing::strto<u32>(info_at(2));
+     info.beatmap_set_id = Parsing::strto<u32>(info_at(3));
 diff --git a/src/App/Neomod/BanchoProtocol.h b/src/App/Neomod/BanchoProtocol.h
 index 201b127..03e0db2 100644
 --- a/src/App/Neomod/BanchoProtocol.h
@@ -627,10 +648,18 @@ index bd2b4ce..eb4bbb9 100644
  [[nodiscard]] bool delete_collection(std::string_view collection_name);
  
 diff --git a/src/App/Neomod/Database.h b/src/App/Neomod/Database.h
-index 21f04e1..f33cc2f 100644
+index 21f04e1..210de13 100644
 --- a/src/App/Neomod/Database.h
 +++ b/src/App/Neomod/Database.h
-@@ -189,6 +189,7 @@ class Database final {
+@@ -90,6 +90,7 @@ struct OnlineLeaderboard {
+     std::vector<FinishedScore> scores;
+     std::optional<FinishedScore> personal_best;
+     i32 personal_best_rank{0};
++    std::optional<i32> ranked_status;
+ };
+ 
+ class Database final {
+@@ -189,6 +190,7 @@ class Database final {
          float progress = this->getProgress();
          return progress > 0.f && progress < 1.f;
      }
@@ -2453,7 +2482,7 @@ index f3981f8..cb395fd 100644
  
      CBaseUILabel* player_list_label{nullptr};
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-index d6d1ea9..7fc1371 100644
+index d6d1ea9..431a2c3 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
 +++ b/src/App/Neomod/SongBrowser/SongBrowser.cpp
 @@ -64,6 +64,8 @@
@@ -2486,7 +2515,15 @@ index d6d1ea9..7fc1371 100644
  };
  
  struct GlobalSongBrowserCtorDtor {
-@@ -216,6 +230,7 @@ struct SongBrowserImpl final {
+@@ -123,6 +137,7 @@ struct PendingScores {
+     OnlineLeaderboard lb;  // local leaderboards only fill the scores
+     // online leaderboards show the player's best on the server in a box below the list
+     bool personal_best_box{false};
++    bool is_online{false};
+ };
+ 
+ // the selection a database load selects again once it's done
+@@ -216,6 +231,7 @@ struct SongBrowserImpl final {
      void playPreviewMusic(DatabaseBeatmap *map);
  
      void refreshBeatmaps(UIScreen *next_screen, bool full_rescan = false);
@@ -2494,7 +2531,7 @@ index d6d1ea9..7fc1371 100644
      void onDatabaseLoadingFinished(bool isNextScreenSongBrowser);
      void applyReconcile(const ReconcileResult &r);
      void addBeatmapSet(BeatmapSet *beatmap, bool initialSongBrowserLoad = false);
-@@ -262,6 +277,7 @@ struct SongBrowserImpl final {
+@@ -262,6 +278,7 @@ struct SongBrowserImpl final {
      void onWebClicked(CBaseUIButton *button);
  
      void onQuickGroupClicked(CBaseUIButton *button, MouseButtonFlags buttons = MouseButtonFlags::MF_LEFT);
@@ -2502,7 +2539,7 @@ index d6d1ea9..7fc1371 100644
      void onGroupClicked(CBaseUIButton *button);
      void onGroupChange(std::string_view text, int id = -1);
      void onSortClicked(CBaseUIButton *button);
-@@ -333,6 +349,7 @@ struct SongBrowserImpl final {
+@@ -333,6 +350,7 @@ struct SongBrowserImpl final {
      UIContextMenu *contextMenu;
  
      CBaseUIButton *groupByCollectionBtn;
@@ -2510,7 +2547,15 @@ index d6d1ea9..7fc1371 100644
      CBaseUIButton *groupByArtistBtn;
      CBaseUIButton *groupByDifficultyBtn;
      CBaseUIButton *groupByNothingBtn;
-@@ -387,6 +404,7 @@ struct SongBrowserImpl final {
+@@ -344,6 +362,7 @@ struct SongBrowserImpl final {
+     CBaseUIScrollView *scoreBrowser;
+     CBaseUIElement *scoreBrowserScoresStillLoadingElement;
+     CBaseUIElement *scoreBrowserNoRecordsSetElement;
++    CBaseUILabel *leaderboardStatusBadge{nullptr};
+     std::unique_ptr<CBaseUIContainer> personalBestContainer{nullptr};
+     CBaseUILabel *personalBestLabel;
+     ScoreButton *personalBestButton = nullptr;
+@@ -387,6 +406,7 @@ struct SongBrowserImpl final {
      GroupList creatorCollectionButtons;
  
      GroupList dateaddedCollectionButtons;
@@ -2518,7 +2563,7 @@ index d6d1ea9..7fc1371 100644
      GroupList difficultyCollectionButtons;
      GroupList bpmCollectionButtons;
      GroupList lengthCollectionButtons;
-@@ -489,6 +507,9 @@ void SongBrowser::selectOrDownload(i32 set_id, i32 map_id, const MD5Hash &md5) {
+@@ -489,6 +509,9 @@ void SongBrowser::selectOrDownload(i32 set_id, i32 map_id, const MD5Hash &md5) {
  void SongBrowser::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      return pImpl->refreshBeatmaps(next_screen, full_rescan);
  }
@@ -2528,7 +2573,7 @@ index d6d1ea9..7fc1371 100644
  void SongBrowser::applyReconcile(const ReconcileResult &r) { return pImpl->applyReconcile(r); }
  void SongBrowser::onGotNewLeaderboard(const MD5Hash &lbHash) { return pImpl->onGotNewLeaderboard(lbHash); }
  void SongBrowser::rebuildScoreButtons() { return pImpl->rebuildScoreButtons(); }
-@@ -504,11 +525,6 @@ bool SongBrowser::isCarouselBuilt() const { return !pImpl->diffOrder.empty(); }
+@@ -504,11 +527,6 @@ bool SongBrowser::isCarouselBuilt() const { return !pImpl->diffOrder.empty(); }
  SongBrowser::ScoreComparator SongBrowser::getScoreComparator() const { return pImpl->getScoreComparator(); }
  void SongBrowser::onFilterScoresChange(std::string_view text, int id) { return pImpl->onFilterScoresChange(text, id); }
  
@@ -2540,7 +2585,7 @@ index d6d1ea9..7fc1371 100644
  // XXX: remove this
  // a skin image pixel (at 1x) is 0.625 osu px, so it follows the screen height like the rest of the game
  f32 SongBrowser::getUIScale() { return Osu::getUIScale(0.625f); }
-@@ -743,8 +759,16 @@ size_t alphanum_group(std::string_view name) {
+@@ -743,8 +761,16 @@ size_t alphanum_group(std::string_view name) {
      return 27;
  }
  
@@ -2559,7 +2604,7 @@ index d6d1ea9..7fc1371 100644
      const std::time_t now = Timing::getUnixTime();
      struct tm today{};
      localtime_x(&now, &today);
-@@ -756,11 +780,17 @@ std::array<i64, 4> date_group_starts() {
+@@ -756,11 +782,17 @@ std::array<i64, 4> date_group_starts() {
          date.tm_mon -= months;
          return std::mktime(&date);
      };
@@ -2579,7 +2624,7 @@ index d6d1ea9..7fc1371 100644
      switch(grouping) {
          using enum GroupTypes::type;
          case ARTIST:
-@@ -784,7 +814,18 @@ size_t group_index(GroupTypes::type grouping, const DatabaseBeatmap &diff, const
+@@ -784,7 +816,18 @@ size_t group_index(GroupTypes::type grouping, const DatabaseBeatmap &diff, const
          case DATEADDED: {
              // the set as a whole, like the date added sort
              const i64 added = diff.getParentSet()->last_modification_time;
@@ -2599,7 +2644,7 @@ index d6d1ea9..7fc1371 100644
          }
          case COLLECTIONS:
          case NO_GROUPING:
-@@ -805,15 +846,16 @@ SongBrowserImpl::SongBrowserImpl(SongBrowser *parent) : global_songbrowser_(pare
+@@ -805,15 +848,16 @@ SongBrowserImpl::SongBrowserImpl(SongBrowser *parent) : global_songbrowser_(pare
                                    {_("By Title")},          //
                                    {_("By Rank Achieved")},  //
                                    {_("By Date Played")}}};
@@ -2625,7 +2670,7 @@ index d6d1ea9..7fc1371 100644
      this->SCORE_SORTING_METHODS = {{{_("By accuracy"), Database::sortScoreByAccuracy},
                                      {_("By combo"), Database::sortScoreByCombo},
                                      {_("By date"), Database::sortScoreByDate},
-@@ -917,30 +959,21 @@ SongBrowserImpl::SongBrowserImpl(SongBrowser *parent) : global_songbrowser_(pare
+@@ -917,30 +961,21 @@ SongBrowserImpl::SongBrowserImpl(SongBrowser *parent) : global_songbrowser_(pare
          this->topbarRight->addBaseUIElement(this->sortButton);
  
          // "hardcoded" grouping tabs
@@ -2671,7 +2716,37 @@ index d6d1ea9..7fc1371 100644
      }
  
      this->bottombar = new BottomBar(parent, {SA::MakeDelegate<&SongBrowserImpl::onSelectionMode>(this),
-@@ -1958,8 +1991,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
+@@ -963,6 +998,11 @@ SongBrowserImpl::SongBrowserImpl(SongBrowser *parent) : global_songbrowser_(pare
+     this->scoreBrowser->setHorizontalClipping(false);
+     this->scoreBrowserScoresStillLoadingElement = new IconLabel(Icons::GLOBE, _("Loading..."), 0.4f);
+     this->scoreBrowserNoRecordsSetElement = new IconLabel(Icons::TROPHY, _("No records set"), 0.6f);
++    this->leaderboardStatusBadge = new CBaseUILabel(0, 0, 0, 0, "", "");
++    this->leaderboardStatusBadge->setDrawBackground(true);
++    this->leaderboardStatusBadge->setDrawFrame(true);
++    this->leaderboardStatusBadge->setTextJustification(TEXT_JUSTIFICATION::CENTERED);
++    this->leaderboardStatusBadge->setVisible(false);
+     this->scoreBrowser->container.addBaseUIElement(this->scoreBrowserNoRecordsSetElement);
+ 
+     // NOTE: we don't add personalBestContainer to the screen; we draw and update it manually so that
+@@ -1006,6 +1046,7 @@ SongBrowserImpl::~SongBrowserImpl() {
+     SAFE_DELETE(this->personalBestLabel);
+     SAFE_DELETE(this->scoreBrowserScoresStillLoadingElement);
+     SAFE_DELETE(this->scoreBrowserNoRecordsSetElement);
++    SAFE_DELETE(this->leaderboardStatusBadge);
+ 
+     SAFE_DELETE(this->contextMenu);
+     SAFE_DELETE(this->search);
+@@ -1115,6 +1156,9 @@ void SongBrowserImpl::draw() {
+         }
+ 
+         this->personalBestContainer->draw();
++        if(this->leaderboardStatusBadge && this->leaderboardStatusBadge->isVisible()) {
++            this->leaderboardStatusBadge->draw();
++        }
+ 
+         if(noRecordsSetOpacityHack) {
+             noRecordsSetElem->setBackgroundColor(oldNoRecordsSetBG);
+@@ -1958,8 +2002,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
              // update last play time (TODO: should this only be stored if a certain amount of playtime is reached?)
              map->setLastPlayTime(Timing::getUnixTime());
              db->update_overrides(map);  // save peppy overrides
@@ -2682,7 +2757,7 @@ index d6d1ea9..7fc1371 100644
                  // XXX: slow!
                  this->bSongButtonsNeedSorting = true;
              }
-@@ -2053,6 +2086,14 @@ class BeatmapLoadingOverlay final : public LoadingScreen {
+@@ -2053,6 +2097,14 @@ class BeatmapLoadingOverlay final : public LoadingScreen {
  };
  }  // namespace
  
@@ -2697,7 +2772,15 @@ index d6d1ea9..7fc1371 100644
  void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      if(osu->isInPlayMode()) return;
  
-@@ -2311,6 +2352,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
+@@ -2120,6 +2172,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
+     this->scoreBrowser->container.addBaseUIElement(this->scoreBrowserNoRecordsSetElement);
+     this->personalBestContainer->invalidate();
+     this->personalBestContainer->setVisible(false);
++    if(this->leaderboardStatusBadge) this->leaderboardStatusBadge->setVisible(false);
+     SAFE_DELETE(this->personalBestButton);
+     this->pendingScores.reset();
+ 
+@@ -2311,6 +2364,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
              return &this->bpmCollectionButtons;
          case GroupType::DATEADDED:
              return &this->dateaddedCollectionButtons;
@@ -2706,7 +2789,7 @@ index d6d1ea9..7fc1371 100644
          case GroupType::COLLECTIONS:
              return &this->collectionButtons;
          default:
-@@ -2495,9 +2538,20 @@ void SongBrowserImpl::updateLayout() {
+@@ -2495,9 +2550,20 @@ void SongBrowserImpl::updateLayout() {
      const f32 topbar_button_height = 30.f * dpiScale;
      const f32 group_margin = 10.f * dpiScale;
      const f32 label_gap = group_margin / 2;
@@ -2729,7 +2812,7 @@ index d6d1ea9..7fc1371 100644
          Mc::max((f32)SongBrowser::getUIScale(80.f), 2 * topbar_button_height + group_margin + label_gap));
      const f32 topbar_width = this->topbarRight->getSize().x;
      const f32 topbar_height = this->topbarRight->getSize().y;
-@@ -2525,9 +2579,7 @@ void SongBrowserImpl::updateLayout() {
+@@ -2525,9 +2591,7 @@ void SongBrowserImpl::updateLayout() {
      const bool labels_fit_inline = topbar_width - labelled_spacing >= 2 * dropdown_min_width;
  
      // group buttons below that row need room for their text
@@ -2740,7 +2823,7 @@ index d6d1ea9..7fc1371 100644
      bool group_btns_fit = true;
      for(auto *btn : group_btns) {
          group_btns_fit &= btn->getFont()->getStringWidth(btn->getText()) + 2 * label_gap <= group_btn_width - 1;
-@@ -2564,9 +2616,10 @@ void SongBrowserImpl::updateLayout() {
+@@ -2564,9 +2628,10 @@ void SongBrowserImpl::updateLayout() {
      }
  
      // "hardcoded" group buttons
@@ -2752,7 +2835,127 @@ index d6d1ea9..7fc1371 100644
          btn->setRelPos(x, topbar_height - topbar_button_height);
          x += group_btn_width;
      }
-@@ -2936,6 +2989,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
+@@ -2624,11 +2689,22 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
+ 
+     const f32 scoreButtonWidthMax = this->topbarLeft->getSize().x;
+ 
++    f32 browserY = this->topbarLeft->getPos().y + this->topbarLeft->getSize().y + 4 * dpiScale;
+     f32 browserHeight =
+         (f32)osu->getVirtScreenHeight() -
+         (this->bottombar->get_height() + (this->topbarLeft->getPos().y + this->topbarLeft->getSize().y)) + 2 * dpiScale;
+-    this->scoreBrowser->setPos(this->topbarLeft->getPos().x + 2 * dpiScale,
+-                               this->topbarLeft->getPos().y + this->topbarLeft->getSize().y + 4 * dpiScale);
++    if(this->leaderboardStatusBadge) {
++        if(shouldScoreBrowserBeVisible && this->leaderboardStatusBadge->isVisible()) {
++            const f32 badgeHeight = (f32)SongBrowser::getUIScale(24.f);
++            this->leaderboardStatusBadge->setPos(this->topbarLeft->getPos().x + 2 * dpiScale, browserY);
++            this->leaderboardStatusBadge->setSize(scoreButtonWidthMax, badgeHeight);
++            browserY += badgeHeight + 2 * dpiScale;
++            browserHeight -= badgeHeight + 2 * dpiScale;
++        } else if(!shouldScoreBrowserBeVisible) {
++            this->leaderboardStatusBadge->setVisible(false);
++        }
++    }
++    this->scoreBrowser->setPos(this->topbarLeft->getPos().x + 2 * dpiScale, browserY);
+     this->scoreBrowser->setSize(scoreButtonWidthMax, browserHeight);
+     const i32 scoreHeight = SongBrowser::getUIScale(53.f);
+ 
+@@ -2707,6 +2783,7 @@ void SongBrowserImpl::rebuildScoreButtons() {
+     this->scoreBrowser->invalidate();
+     this->personalBestContainer->invalidate();
+     this->personalBestContainer->setVisible(false);
++    if(this->leaderboardStatusBadge) this->leaderboardStatusBadge->setVisible(false);
+     SAFE_DELETE(this->personalBestButton);
+     // (a menu opened from a score button would act on a deleted button, or one that shows another score below)
+     this->contextMenu->setVisible2(false);
+@@ -2722,6 +2799,7 @@ void SongBrowserImpl::rebuildScoreButtons() {
+         const MD5Hash &mapHash = map->getMD5();
+         const bool is_online = (BanchoState::is_online() || BanchoState::is_logging_in()) &&
+                                cv::songbrowser_scores_filteringtype.getString() != _("Local");
++        pending->is_online = is_online;
+ 
+         if(is_online) {
+             const auto &search = db->getOnlineLeaderboards().find(mapHash);
+@@ -2808,13 +2886,78 @@ void SongBrowserImpl::buildScoreButtons() {
+         }
+     }
+ 
++    if(this->leaderboardStatusBadge) {
++        if(pending->is_online && pending->lb.ranked_status.has_value()) {
++            const i32 status = *pending->lb.ranked_status;
++            std::string label;
++            Color accent = rgb(148, 163, 184);
++            switch(status) {
++                case 2:
++                    label = _("RANKED");
++                    accent = rgb(56, 189, 248);
++                    break;
++                case 3:
++                    label = _("APPROVED");
++                    accent = rgb(74, 222, 128);
++                    break;
++                case 4:
++                    label = _("QUALIFIED");
++                    accent = rgb(96, 165, 250);
++                    break;
++                case 5:
++                    label = _("LOVED");
++                    accent = rgb(255, 102, 170);
++                    break;
++                case 0:
++                    label = _("UNRANKED");
++                    accent = rgb(148, 163, 184);
++                    break;
++                case 1:
++                    label = _("OUTDATED");
++                    accent = rgb(245, 158, 11);
++                    break;
++                case -1:
++                default:
++                    label = _("NOT SUBMITTED");
++                    accent = rgb(100, 116, 139);
++                    break;
++            }
++            this->leaderboardStatusBadge->setText(label);
++            this->leaderboardStatusBadge->setBackgroundColor(rgba(15, 23, 42, 210));
++            this->leaderboardStatusBadge->setFrameColor(accent);
++            this->leaderboardStatusBadge->setTextColor(accent);
++            this->leaderboardStatusBadge->setVisible(true);
++        } else {
++            this->leaderboardStatusBadge->setVisible(false);
++        }
++    }
++
+     // and build the ui
++    auto *noRecordsElem = static_cast<CBaseUILabel *>(this->scoreBrowserNoRecordsSetElement);
+     if(numScores < 1) {
++        std::string emptyText{_("No records set")};
++        if(pending->is_online && pending->lb.ranked_status.has_value()) {
++            switch(*pending->lb.ranked_status) {
++                case -1:
++                    emptyText = _("Beatmap not submitted");
++                    break;
++                case 0:
++                    emptyText = _("Beatmap is not ranked");
++                    break;
++                case 1:
++                    emptyText = _("Beatmap needs update");
++                    break;
++                default:
++                    break;
++            }
++        }
++        noRecordsElem->setText(emptyText);
+         // NOTE(spec): not sure if it was a typo, but the code here was using scoreBrowserScoresStillLoadingElement's position in both cases
+         //             just leaving it like that for now...
+         this->scoreBrowser->container.addBaseUIElement(this->scoreBrowserNoRecordsSetElement,
+                                                        this->scoreBrowserScoresStillLoadingElement->getRelPos());
+     } else {
++        noRecordsElem->setText(_("No records set"));
+         for(int i = 0; i < numScores; i++) {
+             ScoreButton *button = this->scoreButtonCache[i];
+             button->setScore(scores[i], map, i + 1);
+@@ -2936,6 +3079,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
          datebtns[4] = mkcbtn(_("Over 6 months ago"));
      }
  
@@ -2771,7 +2974,7 @@ index d6d1ea9..7fc1371 100644
      // length
      if(auto &lenbtns = this->lengthCollectionButtons; lenbtns.size() != 7) {
          lenbtns.resize(7);
-@@ -3152,6 +3217,8 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
+@@ -3152,6 +3307,8 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
          if(this->bInSearch) {
              if(group.numVisibleChildren == 0) continue;
              this->currentVisibleSearchMatches += group.numVisibleChildren;
@@ -2780,7 +2983,7 @@ index d6d1ea9..7fc1371 100644
          }
          this->visibleGroups.push_back(groupButton);
          if(this->openGroup == CarouselNode::group(groupButton)) show(group.diffs);
-@@ -3298,33 +3365,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
+@@ -3298,33 +3455,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
      this->contextMenu->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onGroupChange>(this));
  }
  
@@ -2858,7 +3061,7 @@ index d6d1ea9..7fc1371 100644
      }
  
      rebuildAfterGroupOrSortChange(group_id);
-@@ -3425,6 +3516,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3425,6 +3606,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
          }
      }
  
@@ -2870,7 +3073,7 @@ index d6d1ea9..7fc1371 100644
      // the shown difficulties follow the new order at once, a running search only holds back the rows
      this->rebuildVisibleSongButtons();
  
-@@ -3437,7 +3533,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3437,7 +3623,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
  
      if(!rowsMoved) return;
  
@@ -2881,7 +3084,7 @@ index d6d1ea9..7fc1371 100644
          this->scrollToBestButton(false);
      } else {
          // (can't call it right here because we maybe have async)
-@@ -3534,6 +3632,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+@@ -3534,6 +3722,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
  
          cmenu->addButtonJustified("[+Set] Add to Collection", TEXT_JUSTIFICATION::LEFT, 2);
  
@@ -2892,7 +3095,7 @@ index d6d1ea9..7fc1371 100644
          if(this->curGroup == GroupType::COLLECTIONS) {
              CBaseUIButton *spacer = cmenu->addButtonJustified("---", TEXT_JUSTIFICATION::CENTERED);
              spacer->setEnabled(false);
-@@ -3587,6 +3689,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+@@ -3587,6 +3779,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
  void SongBrowserImpl::onSongContextMenu(std::string_view text, int id) {
      auto *cmenu{this->contextMenu};
  

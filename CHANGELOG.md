@@ -9,6 +9,7 @@
   - Right-click an online player -> **Manage permissions** (visible only to `Moderator`, `Administrator`, or `Developer`; role toggles restricted to `Developer`, `Restrict/Unrestrict` to `Administrator+`, `Silence/Unsilence` to `Moderator+`).
   - Right-click an online beatmap -> **Manage ranked status** (visible only to `Nominator`, `Moderator`, `Administrator`, or `Developer`; sends `/np` + `!map <rank|love|unrank> <map|set>` via `BanchoBot` and refreshes the leaderboard).
 - **HUD Average Frametime Option (`hud_fps_avg_frametime`):** **Show average frametime (ms)** checkbox under *Options -> Graphics* (McOsu-style `1000 / FPS`, toggleable back to worst-frame readout anytime).
+- **Beatmap Ranked-Status Badge & Leaderboard Messages:** Song Select online leaderboards now display a color-coded status badge (`RANKED`, `APPROVED`, `QUALIFIED`, `LOVED`, `UNRANKED`, `OUTDATED`, `NOT SUBMITTED`) above the score list and accurate empty-state text (`Beatmap is not ranked`, `Beatmap not submitted`, `Beatmap needs update`) instead of always showing `No records set`.
 
 ### Fixed
 - **Exclusive vs. Borderless Fullscreen:** `Borderless Windowed Fullscreen` now genuinely toggles between native Exclusive Fullscreen (`SDL_GetClosestFullscreenDisplayMode`) and Borderless Desktop Fullscreen in both directions immediately.
