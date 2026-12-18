@@ -128,6 +128,11 @@ jobs:
             "$GITHUB_WORKSPACE/neosu_coach_mod/tools/neomod_gamma.cpp" \
             -lgdi32 -luser32 -lshell32
 
+          mkdir -p "$DIST_DIR/materials" "$DIST_DIR/sounds/lazer"
+          cp -a "$GITHUB_WORKSPACE/neosu_coach_mod/assets/materials/." "$DIST_DIR/materials/"
+          cp -a "$GITHUB_WORKSPACE/neosu_coach_mod/assets/sounds/lazer/." "$DIST_DIR/sounds/lazer/"
+          cp "$GITHUB_WORKSPACE/neosu_coach_mod/assets/ATTRIBUTION_OSU_RESOURCES.md" "$DIST_DIR/"
+
           python3 "$GITHUB_WORKSPACE/neosu_coach_mod/scripts/package_release.py" \
             --dist "$DIST_DIR" \
             --output-dir "$GITHUB_WORKSPACE/release-assets" \
@@ -138,6 +143,7 @@ jobs:
 
           test -f "$GITHUB_WORKSPACE/release-assets/DesgracadaoOsu-win64.zip"
           test -f "$GITHUB_WORKSPACE/release-assets/latest-version-win-x64.txt"
+          unzip -p "$GITHUB_WORKSPACE/release-assets/DesgracadaoOsu-win64.zip" "${PKG_NAME}/ATTRIBUTION_OSU_RESOURCES.md" | grep -q "CC BY-NC 4.0"
           cat "$GITHUB_WORKSPACE/release-assets/latest-version-win-x64.txt"
 
           # Verify portable config defaults inside archive
@@ -178,6 +184,30 @@ jobs:
           mkdir -p extracted
           python -m zipfile -e release-assets/DesgracadaoOsu-win64.zip extracted
           test -f extracted/neomod/neomod.exe
+
+      - name: Exercise live theme changes in the sanity test
+        run: |
+          python - <<'PYTHON'
+          from pathlib import Path
+
+          path = Path("tests/sanity/run_args.txt")
+          script = path.read_text()
+          entering = "ui_assert exists SongDifficultyButton 1\n"
+          leaving = "ui_assert visible optionsoverlay 1\n"
+          assert script.count(entering) == script.count(leaving) == 1
+          script = script.replace(entering, entering + """ui_assert convar ui_theme neomod
+          ui_theme lazer
+          @wait 3
+          ui_assert convar ui_theme lazer
+          ui_assert screen_active songbrowser 1
+          """)
+          script = script.replace(leaving, leaving + """ui_theme neomod
+          @wait 3
+          ui_assert convar ui_theme neomod
+          ui_assert visible optionsoverlay 1
+          """)
+          path.write_text(script)
+          PYTHON
 
       - name: Sanity test (SDL_gpu)
         timeout-minutes: 10
