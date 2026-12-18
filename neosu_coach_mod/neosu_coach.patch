@@ -23,17 +23,13 @@ index 0260a76..ecbb70b 100644
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
 diff --git a/src/App/Neomod/AboutScreen.cpp b/src/App/Neomod/AboutScreen.cpp
-index 7fbf2c8..5aa96e5 100644
+index 7fbf2c8..e777d0b 100644
 --- a/src/App/Neomod/AboutScreen.cpp
 +++ b/src/App/Neomod/AboutScreen.cpp
-@@ -83,6 +83,26 @@ class ChangelogTitleLabel final : public CBaseUILabel {
+@@ -83,6 +83,22 @@ class ChangelogTitleLabel final : public CBaseUILabel {
          : CBaseUILabel(0, 0, 0, 0, "", std::string{text}) {
          if(text.empty()) return;
  
-+        if(text.starts_with("DesgracadaoOsu! 0.0.5 beta")) {
-+            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.0.5-beta";
-+            return;
-+        }
 +        if(text.starts_with("DesgracadaoOsu! 0.0.4 beta")) {
 +            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.0.4-beta";
 +            return;
@@ -53,22 +49,14 @@ index 7fbf2c8..5aa96e5 100644
          const auto [curVerStr, curVerNum] = parseVerFromText(text);
  
          // NOTE: PACKAGE_URL should point to https://github.com/neomodnet/neomod
-@@ -395,6 +415,65 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
+@@ -395,6 +411,57 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
  void AboutScreen::buildChangelog() {
      std::vector<CHANGELOG> changelogs;
  
-+    CHANGELOG desgracadao_0_0_5_beta;
-+    desgracadao_0_0_5_beta.title = "DesgracadaoOsu! 0.0.5 beta (" CHANGELOG_TIMESTAMP ")";
-+    desgracadao_0_0_5_beta.changes = {
-+        "- Displayed official osu! player avatars (from a.ppy.sh) in Global (osu!live) leaderboards and opened their osu.ppy.sh profile on avatar click.",
-+        "- Moved Global (osu!live) directly below Global in the leaderboard filter dropdown and removed the unsupported Country (osu!live) option.",
-+    };
-+    changelogs.push_back(std::move(desgracadao_0_0_5_beta));
-+
 +    CHANGELOG desgracadao_0_0_4_beta;
-+    desgracadao_0_0_4_beta.title = "DesgracadaoOsu! 0.0.4 beta (2026-12-18)";
++    desgracadao_0_0_4_beta.title = "DesgracadaoOsu! 0.0.4 beta (" CHANGELOG_TIMESTAMP ")";
 +    desgracadao_0_0_4_beta.changes = {
-+        "- Added Global (osu!live) and Country (osu!live) hybrid leaderboards using zero-auth public osu! scores with debounce and caching.",
++        "- Added Global (osu!live) hybrid leaderboard directly below Global using zero-auth public osu! scores with debounce, caching, and official player avatars.",
 +        "- Highlighted non-official server scores (with server tag and extra emphasis for your own plays) merged into Top 50.",
 +        "- Kept native 1-click replays for connected server scores and opened official osu.ppy.sh score pages in browser for official plays.",
 +    };
@@ -2106,7 +2094,7 @@ index af56e20..07b5ded 100644
      CBaseUIScrollView* list;
      i32 room_to_join{0};
 diff --git a/src/App/Neomod/MainMenu.cpp b/src/App/Neomod/MainMenu.cpp
-index 6a65d7d..857aa7c 100644
+index 6a65d7d..d22bfb6 100644
 --- a/src/App/Neomod/MainMenu.cpp
 +++ b/src/App/Neomod/MainMenu.cpp
 @@ -1,5 +1,6 @@
@@ -2208,7 +2196,7 @@ index 6a65d7d..857aa7c 100644
 -        this->versionButton->setTextColor(rgb(255, 220, 220))->setText(versionString);
 -    } else {
 -        static std::string versionString = tformat("Version {:.2f}", cv::version.getFloat());
-+            tformat("DesgracadaoOsu! 0.0.5 beta ({:s})", cv::build_timestamp.getString());
++            tformat("DesgracadaoOsu! 0.0.4 beta ({:s})", cv::build_timestamp.getString());
          this->versionButton->setTextColor(rgb(255, 255, 255))->setText(versionString);
      }
  
