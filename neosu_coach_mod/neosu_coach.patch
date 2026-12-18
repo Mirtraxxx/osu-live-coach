@@ -5263,7 +5263,7 @@ index 9fee510..2b8b5af 100644
      const std::string titleText{fmt::format("{:s} - {:s} [{:s}]", this->sArtist, this->sTitle, this->sDiff)};
      const std::string subTitleText{tformat("Mapped by {:s}", this->sMapper)};
 diff --git a/src/App/Neomod/SongBrowser/ScoreButton.cpp b/src/App/Neomod/SongBrowser/ScoreButton.cpp
-index 09473a6..04097ff 100644
+index 09473a6..131a2fc 100644
 --- a/src/App/Neomod/SongBrowser/ScoreButton.cpp
 +++ b/src/App/Neomod/SongBrowser/ScoreButton.cpp
 @@ -1,5 +1,7 @@
@@ -5319,12 +5319,12 @@ index 09473a6..04097ff 100644
 +        }
 +
 +        if(this->is_external_server_highlight) {
-+            const u32 accentHex = this->is_self_score ? 0xFBBF24u : 0x22D3EEu;
-+            const float fillAlpha = this->is_self_score ? 0.24f : 0.18f;
-+            g->setColor(rgba(accentHex, fillAlpha));
++            const Color fillCol = this->is_self_score ? rgba(0xFBBF24, 0.24f) : rgba(0x22D3EE, 0.18f);
++            const Color borderCol = this->is_self_score ? rgb(0xFBBF24) : rgb(0x22D3EE);
++            g->setColor(fillCol);
 +            g->fillRect(this->getPos(), this->getSize());
 +
-+            g->setColor(rgb(accentHex));
++            g->setColor(borderCol);
 +            g->fillRectf(this->getPos().x, this->getPos().y, 4.0f, this->getSize().y);
 +            g->drawRect(this->getPos(), this->getSize());
          }
@@ -5467,7 +5467,7 @@ index 82a3c43..a01ada1 100644
 +    bool is_self_score{false};
  };
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-index d6d1ea9..a0d8160 100644
+index d6d1ea9..3311edb 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
 +++ b/src/App/Neomod/SongBrowser/SongBrowser.cpp
 @@ -25,6 +25,8 @@
@@ -6024,13 +6024,17 @@ index d6d1ea9..a0d8160 100644
                      continue;
                  }
                  scores.push_back(std::move(sc));
-@@ -2808,13 +2931,87 @@ void SongBrowserImpl::buildScoreButtons() {
+@@ -2808,13 +2931,91 @@ void SongBrowserImpl::buildScoreButtons() {
          }
      }
  
 +    if(this->leaderboardStatusBadge) {
 +        if(pending->is_online && !pending->lb.custom_badge_text.empty()) {
-+            const Color accent = pending->lb.custom_badge_rgb ? rgb(pending->lb.custom_badge_rgb) : rgb(56, 189, 248);
++            const u32 hex = pending->lb.custom_badge_rgb;
++            const Color accent =
++                hex ? rgb(static_cast<u8>((hex >> 16) & 0xFFu), static_cast<u8>((hex >> 8) & 0xFFu),
++                          static_cast<u8>(hex & 0xFFu))
++                    : rgb(56, 189, 248);
 +            this->leaderboardStatusBadge->setText(pending->lb.custom_badge_text);
 +            this->leaderboardStatusBadge->setBackgroundColor(rgba(15, 23, 42, 210));
 +            this->leaderboardStatusBadge->setFrameColor(accent);
@@ -6112,7 +6116,7 @@ index d6d1ea9..a0d8160 100644
          for(int i = 0; i < numScores; i++) {
              ScoreButton *button = this->scoreButtonCache[i];
              button->setScore(scores[i], map, i + 1);
-@@ -2936,6 +3133,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
+@@ -2936,6 +3137,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
          datebtns[4] = mkcbtn(_("Over 6 months ago"));
      }
  
@@ -6131,7 +6135,7 @@ index d6d1ea9..a0d8160 100644
      // length
      if(auto &lenbtns = this->lengthCollectionButtons; lenbtns.size() != 7) {
          lenbtns.resize(7);
-@@ -3152,6 +3361,8 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
+@@ -3152,6 +3365,8 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
          if(this->bInSearch) {
              if(group.numVisibleChildren == 0) continue;
              this->currentVisibleSearchMatches += group.numVisibleChildren;
@@ -6140,7 +6144,7 @@ index d6d1ea9..a0d8160 100644
          }
          this->visibleGroups.push_back(groupButton);
          if(this->openGroup == CarouselNode::group(groupButton)) show(group.diffs);
-@@ -3177,22 +3388,40 @@ void SongBrowserImpl::rebuildSearchResults(bool scrollToTop) {
+@@ -3177,22 +3392,40 @@ void SongBrowserImpl::rebuildSearchResults(bool scrollToTop) {
  }
  
  void SongBrowserImpl::onFilterScoresClicked(CBaseUIButton *button) {
@@ -6188,7 +6192,7 @@ index d6d1ea9..a0d8160 100644
          }
      }
      this->contextMenu->end(false, false);
-@@ -3235,6 +3464,7 @@ void SongBrowserImpl::onFilterScoresChange(std::string_view text, int id) {
+@@ -3235,6 +3468,7 @@ void SongBrowserImpl::onFilterScoresChange(std::string_view text, int id) {
      if(id == SongBrowser::LOGIN_STATE_FILTER_ID) this->refreshGrades();
  
      this->filterScoresDropdown->setText(text_to_set);
@@ -6196,7 +6200,7 @@ index d6d1ea9..a0d8160 100644
      db->getOnlineLeaderboards().clear();
      this->rebuildScoreButtons();
      this->scoreBrowser->scrollToTop();
-@@ -3298,33 +3528,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
+@@ -3298,33 +3532,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
      this->contextMenu->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onGroupChange>(this));
  }
  
@@ -6274,7 +6278,7 @@ index d6d1ea9..a0d8160 100644
      }
  
      rebuildAfterGroupOrSortChange(group_id);
-@@ -3425,6 +3679,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3425,6 +3683,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
          }
      }
  
@@ -6286,7 +6290,7 @@ index d6d1ea9..a0d8160 100644
      // the shown difficulties follow the new order at once, a running search only holds back the rows
      this->rebuildVisibleSongButtons();
  
-@@ -3437,7 +3696,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3437,7 +3700,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
  
      if(!rowsMoved) return;
  
@@ -6297,7 +6301,7 @@ index d6d1ea9..a0d8160 100644
          this->scrollToBestButton(false);
      } else {
          // (can't call it right here because we maybe have async)
-@@ -3534,6 +3795,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+@@ -3534,6 +3799,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
  
          cmenu->addButtonJustified("[+Set] Add to Collection", TEXT_JUSTIFICATION::LEFT, 2);
  
@@ -6308,7 +6312,7 @@ index d6d1ea9..a0d8160 100644
          if(this->curGroup == GroupType::COLLECTIONS) {
              CBaseUIButton *spacer = cmenu->addButtonJustified("---", TEXT_JUSTIFICATION::CENTERED);
              spacer->setEnabled(false);
-@@ -3587,6 +3852,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+@@ -3587,6 +3856,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
  void SongBrowserImpl::onSongContextMenu(std::string_view text, int id) {
      auto *cmenu{this->contextMenu};
  
