@@ -4266,7 +4266,7 @@ index 2ce49c13dc31d162a45a6ec52e3a7e8b3c90012c..4c0245083b6181ba9ccec49f3ca95d01
          const auto &t = *rtit;
          if(t->hasTimedOut() || (t->type == ToastElement::TYPE::CHAT && !chat_toasts_visible)) continue;
 diff --git a/src/App/Neomod/OptionsOverlay.cpp b/src/App/Neomod/OptionsOverlay.cpp
-index ff072b207493298c06b1c87c812ebca7973674dd..08934113423f1d01207dd04e785e6eab5cd19664 100644
+index ff072b207493298c06b1c87c812ebca7973674dd..38335de72c34ababa9470360ed30cad6002c9ffe 100644
 --- a/src/App/Neomod/OptionsOverlay.cpp
 +++ b/src/App/Neomod/OptionsOverlay.cpp
 @@ -33,6 +33,9 @@
@@ -4492,24 +4492,48 @@ index ff072b207493298c06b1c87c812ebca7973674dd..08934113423f1d01207dd04e785e6eab
  }
  
  bool OptionsOverlayImpl::isBusy() {
-@@ -2684,6 +2781,9 @@ void OptionsOverlayImpl::updateLayout() {
+@@ -2680,44 +2777,123 @@ void OptionsOverlayImpl::updateLayout() {
+     // options panel
+     const float optionsScreenWidthPercent = 0.5f;
+     const float categoriesOptionsPercent = 0.135f;
+-    const int sideMargin = 25 * 2 * dpiScale;
++    const int sideMargin = (ThemeManager::isLazer() ? 38 : 50) * dpiScale;
  
      int optionsWidth = (int)(osu->getVirtScreenWidth() * optionsScreenWidthPercent);
      optionsWidth = Mc::min((int)(725.0f * (1.0f - categoriesOptionsPercent)), optionsWidth) * dpiScale;
-+    if(ThemeManager::isLazer()) {
-+        optionsWidth = static_cast<int>(LazerSettingsStyle::getPanelWidth(dpiScale, osu->getVirtScreenWidth()));
-+    }
- 
-     // widen the panel so the longest option fits without horizontal scrolling (approximately)
-     float baseElementWidth = (float)optionsWidth - 2 * sideMargin - 2 * dpiScale;
-@@ -2697,21 +2797,96 @@ void OptionsOverlayImpl::updateLayout() {
-         checkbox->setWidthToContent(0);
-         maxElementWidth = Mc::max(maxElementWidth, checkbox->getSize().x);
-     }
+-
+-    // widen the panel so the longest option fits without horizontal scrolling (approximately)
+-    float baseElementWidth = (float)optionsWidth - 2 * sideMargin - 2 * dpiScale;
+-    float maxElementWidth = baseElementWidth;
+-    for(const auto &elem : this->elemContainers) {
+-        if(elem->baseElems.size() != 1 || elem->type != CBX) continue;
+-        auto *checkbox = dynamic_cast<CBaseUICheckbox *>(elem->baseElems[0].get());
+-        if(checkbox == nullptr) continue;
+-        checkbox->setSizeY(checkbox->getRelSize().y * dpiScale);
+-        checkbox->onResized();  // HACKHACK: framework, setWidth*() does not update string metrics
+-        checkbox->setWidthToContent(0);
+-        maxElementWidth = Mc::max(maxElementWidth, checkbox->getSize().x);
+-    }
 -    if(maxElementWidth > baseElementWidth) {
-+    if(!ThemeManager::isLazer() && maxElementWidth > baseElementWidth) {
-         optionsWidth = Mc::min((int)(maxElementWidth + 2 * sideMargin + 2 * dpiScale + 1),
-                                (int)(osu->getVirtScreenWidth() / (1.0f + categoriesOptionsPercent)));
+-        optionsWidth = Mc::min((int)(maxElementWidth + 2 * sideMargin + 2 * dpiScale + 1),
+-                               (int)(osu->getVirtScreenWidth() / (1.0f + categoriesOptionsPercent)));
++    if(!ThemeManager::isLazer()) {
++        // widen the panel so the longest option fits without horizontal scrolling (approximately)
++        float baseElementWidth = (float)optionsWidth - 2 * sideMargin - 2 * dpiScale;
++        float maxElementWidth = baseElementWidth;
++        for(const auto &elem : this->elemContainers) {
++            if(elem->baseElems.size() != 1 || elem->type != CBX) continue;
++            auto *checkbox = dynamic_cast<CBaseUICheckbox *>(elem->baseElems[0].get());
++            if(checkbox == nullptr) continue;
++            checkbox->setSizeY(checkbox->getRelSize().y * dpiScale);
++            checkbox->onResized();  // HACKHACK: framework, setWidth*() does not update string metrics
++            checkbox->setWidthToContent(0);
++            maxElementWidth = Mc::max(maxElementWidth, checkbox->getSize().x);
++        }
++        if(maxElementWidth > baseElementWidth) {
++            optionsWidth = Mc::min((int)(maxElementWidth + 2 * sideMargin + 2 * dpiScale + 1),
++                                   (int)(osu->getVirtScreenWidth() / (1.0f + categoriesOptionsPercent)));
++        }
      }
  
      const int categoriesWidth = optionsWidth * categoriesOptionsPercent;
@@ -4557,13 +4581,13 @@ index ff072b207493298c06b1c87c812ebca7973674dd..08934113423f1d01207dd04e785e6eab
 -    this->search->setSize(this->options->getSize());
 +        this->search->setRelPos(this->options->getRelPos());
 +        this->search->setSize(this->options->getSize());
- 
--    this->categories->setRelPosX(this->options->getRelPos().x - categoriesWidth);
--    this->categories->setSize(categoriesWidth, osu->getVirtScreenHeight() + 1);
++
 +        this->categories->setRelPos(this->options->getRelPos().x - categoriesWidth, 0);
 +        this->categories->setSize(categoriesWidth, osu->getVirtScreenHeight() + 1);
 +    }
-+
+ 
+-    this->categories->setRelPosX(this->options->getRelPos().x - categoriesWidth);
+-    this->categories->setSize(categoriesWidth, osu->getVirtScreenHeight() + 1);
 +    const bool isLazerTheme = ThemeManager::isLazer();
 +    for(const auto &element : this->elemContainers) {
 +        if(element->type == SECT) {
@@ -4606,7 +4630,17 @@ index ff072b207493298c06b1c87c812ebca7973674dd..08934113423f1d01207dd04e785e6eab
  
      // reset
      this->options->invalidate();
-@@ -2725,7 +2900,7 @@ void OptionsOverlayImpl::updateLayout() {
+ 
+     // build layout
+-    bool enableHorizontalScrolling = false;
++    // The scroll view already excludes the category rail. Keep the reset button
++    // in the left gutter and reserve space for the vertical scrollbar on the right.
++    const int rightMargin = isLazerTheme ? 22 * dpiScale : sideMargin;
++    const int elementWidth = Mc::max(1, (int)this->options->getSize().x - sideMargin - rightMargin - (int)(2 * dpiScale));
+     int spaceSpacing = 25 * dpiScale;
+     int sectionSpacing = -15 * dpiScale;            // section title to first element
+     int subsectionSpacing = 15 * dpiScale;          // subsection title to first element
+@@ -2725,7 +2901,7 @@ void OptionsOverlayImpl::updateLayout() {
      int subsectionEndSpacing = 65 * dpiScale;       // last subsection element to next subsection title
      int elementSpacing = 5 * dpiScale;
      int elementTextStartOffset = 11 * dpiScale;  // e.g. labels in front of sliders
@@ -4615,7 +4649,106 @@ index ff072b207493298c06b1c87c812ebca7973674dd..08934113423f1d01207dd04e785e6eab
      bool inSkipSection = false;
      bool inSkipSubSection = false;
      bool sectionTitleMatch = false;
-@@ -3247,6 +3422,27 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
+@@ -2886,7 +3062,6 @@ void OptionsOverlayImpl::updateLayout() {
+         // if this element is a new subsection, add even more spacing
+         if(i > 0 && this->elemContainers[i]->type == SUBSECT) yCounter += subsectionEndSpacing;
+ 
+-        const int elementWidth = optionsWidth - 2 * sideMargin - 2 * dpiScale;
+         const bool isKeyBindButton = (this->elemContainers[i]->type == BINDBTN);
+         const bool isButtonCheckbox = (this->elemContainers[i]->type == CBX_BTN);
+ 
+@@ -2898,6 +3073,7 @@ void OptionsOverlayImpl::updateLayout() {
+         }
+ 
+         for(const auto &e : this->elemContainers[i]->baseElems) {
++            e->setFitTextToWidth(true);
+             e->setSizeY(e->getRelSize().y * dpiScale);
+         }
+ 
+@@ -2916,16 +3092,7 @@ void OptionsOverlayImpl::updateLayout() {
+             if(buttonPointer != nullptr)
+                 buttonPointer->onResized();  // HACKHACK: framework, setSize*() does not update string metrics
+ 
+-            auto *checkboxPointer = dynamic_cast<CBaseUICheckbox *>(e);
+-            if(checkboxPointer != nullptr) {
+-                checkboxPointer->onResized();  // HACKHACK: framework, setWidth*() does not update string metrics
+-                checkboxPointer->setWidthToContent(0);
+-                if(checkboxPointer->getSize().x > elementWidth)
+-                    enableHorizontalScrolling = true;
+-                else
+-                    e->setSizeX(elementWidth);
+-            } else
+-                e->setSizeX(elementWidth);
++            e->setSizeX(elementWidth - sideMarginAdd);
+ 
+             e->setRelPosX(sideMargin + sideMarginAdd);
+             e->setRelPosY(yCounter);
+@@ -2952,17 +3119,16 @@ void OptionsOverlayImpl::updateLayout() {
+             if(isKeyBindButton) {
+                 CBaseUIElement *e3 = this->elemContainers[i]->baseElems[2].get();
+ 
+-                const float dividerMiddle = 5.0f / 8.0f;
+-                const float dividerEnd = 2.0f / 8.0f;
++                const float remaining = elementWidth - e1->getSize().y - 1.5f * spacing;
+ 
+                 e1->setRelPos(sideMargin, yCounter);
+                 e1->setSizeX(e1->getSize().y);
+ 
+                 e2->setRelPos(sideMargin + e1->getSize().x + 0.5f * spacing, yCounter);
+-                e2->setSizeX(elementWidth * dividerMiddle - spacing);
++                e2->setSizeX(remaining * (5.f / 7.f));
+ 
+                 e3->setRelPos(sideMargin + e1->getSize().x + e2->getSize().x + 1.5f * spacing, yCounter);
+-                e3->setSizeX(elementWidth * dividerEnd - spacing);
++                e3->setSizeX(remaining - e2->getSize().x);
+ 
+                 yCounter += e1->getSize().y;
+             } else if(isButtonCheckbox) {
+@@ -3049,18 +3215,23 @@ void OptionsOverlayImpl::updateLayout() {
+                                             (96.0f / this->elemContainers[i]->relSizeDPI) * dpiScale);
+                 }
+ 
+-                int sliderSize = elementWidth - e1->getSize().x - e3->getSize().x;
+-                if(sliderSize < 100) {
+-                    enableHorizontalScrolling = true;
+-                    sliderSize = 100;
++                const float rowX = sideMargin + elementTextStartOffset;
++                const float rowWidth = elementWidth - elementTextStartOffset;
++                const float trackWidth = rowWidth - e1->getSize().x - e3->getSize().x - 2 * labelSliderLabelOffset;
++                e1->setRelPos(rowX, yCounter);
++                if(trackWidth < 90.f * dpiScale) {
++                    // Keep both labels above a full-width slider on narrow panels.
++                    e3->setSizeX(Mc::min(e3->getSize().x, rowWidth * 0.4f));
++                    e1->setSizeX(rowWidth - e3->getSize().x - labelSliderLabelOffset);
++                    e3->setRelPos(rowX + rowWidth - e3->getSize().x, yCounter);
++                    yCounter += Mc::max(e1->getSize().y, e3->getSize().y);
++                    e2->setRelPos(rowX, yCounter);
++                    e2->setSizeX(rowWidth);
++                } else {
++                    e2->setRelPos(rowX + e1->getSize().x + labelSliderLabelOffset, yCounter);
++                    e2->setSizeX(trackWidth);
++                    e3->setRelPos(rowX + rowWidth - e3->getSize().x, yCounter);
+                 }
+-
+-                e1->setRelPos(sideMargin + elementTextStartOffset, yCounter);
+-
+-                e2->setRelPos(e1->getRelPos().x + e1->getSize().x + labelSliderLabelOffset, yCounter);
+-                e2->setSizeX(sliderSize - 2 * elementTextStartOffset - labelSliderLabelOffset * 2);
+-
+-                e3->setRelPos(e2->getRelPos().x + e2->getSize().x + labelSliderLabelOffset, yCounter);
+             }
+ 
+             yCounter += e2->getSize().y;
+@@ -3088,8 +3259,6 @@ void OptionsOverlayImpl::updateLayout() {
+     this->options->container.addBaseUIElement(this->spacer, 0, (float)yCounter);
+ 
+     this->options->setScrollSizeToContent();
+-    if(!enableHorizontalScrolling) this->options->scrollToLeft();
+-    this->options->setHorizontalScrolling(enableHorizontalScrolling);
+ 
+     this->options->container.addBaseUIElement(this->contextMenu, this->contextMenu->getRelPos());
+ 
+@@ -3247,6 +3416,27 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
      }
  }
  
@@ -4643,7 +4776,7 @@ index ff072b207493298c06b1c87c812ebca7973674dd..08934113423f1d01207dd04e785e6eab
  void OptionsOverlayImpl::onDPIScalingChange(CBaseUICheckbox *checkbox) {
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(checkbox);
-@@ -3508,7 +3704,8 @@ void OptionsOverlayImpl::onLogInClicked(MouseButtonFlags buttons) {
+@@ -3508,7 +3698,8 @@ void OptionsOverlayImpl::onLogInClicked(MouseButtonFlags buttons) {
      if(flags::has<MouseButtonFlags::MF_LEFT>(buttons) && logging_in) return;
      soundEngine->play(osu->getSkin()->s_menu_hit);
  
@@ -4653,7 +4786,7 @@ index ff072b207493298c06b1c87c812ebca7973674dd..08934113423f1d01207dd04e785e6eab
          BanchoState::disconnect();
          return;
      }
-@@ -3861,6 +4058,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
+@@ -3861,6 +4052,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
      }
  }
  
@@ -4684,6 +4817,116 @@ index ff072b207493298c06b1c87c812ebca7973674dd..08934113423f1d01207dd04e785e6eab
  void OptionsOverlayImpl::onSliderChangeOneDecimalPlaceMeters(CBaseUISlider *slider) {
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(slider); it != this->uiToOptElemMap.end() && (element = it->second)) {
+diff --git a/src/GUI/CBaseUIButton.cpp b/src/GUI/CBaseUIButton.cpp
+index e09a8256b6c136d15d6dcf62369fcc76d15bd413..758ded765ce2221092e0c7376874c4d467b18769 100644
+--- a/src/GUI/CBaseUIButton.cpp
++++ b/src/GUI/CBaseUIButton.cpp
+@@ -148,20 +148,22 @@ void CBaseUIButton::drawText() {
+         g->pushTransform();
+         {
+             // Justification logic pasted from CBaseUILabel::drawText()
++            const float fit = this->textFitScale(this->fStringWidth);
+             f32 xPosAdd = 0;
+             switch(this->textJustification) {
+                 case TEXT_JUSTIFICATION::LEFT:
+                     break;
+                 case TEXT_JUSTIFICATION::CENTERED:
+-                    xPosAdd = this->getSize().x / 2.0f - this->fStringWidth / 2.0f;
++                    xPosAdd = this->getSize().x / 2.0f - fit * this->fStringWidth / 2.0f;
+                     break;
+                 case TEXT_JUSTIFICATION::RIGHT:
+-                    xPosAdd = this->getSize().x - this->fStringWidth;
++                    xPosAdd = this->getSize().x - fit * this->fStringWidth;
+                     break;
+             }
+ 
++            if(fit != 1.f) g->scale(fit, fit);
+             g->translate((i32)(this->getPos().x + xPosAdd),
+-                         (i32)(this->getPos().y + this->getSize().y / 2.f + this->fStringHeight / 2.f));
++                         (i32)(this->getPos().y + this->getSize().y / 2.f + fit * this->fStringHeight / 2.f));
+ 
+             const Color actualTextColor = this->textBrightColor.value_or(this->textColor);
+             if(this->bDrawShadow) {
+diff --git a/src/GUI/CBaseUICheckbox.cpp b/src/GUI/CBaseUICheckbox.cpp
+index 450cc3e2302621e5aa69584a7f7b5705d8af538d..6d2e9653590ab957341cb9a3e476940e87f7d3ad 100644
+--- a/src/GUI/CBaseUICheckbox.cpp
++++ b/src/GUI/CBaseUICheckbox.cpp
+@@ -64,8 +64,11 @@ void CBaseUICheckbox::draw() {
+         g->setColor(textColor);
+         g->pushTransform();
+         {
+-            g->translate((int)(this->getPos().x + this->getBlockBorder() * 2 + this->getBlockSize()),
+-                         (int)(this->getPos().y + this->getSize().y / 2.0f + this->fStringHeight / 2.0f));
++            const float inset = this->getBlockBorder() * 2 + this->getBlockSize();
++            const float fit = this->textFitScale(this->fStringWidth, inset);
++            if(fit != 1.f) g->scale(fit, fit);
++            g->translate((int)(this->getPos().x + inset),
++                         (int)(this->getPos().y + this->getSize().y / 2.0f + fit * this->fStringHeight / 2.0f));
+             /// g->translate(this->getPos().x + (this->getSize().x - blockBorder*2 - blockSize)/2.0f - m_fStringWidth/2.0f +
+             /// blockBorder*2 + blockSize, this->getPos().y + m_vSize.y/2.0f + m_fStringHeight/2.0f);
+ 
+diff --git a/src/GUI/CBaseUIElement.h b/src/GUI/CBaseUIElement.h
+index 14756e822e8cfab3e2f54c3b421a25cec6158929..5230590a82a339277868d54e0a17077204e5cc00 100644
+--- a/src/GUI/CBaseUIElement.h
++++ b/src/GUI/CBaseUIElement.h
+@@ -99,6 +99,8 @@ class CBaseUIElement : public KeyboardListener {
+     CBaseUIElement(float xPos = 0, float yPos = 0, float xSize = 0, float ySize = 0, std::string name = {});
+     ~CBaseUIElement() override;
+ 
++    void setFitTextToWidth(bool fit) { this->bFitTextToWidth = fit; }
++
+     // main
+     virtual void draw() = 0;
+ 
+@@ -275,6 +277,13 @@ class CBaseUIElement : public KeyboardListener {
+     bool bVisible : 1 {true};
+     bool bActive : 1 {false};  // pressed/held: set while a mouse button is down on us, cleared on release
+     bool bBusy : 1 {false};    // we demand the focus to be kept on us, e.g. click-drag scrolling in a scrollview
++    bool bFitTextToWidth : 1 {false};
++    [[nodiscard]] float textFitScale(float width, float inset = 0.f) const {
++        if(!this->bFitTextToWidth || width <= 0.f) return 1.f;
++        const float available = this->getSize().x - inset - 4.f;
++        return available <= 0.f ? 0.f : (width > available ? available / width : 1.f);
++    }
++
+     bool bEnabled : 1 {true};
+ 
+     bool bMouseInside : 1 {false};
+diff --git a/src/GUI/CBaseUILabel.cpp b/src/GUI/CBaseUILabel.cpp
+index a25242a9262a9601a27f55f423d14fa48527a924..8c92d56169d7fd373fb38e7208654579c766fa39 100644
+--- a/src/GUI/CBaseUILabel.cpp
++++ b/src/GUI/CBaseUILabel.cpp
+@@ -35,15 +35,16 @@ void CBaseUILabel::draw() {
+ 
+ void CBaseUILabel::drawText() {
+     if(this->font != nullptr && this->sText.length() > 0) {
++        const float fit = this->textFitScale(this->fStringWidth);
+         f32 xPosAdd = 0;
+         switch(this->textJustification) {
+             case TEXT_JUSTIFICATION::LEFT:
+                 break;
+             case TEXT_JUSTIFICATION::CENTERED:
+-                xPosAdd = this->getSize().x / 2.f - this->fStringWidth / 2.f;
++                xPosAdd = this->getSize().x / 2.f - fit * this->fStringWidth / 2.f;
+                 break;
+             case TEXT_JUSTIFICATION::RIGHT:
+-                xPosAdd = this->getSize().x - this->fStringWidth;
++                xPosAdd = this->getSize().x - fit * this->fStringWidth;
+                 break;
+         }
+ 
+@@ -65,9 +66,9 @@ void CBaseUILabel::drawText() {
+ 
+         g->pushTransform();
+         {
+-            g->scale(this->fScale, this->fScale);
++            g->scale(this->fScale * fit, this->fScale * fit);
+             g->translate((i32)(this->getPos().x + xPosAdd),
+-                         (i32)(this->getPos().y + this->getSize().y / 2.f + this->fStringHeight / 2.f));
++                         (i32)(this->getPos().y + this->getSize().y / 2.f + fit * this->fStringHeight / 2.f));
+             g->drawString(this->font, this->sText, effectiveFX);
+         }
+         g->popTransform();
 diff --git a/src/App/Neomod/Osu.cpp b/src/App/Neomod/Osu.cpp
 index daaef7a516333512415716cb37a1e1a40e20e13e..c662365d59b95bdc3f5df0c7b52ebb40752e2c38 100644
 --- a/src/App/Neomod/Osu.cpp

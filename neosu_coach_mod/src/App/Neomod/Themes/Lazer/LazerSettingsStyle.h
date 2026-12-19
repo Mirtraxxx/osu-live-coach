@@ -76,11 +76,14 @@ inline void drawHeader(float x, float y, float w, float h, float dpiScale, std::
     g->fillRectf(x, y + h - 1.0f, w, 1.0f);
 
     const float padX = 20.0f * dpiScale;
+    const float innerWidth = std::max(0.f, w - 2.f * padX);
+    if(innerWidth <= 0.f) return;
     McFont *titleFont = osu->getTitleFont();
     McFont *subFont = osu->getSubTitleFont();
 
     if(titleFont != nullptr) {
-        const float titleScale = 0.52f * dpiScale;
+        const float titleScale = std::min(0.52f * dpiScale, innerWidth /
+            std::max(1.f, titleFont->getStringWidth("Settings")));
         g->setColor(rgb(0xFFFFFF));
         g->pushTransform();
         g->scale(titleScale, titleScale);
@@ -90,7 +93,8 @@ inline void drawHeader(float x, float y, float w, float h, float dpiScale, std::
     }
 
     if(subFont != nullptr) {
-        const float subScale = 0.78f * dpiScale;
+        const float subScale = std::min(0.78f * dpiScale, innerWidth /
+            std::max(1.f, subFont->getStringWidth("change the way osu! behaves")));
         g->setColor(rgb(0xB8B0C8));
         g->pushTransform();
         g->scale(subScale, subScale);
@@ -102,7 +106,7 @@ inline void drawHeader(float x, float y, float w, float h, float dpiScale, std::
     // Search bar pill
     const float pillX = x + padX;
     const float pillY = y + h - 38.0f * dpiScale;
-    const float pillW = std::max(0.0f, w - padX * 2.0f);
+    const float pillW = innerWidth;
     const float pillH = 28.0f * dpiScale;
 
     const bool hasQuery = !searchQuery.empty();
