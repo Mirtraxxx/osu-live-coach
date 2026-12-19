@@ -4,13 +4,20 @@
 #include "Engine.h"
 #include "Font.h"
 #include "Graphics.h"
+#include "Shader.h"
+#include "Matrices.h"
 #include "Osu.h"
+#include "Image.h"
 #include "ResourceManager.h"
 #include "Themes/Lazer/LazerToolbar.h"
 #include "Themes/Lazer/OsuColour.h"
 #include "VertexArrayObject.h"
+#include "Icons.h"
+#include "Themes/Lazer/OverlayColourProvider.h"
+#include "UniString.h"
 
 #include <algorithm>
+#include <cmath>
 #include <fmt/format.h>
 #include <cstdio>
 #include <string>
@@ -18,7 +25,14 @@
 
 namespace Lazer::SongSelectStyle {
 
-inline constexpr float FOOTER_HEIGHT = 68.0f;
+// ScreenFooter.cs: HEIGHT 50; ScreenFooterButton 116x75; ScreenBackButton width 240; spacing 7; edge margin 12.
+inline constexpr float FOOTER_HEIGHT = 50.0f;
+inline constexpr float FOOTER_BUTTON_WIDTH = 116.0f;
+inline constexpr float FOOTER_BUTTON_HEIGHT = 75.0f;
+inline constexpr float FOOTER_BACK_WIDTH = 240.0f;
+inline constexpr float FOOTER_SPACING = 7.0f;
+inline constexpr float SCREEN_EDGE_MARGIN = 12.0f;
+inline constexpr float SHEAR_X = 0.2f;  // OsuGame.SHEAR
 inline constexpr float SHEAR_OFFSET = 12.0f;
 
 inline Color topFilterBarBg() { return rgb(0x1C212A); }
@@ -94,77 +108,218 @@ inline void drawCell(McFont* font, std::string_view text, float x, float cy, flo
     drawScaledText(font, text, x, cy - font->getHeight() * scale * .5f, scale, color);
 }
 
+inline void drawRoundedSheared(float x, float y, float w, float h, float radius, float shear, Color fill,
+                               float shadow = 0.f, Color tint = Colors::BLACK, float tintAmt = 0.f,
+                               float tintAxis = 0.f, const Image *tex = nullptr, float grad = 1.f);
+
 inline void drawTitleWedge(McFont* font, std::string_view title, std::string_view artist, std::string_view creator,
                            std::string_view difficulty, double stars, float cs, float ar, float od, float hp,
-                           float x, float y, float w, float h, std::string_view timing,
+                           float x, float y, float w, float h, std::string_view timing, std::string_view bpm,
                            int circles, int sliders, int spinners) {
-    auto *bold = osu->getSongBrowserFontBold();
-    const float pad = .026f * w;
-    const float shear = h * .18f;
+    if(w <= 0.f || h <= 0.f) return;
+    auto *semi = osu->getLazerFontSemi();
+    const float pad = w * .024f, left = x + pad, available = w - 2.f * pad - h * .20f;
+    const float split = h * .595f;
     const Color accent = Lazer::OsuColour::ForStarDifficulty(stars);
-    drawShearedParallelogram(x - shear, y, w + shear, h, shear, rgba(0x202629, .86f));
-    drawShearedParallelogram(x - shear, y + h*.57f, w + shear, h*.43f, shear*.43f, rgba(0x1C2022, .88f));
-    const float left = x + pad, available = w - 2*pad - shear;
-    drawCell(bold, title, left, y+h*.145f, available, h*.118f, Colors::WHITE);
-    drawCell(font, artist, left, y+h*.29f, available, h*.068f, rgb(0xE5EDF0));
-    drawCell(font, timing, left, y+h*.455f, available, h*.063f, rgb(0xC3D6DC));
-    const float badge = std::min(available*.21f, h*.31f);
-    g->setColor(accent);
-    g->fillRectf(Graphics::FillRectOptions{.x=left, .y=y+h*.61f, .width=badge, .height=h*.104f, .cornerRadius=h*.052f});
-    drawCell(bold, fmt::format("* {:.2f}", stars), left+badge*.12f, y+h*.662f, badge*.8f, h*.056f, rgb(0x161920));
-    drawCell(font, fmt::format("{}   mapped by {}", difficulty, creator), left+badge+pad*.5f, y+h*.662f,
-             available-badge-pad*.5f, h*.063f, Colors::WHITE);
+    // Screen-space vertices keep the slope identical on DX11, GL and Vulkan.
+    const float taper = std::min(.19f * h, .30f * w);
+    const auto rightEdge = [&](float localY) { return x + w - taper * localY / h; };
+    const float radius = std::min(h * .053f, (w - taper) * .25f);
+    const vec2 bend{rightEdge(h), y + h};
+    const vec2 beforeBend{rightEdge(h - radius), y + h - radius};
+    const vec2 afterBend{bend.x - radius, bend.y};
+    const auto panel = [&](float top, Color color) {
+        auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
+        const vec2 anchor{x, y + top};
+        const auto vertex = [&](vec2 point) {
+            vao->addVertex(point.x, point.y, 0.f);
+            vao->addColor(color);
+        };
+        vec2 last{rightEdge(top), y + top};
+        const auto append = [&](vec2 point) {
+            vertex(anchor);
+            vertex(last);
+            vertex(point);
+            last = point;
+        };
+        append(beforeBend);
+        for(int i = 1; i <= 6; ++i) {
+            const float t = static_cast<float>(i) / 6.f, a = 1.f - t;
+            append(beforeBend * (a * a) + bend * (2.f * a * t) + afterBend * (t * t));
+        }
+        append(vec2(x, y + h));
+        g->drawVAO(vao.get());
+    };
+    panel(-1.f, rgba(0x28272D, .91f));
+    panel(split, rgba(0x202426, .94f));
+    drawCell(font, title, left, y + h * .238f, available, h * .109f, Colors::WHITE);
+    drawCell(semi, artist, left, y + h * .366f, available, h * .064f, rgb(0xF2F1F1));
+    const auto metric = [&](char32_t icon, std::string_view text, float mx, float mw) {
+        const std::string glyph = UniString::to_utf8(std::u32string_view{&icon, 1});
+        drawCell(osu->getFontIcons(), glyph, mx, y + h * .497f, h * .064f, h * .057f, rgb(0xCCD8DB));
+        drawCell(semi, text, mx + h * .077f, y + h * .497f, mw - h * .077f, h * .061f, rgb(0xCCD8DB));
+    };
+    metric(Icons::CIRCLE, timing, left, h * .37f);
+    metric(Icons::TACHOMETER, bpm, left + h * .41f, available - h * .41f);
+    const float badge = h * .26f, badgeH = h * .094f;
+    drawRoundedSheared(left, y + h * .623f, badge, badgeH, badgeH * .5f, 0.f, accent);
+    drawCell(semi, fmt::format("* {:.2f}", stars), left + badge * .14f, y + h * .67f, badge * .76f,
+             h * .054f, rgb(0x17171B));
+    drawCell(font, fmt::format("{} mapped by {}", difficulty, creator), left + badge + h * .032f,
+             y + h * .67f, available - badge - h * .04f, h * .058f, accent);
     const float col = available / 7.25f;
     const auto stat = [&](int index, const char *label, float value, float fraction) {
-        const float sx = left + col*(index + (index >= 3 ? .25f : 0.f));
-        g->setColor(rgb(0x101516));
-        g->fillRectf(sx, y+h*.765f, col*.9f, 2.f);
+        const float sx = left + col * (index + (index >= 3 ? .25f : 0.f));
+        g->setColor(rgb(0x111719));
+        g->fillRectf(sx, y + h * .782f, col * .90f, 1.5f);
         g->setColor(accent);
-        g->fillRectf(sx, y+h*.765f, col*.9f*std::clamp(fraction,0.f,1.f), 2.f);
-        drawCell(font, label, sx, y+h*.831f, col*.94f, h*.048f, rgb(0xCBDCDF));
-        drawCell(font, fmt::format("{:.4g}", value), sx, y+h*.913f, col*.94f, h*.056f, Colors::WHITE);
+        g->fillRectf(sx, y + h * .782f, col * .90f * std::clamp(fraction, 0.f, 1.f), 1.5f);
+        drawCell(semi, label, sx, y + h * .834f, col * .95f, h * .049f, rgb(0xD3E0E4));
+        drawCell(font, fmt::format("{:.4g}", value), sx, y + h * .911f, col * .95f, h * .052f, Colors::WHITE);
     };
     const float objects = std::max(1, circles + sliders + spinners);
-    stat(0, "Circles", circles, circles/objects);
-    stat(1, "Sliders", sliders, sliders/objects);
-    stat(2, "Spinners", spinners, spinners/objects);
-    stat(3, "Circle Size", cs, cs/10.f);
-    stat(4, "Approach Rate", ar, ar/10.f);
-    stat(5, "Accuracy", od, od/10.f);
-    stat(6, "HP Drain", hp, hp/10.f);
+    stat(0, "Circles", circles, circles / objects);
+    stat(1, "Sliders", sliders, sliders / objects);
+    stat(2, "Spinners", spinners, spinners / objects);
+    stat(3, "Circle Size", cs, cs / 10.f);
+    stat(4, "Approach Rate", ar, ar / 10.f);
+    stat(5, "Accuracy", od, od / 10.f);
+    stat(6, "HP Drain", hp, hp / 10.f);
+}
+
+inline void drawCarouselArtwork(float x, float y, float w, float h, float radius, float shear,
+                                const Image *art, bool selected, bool hovered, const Color *outline = nullptr) {
+    // Native textured geometry keeps artwork independent of the optional SDF shader and its sampler binding.
+    const float ratio = (w / h) / (static_cast<float>(art->getWidth()) / art->getHeight());
+    const float cropU = std::min(1.f, ratio), cropV = std::min(1.f, 1.f / ratio);
+    const float r = std::min(radius, std::min(w, h) * .5f);
+    constexpr int segments = 4;
+    constexpr float quarterTurn = 1.57079632679f;
+    auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
+    const auto vertex = [&](vec2 p) {
+        const float u = p.x / w;
+        const float v = p.y / h;
+        const float dark = selected ? .51f : .40f;
+        const float light = selected ? .97f : (hovered ? .90f : .79f);
+        const float luma = dark + (light - dark) * u;
+        vao->addVertex(x + p.x + shear * p.y, y + p.y, 0.f);
+        vao->addColor(rgb(luma, luma, luma));
+        vao->addTexcoord(.5f + (u - .5f) * cropU, .5f + (v - .5f) * cropV);
+    };
+    const auto edge = [&](int i, float expansion = 0.f) {
+        // A shared corner center keeps the artwork and outline on the exact same contour.
+        const vec2 centers[]{{w - r, r}, {w - r, h - r}, {r, h - r}, {r, r}};
+        const int corner = i / (segments + 1);
+        const float angle = (corner - 1 + static_cast<float>(i % (segments + 1)) / segments) * quarterTurn;
+        return centers[corner] + vec2(std::cos(angle), std::sin(angle)) * (r + expansion);
+    };
+    constexpr int count = 4 * (segments + 1);
+    for(int i = 0; i < count; ++i) {
+        vertex(vec2(w * .5f, h * .5f));
+        vertex(edge(i));
+        vertex(edge((i + 1) % count));
+    }
+    art->bind();
+    g->drawVAO(vao.get());
+    art->unbind();
+    if(outline) {
+        auto ring = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
+        const auto ringVertex = [&](vec2 p) {
+            ring->addVertex(x + p.x + shear * p.y, y + p.y, 0.f);
+            ring->addColor(*outline);
+        };
+        for(int i = 0; i < count; ++i) {
+            const int next = (i + 1) % count;
+            ringVertex(edge(i));
+            ringVertex(edge(i, 1.f));
+            ringVertex(edge(next, 1.f));
+            ringVertex(edge(i));
+            ringVertex(edge(next, 1.f));
+            ringVertex(edge(next));
+        }
+        g->drawVAO(ring.get());
+    }
 }
 
 inline void drawCarouselCard(float x, float y, float w, float h, bool hovered, bool selected, double stars,
-                             bool isDifficulty) {
-    const Color accent = Lazer::OsuColour::ForStarDifficulty(stars);
-    g->setColor(isDifficulty ? (selected ? rgb(0x56506B) : rgb(0x34303E)) : rgba(0x0E121A, hovered ? .33f : .55f));
-    g->fillRectf(Graphics::FillRectOptions{.x=x, .y=y+1, .width=w, .height=h-2, .cornerRadius=h*.11f});
-    if(selected || isDifficulty) {
-        g->setColor(isDifficulty ? accent : Colors::WHITE);
-        g->fillRectf(x, y+2, selected ? 10.f : 4.f, h-4);
-        if(selected) {
-            g->fillRectf(x+4, y+1, w-4, 2.f);
-            g->fillRectf(x+4, y+h-3, w-4, 2.f);
+                             bool isDifficulty, const Image *tex = nullptr, bool emphasizeArtwork = false) {
+    if(w <= 0.f || h <= 0.f) return;
+    constexpr float cardShear = .075f;
+    const float dpi = Osu::getUIScale();
+    const float radius = std::min(7.f * dpi, h * .13f);
+    const Color accent = selected ? rgb(0xEAE0F5) : Lazer::OsuColour::ForStarDifficulty(stars);
+    const bool hasArtwork = tex && tex->isReady() && tex->getWidth() > 0 && tex->getHeight() > 0;
+    const bool useArtworkOutline = selected && !isDifficulty && hasArtwork;
+    if(selected && !useArtworkOutline) {
+        const float outline = isDifficulty ? std::clamp(2.f * dpi, 1.f, 2.25f) : 1.f;
+        drawRoundedSheared(x - outline, y - outline, w + 2.f * outline, h + 2.f * outline,
+                           radius + outline, cardShear, accent);
+    }
+    if(hasArtwork) {
+        drawCarouselArtwork(x, y, w, h, radius, cardShear, tex, selected || emphasizeArtwork, hovered,
+                            useArtworkOutline ? &accent : nullptr);
+    } else {
+        const Color fill = isDifficulty ? (selected ? rgb(0x51485F) : (hovered ? rgb(0x494059) : rgb(0x383344)))
+                                        : (selected ? rgb(0x354B56) : (hovered ? rgb(0x394650) : rgb(0x303A42)));
+        drawRoundedSheared(x, y, w, h, radius, cardShear, fill);
+    }
+    if(isDifficulty && w > 4.f * h) {
+        // Small outline triangles stay inside the text-free right edge and never compete with the star badge.
+        g->setColor(rgba(0xD9BDF9, selected ? 0x2B : 0x21));
+        for(int i = 0; i < 3; ++i) {
+            const float cx = std::min(x + w, static_cast<float>(osu->getVirtScreenWidth())) - h * (.50f + i * .66f);
+            const float cy = y + h * (.40f + .16f * (i % 2));
+            const float a = h * (.18f + .035f * i);
+            g->drawLine(cx, cy - a, cx + a, cy + a);
+            g->drawLine(cx + a, cy + a, cx - a, cy + a);
+            g->drawLine(cx - a, cy + a, cx, cy - a);
+        }
+    }
+    if(isDifficulty) {
+        const float pad = std::min(4.f * dpi, h * .08f);
+        const float railW = std::min((selected ? 4.f : 2.f) * dpi, h * .06f);
+        drawRoundedSheared(x + pad + cardShear * pad, y + pad, railW, h - pad * 2.f, railW * .5f,
+                          cardShear, accent);
+        if(selected && h >= 35.f) {
+            const float cx = x + .17f * h, cy = y + .5f * h, a = std::min(.045f * h, 4.f * dpi);
+            g->setColor(Colors::WHITE);
+            g->drawLine(cx - a, cy - a, cx + a, cy);
+            g->drawLine(cx + a, cy, cx - a, cy + a);
         }
     }
 }
 
 inline void drawMapText(vec2 pos, vec2 size, std::string_view title, std::string_view artist,
                         std::string_view difficulty, std::string_view creator, float stars, bool nested) {
-    const float h = size.y, x = pos.x + .32f*h;
-    const float w = std::min(size.x, osu->getVirtScreenWidth()-pos.x) - .65f*h;
-    auto *bold = osu->getSongBrowserFontBold();
-    auto *body = osu->getSongBrowserFont();
-    drawCell(bold, nested ? difficulty : title, x, pos.y+h*.25f, w, h*.215f, Colors::WHITE);
-    if(!nested) drawCell(body, artist, x, pos.y+h*.53f, w, h*.16f, Colors::WHITE);
-    const float cy = pos.y + h*(nested ? .65f : .8f);
+    const float h = size.y;
+    const float x = pos.x + .28f * h;
+    const float w = std::min(pos.x + size.x, static_cast<float>(osu->getVirtScreenWidth())) - x - .24f * h;
+    if(w <= 0.f || h <= 0.f) return;
+    auto *bold = osu->getLazerFontBold();
+    auto *body = osu->getLazerFont();
+    drawCell(bold, nested ? difficulty : title, x, pos.y + h * (nested ? .32f : .27f), w,
+             h * (nested ? .31f : .245f), Colors::WHITE);
+    if(!nested) drawCell(body, artist, x, pos.y + h * .54f, w, h * .17f, rgb(0xE2E9EE));
+
+    const float cy = pos.y + h * (nested ? .71f : .79f);
+    float detailX = x;
     if(stars > 0.f) {
-        g->setColor(Lazer::OsuColour::ForStarDifficulty(stars));
-        g->fillRectf(Graphics::FillRectOptions{.x=x, .y=cy-h*.106f, .width=h*.82f, .height=h*.212f, .cornerRadius=h*.1f});
-        drawCell(bold, fmt::format("* {:.2f}",stars), x+h*.07f, cy, h*.7f, h*.13f, rgb(0x131820));
+        const float badgeW = std::min(h * (nested ? .94f : .72f), w);
+        const float badgeH = h * (nested ? .29f : .23f);
+        const Color accent = Lazer::OsuColour::ForStarDifficulty(stars);
+        const bool darkText = accent.r * 3 + accent.g * 6 + accent.b > 1400;
+        g->setColor(accent);
+        g->fillRectf(Graphics::FillRectOptions{.x = x, .y = cy - badgeH * .5f, .width = badgeW, .height = badgeH,
+                                              .cornerRadius = badgeH * .35f});
+        drawCell(bold, fmt::format("* {:.2f}", stars), x + badgeW * .10f, cy, badgeW * .80f, badgeH * .64f,
+                 darkText ? rgb(0x151920) : Colors::WHITE);
+        detailX += badgeW + h * .12f;
     }
-    drawCell(body, nested ? fmt::format("mapped by {}",creator) : std::string(difficulty),
-             x+h*.91f, cy, w-h*.91f, h*.14f, rgb(0xE1DBEB));
+    if(!nested) {
+        drawCell(body, difficulty, detailX, cy, x + w - detailX, h * .17f, rgb(0xD2DDE4));
+    } else if(!creator.empty()) {
+        drawCell(body, fmt::format("mapped by {}", creator), detailX, cy, x + w - detailX, h * .22f, rgb(0xE0DCEA));
+    }
 }
 
 inline Color gradeColor(std::string_view grade) {
@@ -192,23 +347,248 @@ inline void drawScoreCard(McFont* font, float x, float y, float w, float h, bool
     }
 }
 
+// ScreenFooter background: a single Background5 box, full width.
 inline void drawFooterBar(float screenWidth, float screenHeight) {
+    Lazer::OverlayColourProvider cp{Lazer::OverlayColourScheme::Blue};
     const float y = screenHeight - FOOTER_HEIGHT;
-    g->setColor(footerBg());
+    g->setColor(cp.Background5());
     g->fillRectf(0.0f, y, screenWidth, FOOTER_HEIGHT);
-    g->setColor(rgba(0xFFFFFF, 0.10f));
-    g->fillRectf(0.0f, y, screenWidth, 1.0f);
 }
 
-inline void drawFooterButton(McFont* font, std::string_view label, float x, float y, float w, float h, Color accent,
-                             bool hovered) {
-    const bool back = label == "Back";
-    const Color fill = back ? (hovered ? rgb(0xFA58B9) : rgb(0xDB309B)) : (hovered ? rgb(0x53646B) : rgb(0x364349));
-    drawShearedParallelogram(x, y + 4.0f, w, h - 8.0f, 8.0f, fill);
-    const float scale = std::min(h*.24f / font->getHeight(), (w-10.f)/std::max(1.f,font->getStringWidth(label)));
-    drawScaledText(font, label, x+4.f+(w-font->getStringWidth(label)*scale)*.5f,
-                   y+(h-font->getHeight()*scale)*.5f, scale, Colors::WHITE);
-    if(!back) drawShearedParallelogram(x, y+h-7.f, w, 3.f, 1.f, accent);
+// Color4.Lighten: blend toward white.
+inline Color lighten(Color c, float f) {
+    const auto mix = [f](float v) { return v + (1.f - v) * f; };
+    const auto byte = [](float v) { return static_cast<u8>(v * 255.f + 0.5f); };
+    return rgb(byte(mix(c.Rf())), byte(mix(c.Gf())), byte(mix(c.Bf())));
+}
+
+// Sheared slab: bottom edge shifted right by SHEAR_X * h (framework shear, mirrored through the helper).
+inline void drawShearedSlab(float x, float y, float w, float h, Color fill) {
+    drawShearedParallelogram(x + SHEAR_X * h, y, w, h, -SHEAR_X * h, fill);
+}
+
+// Rounded + sheared slab with optional soft shadow, via the roundedshear SDF shader.
+inline void drawRoundedSheared(float x, float y, float w, float h, float radius, float shear, Color fill,
+                               float shadow, Color tint, float tintAmt, float tintAxis, const Image *tex,
+                               float grad) {
+    if(w <= 0.f || h <= 0.f) return;
+    auto *shader = resourceManager->createShaderAuto("roundedshear");
+    if(!shader || !shader->isReady()) {
+        drawShearedParallelogram(x + shear * h, y, w, h, -shear * h, fill);
+        return;
+    }
+    const float pad = shadow;
+    const float padX = std::abs(shear) * h + pad;
+    const float padY = pad;
+    const McRect bounds{x - padX, y - padY, w + 2.f * padX, h + 2.f * padY};
+    const vec2 mn = g->getSmoothClipMin(bounds);
+    const vec2 sz = bounds.getSize();
+    shader->enable();
+    shader->setUniform2f("rect_min", mn.x, mn.y);
+    shader->setUniform2f("rect_max", mn.x + sz.x, mn.y + sz.y);
+    shader->setUniform2f("u_size", sz.x, sz.y);
+    shader->setUniform2f("u_inset", padX, padY);
+    shader->setUniform1f("u_radius", radius);
+    shader->setUniform1f("u_shear", shear);
+    shader->setUniform1f("u_shadow", pad > 0.f ? 1.f : 0.f);
+    shader->setUniform1f("u_tex", 0.f);
+    shader->setUniform3f("u_tint", tint.Rf(), tint.Gf(), tint.Bf());
+    shader->setUniform1f("u_tintAmt", tintAmt);
+    shader->setUniform1f("u_tintAxis", tintAxis);
+    shader->setUniform1f("u_grad", grad);
+    if(tex) {
+        tex->bind();
+        shader->setUniform1f("u_tex", 1.f);
+    }
+    shader->setUniform4f("col", fill);
+    shader->setMVP(g->getMVP());
+    float u0 = 0.f, u1 = 1.f, v0 = 0.f, v1 = 1.f;
+    if(tex && tex->getWidth() > 0 && tex->getHeight() > 0) {
+        // Map UVs through the unpadded card, with a centered cover crop instead of a stretched thumbnail.
+        const float artAspect = static_cast<float>(tex->getWidth()) / tex->getHeight();
+        const float cardAspect = w / h;
+        const float cropX = std::min(1.f, cardAspect / artAspect);
+        const float cropY = std::min(1.f, artAspect / cardAspect);
+        const float midX = (w + shear * h) * .5f;
+        u0 = .5f + (-padX - midX) / w * cropX;
+        u1 = .5f + (w + padX - midX) / w * cropX;
+        v0 = .5f + (-padY / h - .5f) * cropY;
+        v1 = .5f + ((h + padY) / h - .5f) * cropY;
+    }
+    auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLE_STRIP);
+    vao->addVertex(bounds.getX(), bounds.getY(), 0.0f);
+    vao->addColor(Colors::WHITE);
+    vao->addTexcoord(u0, v0);
+    vao->addVertex(bounds.getX(), bounds.getY() + sz.y, 0.0f);
+    vao->addColor(Colors::WHITE);
+    vao->addTexcoord(u0, v1);
+    vao->addVertex(bounds.getX() + sz.x, bounds.getY(), 0.0f);
+    vao->addColor(Colors::WHITE);
+    vao->addTexcoord(u1, v0);
+    vao->addVertex(bounds.getX() + sz.x, bounds.getY() + sz.y, 0.0f);
+    vao->addColor(Colors::WHITE);
+    vao->addTexcoord(u1, v1);
+    g->drawVAO(vao.get());
+    shader->disable();
+}
+
+// ScreenBackButton: ShearedButton 240x50, #DE31AE fill with #FF86DD 2px border, chevron-left + "Back".
+inline void drawBackButton(McFont* font, float x, float y, float w, float h, bool hovered) {
+    Color dark = rgb(0xDE31AE), light = rgb(0xFF86DD);
+    if(hovered) {
+        dark = lighten(dark, .2f);
+        light = lighten(light, .2f);
+    }
+    drawRoundedSheared(x, y, w, h, 7.f, SHEAR_X, light);
+    drawRoundedSheared(x + 2.f, y + 2.f, w - 4.f, h - 4.f, 5.f, SHEAR_X, dark);
+    const float dpi = Osu::getUIScale();
+    const std::string glyph = UniString::to_utf8(std::u32string_view{&Icons::CHEVRON_LEFT, 1});
+    const float iw = 17.f * dpi;
+    const float tw = font->getStringWidth("Back") * (17.f * dpi / font->getHeight());
+    const float sx = x + w * .5f - (iw + 20.f * dpi + tw) * .5f - 10.f * dpi;
+    drawCell(osu->getFontIcons(), glyph, sx, y + h * .5f, iw, iw, Colors::WHITE);
+    drawCell(font, "Back", sx + iw + 20.f * dpi, y + h * .5f, tw, 17.f * dpi, Colors::WHITE);
+}
+
+// ScreenFooterButton: 116x75 sheared slab, Background3 (lightened on hover), icon over label, accent bar.
+inline void drawFooterSlabButton(McFont* font, McFont* iconFont, std::u32string_view glyph, std::string_view label,
+                                 Color accent, float x, float y, float w, float h, bool hovered) {
+    Lazer::OverlayColourProvider cp{Lazer::OverlayColourScheme::Blue};
+    Color bg = cp.Background3();
+    if(hovered) bg = lighten(bg, .2f);
+    drawRoundedSheared(x, y, w, h, 10.f, SHEAR_X, bg, 0.f, accent, 1.f);
+    const float dpi = Osu::getUIScale();
+    const std::string gstr = UniString::to_utf8(glyph);
+    const float sIcon = x + w * .5f + SHEAR_X * (18.f * dpi);
+    const float sLbl = sIcon;
+    drawCell(iconFont, gstr, sIcon - 8.f * dpi, y + 18.f * dpi, 16.f * dpi, 16.f * dpi, accent);
+    const float lscale = (16.f * dpi) / font->getHeight();
+    drawCell(font, label, sLbl - font->getStringWidth(label) * lscale * .5f, y + 43.f * dpi, w * .76f, 16.f * dpi,
+             cp.Content1());
+    g->setColor(accent);
+    g->fillRectf(Graphics::FillRectOptions{.x = x + w * .5f + SHEAR_X * (h - 12.5f * dpi) - 50.f * dpi,
+                                           .y = y + h - 12.5f * dpi,
+                                           .width = 100.f * dpi, .height = 5.f * dpi, .cornerRadius = 3.f});
+}
+
+// Sheared dropdown/toggle pill: dark translucent slab, dim prefix + bright value + optional chevron.
+inline void drawShearedPill(McFont* font, float x, float y, float w, float h, std::string_view prefix,
+                            std::string_view value, bool hovered, bool chevron = true) {
+    if(!font || w <= 0.f || h <= 0.f) return;
+    const float cut = h * .20f, pad = std::min(h * .36f, w * .10f), cy = y + h * .5f, th = h * .39f;
+    const float innerW = std::max(0.f, w - 2.f * pad);
+    drawRoundedSheared(x, y, w, h, h * .22f, SHEAR_X, (hovered ? rgb(0x2E383A) : rgb(0x202628)));
+    auto *prefixFont = osu->getLazerFontSemi();
+    const float prefixPad = std::min(h * .21f, w * .06f);
+    const float prefixTextW = prefixFont->getStringWidth(prefix) * th / std::max(1.f, prefixFont->getHeight());
+    const float prefixW = prefix.empty() ? 0.f : std::min(w * .49f, prefixTextW + 2.f * prefixPad);
+    if(prefixW > 0.f) {
+        drawRoundedSheared(x, y, prefixW, h, h * .22f, SHEAR_X, (hovered ? rgb(0x495458) : rgb(0x364044)));
+        drawCell(prefixFont, prefix, x + cut * .5f + prefixPad, cy, prefixW - 2.f * prefixPad + .5f, th, Colors::WHITE);
+    }
+    const float iconW = chevron ? std::min(h * .30f, w * .12f) : 0.f;
+    const float valueX = x + cut * .5f + pad + prefixW;
+    drawCell(font, value, valueX, cy, innerW - prefixW - (chevron ? iconW + pad * .55f : 0.f), th, Colors::WHITE);
+    if(chevron) {
+        const std::string glyph = UniString::to_utf8(std::u32string_view{&Icons::CHEVRON_DOWN, 1});
+        drawCell(osu->getFontIcons(), glyph, x + cut * .5f + w - pad - iconW, cy, iconW, iconW, Colors::WHITE);
+    }
+}
+
+inline void drawStarRatingRow(float x, float y, float w, float h, float lo, float hi, bool showConverts,
+                              bool hoverConverts) {
+    if(w <= 0.f || h <= 0.f) return;
+    auto *semi = osu->getLazerFontSemi();
+    const float labelW = std::min(w * .20f, h * 3.0f), convW = std::min(w * .23f, h * 4.35f);
+    const float gap = std::min(h * .18f, w * .018f), knob = std::min(h * 1.12f, w * .085f);
+    const float trackX = x + labelW, trackW = w - labelW - convW - gap;
+    const float cy = y + h * .5f, cut = h * .20f;
+    drawRoundedSheared(x, y, labelW, h, h * .20f, SHEAR_X, rgb(0x333E40));
+    drawCell(semi, "Star Rating", x + h * .45f, cy, labelW - h * .68f, h * .40f, Colors::WHITE);
+    drawRoundedSheared(trackX, y, trackW, h, h * .17f, SHEAR_X, rgb(0x55C5F0));
+    static constexpr Color stops[] = {rgb(0x315780), rgb(0x5EBBA6), rgb(0xADB963), rgb(0xBF6571),
+                                      rgb(0x67548C), rgb(0x353666), rgb(0x252629)};
+    if(trackW > 2.f * knob + 2.f) {
+        const float gx = trackX + knob * .55f, gw = trackW - knob * 1.10f;
+        const float py = y + 1.5f, ph = std::max(0.f, h - 3.f), ps = ph * .20f;
+        auto gradient = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
+        const auto vertex = [&](float vx, float vy, Color col) { gradient->addVertex(vx, vy, 0.f); gradient->addColor(col); };
+        for(int i = 0; i < 6; ++i) {
+            const float a = gx + gw * (i / 6.f), b = gx + gw * ((i + 1) / 6.f);
+            vertex(a + ps, py, stops[i]); vertex(b + ps, py, stops[i + 1]); vertex(b, py + ph, stops[i + 1]);
+            vertex(a + ps, py, stops[i]); vertex(b, py + ph, stops[i + 1]); vertex(a, py + ph, stops[i]);
+        }
+        g->drawVAO(gradient.get());
+    }
+    drawRoundedSheared(trackX + 1.f, y + 1.f, knob, h - 2.f, h * .14f, SHEAR_X, rgb(0x458DE8));
+    drawRoundedSheared(trackX + trackW - knob - 1.f, y + 1.f, knob, h - 2.f, h * .14f, SHEAR_X, rgb(0x35383D));
+    drawCell(semi, fmt::format("{:.1f}", lo), trackX + cut * .55f + knob * .18f, cy, knob * .72f, h * .40f, rgb(0x121B27));
+    const std::string cap = hi >= 99.f ? "\u221E" : fmt::format("{:.1f}", hi);
+    drawCell(semi, cap, trackX + trackW - knob + cut * .55f + knob * .19f, cy, knob * .66f, h * .40f, Colors::WHITE);
+    const float convertX = x + w - convW;
+    drawRoundedSheared(convertX, y, convW, h, h * .21f, SHEAR_X,
+                       (hoverConverts ? rgb(0x90DEF9) : (showConverts ? rgb(0x78D5F7) : rgb(0x65C9EF))));
+    drawCell(osu->getLazerFont(), "Show converts", convertX + h * .61f, cy, convW - h * .86f, h * .38f, rgb(0x18242A));
+}
+
+inline void drawGroupHeader(float x, float y, float w, float h, std::string_view title, int count) {
+    const float dpi = Osu::getUIScale();
+    constexpr float groupShear = .075f;
+    w = std::min(w, osu->getVirtScreenWidth() - x - groupShear * h);
+    if(w <= 0.f || h <= 0.f) return;
+    drawRoundedSheared(x, y, w, h, std::min(7.f * dpi, h * .12f), groupShear, rgb(0x35464C), 1.25f * dpi);
+    const float pad = std::min(5.f * dpi, h * .10f);
+    drawRoundedSheared(x + pad + groupShear * pad, y + pad, 3.f * dpi, h - pad * 2.f, 1.5f * dpi,
+                       groupShear, rgb(0x58D2E6));
+
+    // Quiet geometric detail on the trailing side, clear of the label.
+    if(w > h * 3.f) {
+        auto triangles = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
+        for(int i = 0; i < 3; ++i) {
+            const float px = x + w - h * (2.55f - .49f * i);
+            const float py = y + h * (i % 2 == 0 ? .23f : .39f);
+            const float s = h * .37f;
+            const Color c = rgba(0x89BCBC, i == 1 ? .11f : .07f);
+            for(const vec2 point : {vec2{px, py + s}, vec2{px + s * .53f, py}, vec2{px + s, py + s}}) {
+                triangles->addVertex(point.x, point.y, 0.f);
+                triangles->addColor(c);
+            }
+        }
+        g->drawVAO(triangles.get());
+    }
+
+    const std::string glyph = UniString::to_utf8(std::u32string_view{&Icons::CHEVRON_DOWN, 1});
+    const float cx = x + h * .36f;
+    const float cy = y + h * .5f;
+    const float titleX = x + h * .72f;
+    const float badgeW = std::min(h * .78f, w * .22f);
+    const float badgeH = h * .38f;
+    const float badgeX = x + w - badgeW - h * .22f;
+    drawCell(osu->getFontIcons(), glyph, cx, cy, h * .26f, h * .24f, rgb(0xABD2D8));
+    drawCell(osu->getLazerFontSemi(), title, titleX, cy, badgeX - titleX - h * .16f, h * .34f, Colors::WHITE);
+    if(badgeX > titleX) {
+        g->setColor(rgb(0x26363D));
+        g->fillRectf(Graphics::FillRectOptions{.x = badgeX, .y = cy - badgeH * .5f, .width = badgeW,
+                                              .height = badgeH, .cornerRadius = badgeH * .38f});
+        const std::string label = fmt::format("{:d}", count);
+        auto *font = osu->getLazerFontBold();
+        const float textWidth = font && font->getHeight() > 0.f
+                                    ? std::min(badgeW * .84f, font->getStringWidth(label) * h * .20f / font->getHeight())
+                                    : 0.f;
+        drawCell(font, label, badgeX + (badgeW - textWidth) * .5f, cy, textWidth, h * .20f, rgb(0xDBEDF0));
+    }
+}
+
+inline void drawSearchIconBox(float x, float y, float h) {
+    g->setColor(rgba(0x3A464E, 0.9f));
+    g->fillRectf(Graphics::FillRectOptions{.x=x, .y=y, .width=h, .height=h, .cornerRadius=7.f});
+    const float cx = x + h*.42f, cy = y + h*.42f, r = h*.17f;
+    g->setColor(Colors::WHITE);
+    for(int i = 0; i < 12; ++i) {
+        const float a0 = i * 0.5235988f, a1 = (i + 1) * 0.5235988f;
+        g->drawLine(cx + std::cos(a0)*r, cy + std::sin(a0)*r, cx + std::cos(a1)*r, cy + std::sin(a1)*r);
+    }
+    g->drawLine(cx + r*.72f, cy + r*.72f, cx + r*1.45f, cy + r*1.45f);
 }
 
 }  // namespace Lazer::SongSelectStyle

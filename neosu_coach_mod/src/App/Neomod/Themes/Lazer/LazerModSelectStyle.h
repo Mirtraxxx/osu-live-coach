@@ -7,6 +7,7 @@
 #include "Themes/Lazer/LazerToolbar.h"
 #include "VertexArrayObject.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <string_view>
 
@@ -93,20 +94,27 @@ inline void drawHeader(McFont* font, float screenWidth, float multiplier, float 
 inline void drawCategoryColumnBackdrop(McFont* font, int colIndex, float x, float y, float w, float h, float anim) {
     const Color cat = categoryColor(colIndex);
     g->setColor(Color(cat).setA(0.08f * anim));
-    g->fillRectf(x, y, w, h);
+    g->fillRectf(Graphics::FillRectOptions{.x = x, .y = y, .width = w, .height = h,
+                                          .cornerRadius = std::min(6.f, w * .10f)});
     g->setColor(Color(cat).setA(0.85f * anim));
     g->fillRectf(x, y, w, 3.0f);
     const auto title = categoryTitle(colIndex);
+    if(font == nullptr || w <= 16.f) return;
     const float scale = std::min(.82f, (w - 16.f) / std::max(1.f, font->getStringWidth(title)));
     drawScaledText(font, title, x + 8.f, y + 8.f, scale, Color(cat).setA(anim));
 }
 
 inline void drawCustomisationPanel(McFont* font, float x, float y, float w, float h, float anim) {
+    if(w <= 0.f || h <= 0.f) return;
     g->setColor(Color(customisationCardBg()).setA(0.95f * anim));
-    g->fillRectf(x, y, w, h);
+    g->fillRectf(Graphics::FillRectOptions{.x = x, .y = y, .width = w, .height = h,
+                                          .cornerRadius = std::min(8.f, w * .10f)});
     g->setColor(rgba(0xFF66AB, 0.85f * anim));
-    g->fillRectf(x, y, 4.0f, h);
-    drawScaledText(font, "Mod Customisation", x + 14.0f, y + 10.0f, 0.95f, rgba(0xFFFFFF, anim));
+    g->fillRectf(x, y + 7.f, std::min(4.f, w * .08f), std::max(0.f, h - 14.f));
+    constexpr std::string_view title = "Mod Customisation";
+    if(font == nullptr || w <= 28.f) return;
+    const float scale = std::min(.95f, (w - 28.f) / std::max(1.f, font->getStringWidth(title)));
+    drawScaledText(font, title, x + 14.f, y + 10.f, scale, rgba(0xFFFFFF, anim));
 }
 
 }  // namespace Lazer::ModSelectStyle

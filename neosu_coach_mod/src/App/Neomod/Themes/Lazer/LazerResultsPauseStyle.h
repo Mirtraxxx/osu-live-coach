@@ -297,7 +297,7 @@ inline void drawPauseHeader(McFont *titleFont, McFont *subFont, bool isFail, int
 
     if(subFont) {
         char retryBuf[64];
-        std::snprintf(retryBuf, sizeof(retryBuf), "You have retried %d times", retries);
+        std::snprintf(retryBuf, sizeof(retryBuf), "%d %s", retries, retries == 1 ? "retry" : "retries");
         const float scale = 0.75f;
         const float rw = subFont->getStringWidth(retryBuf) * scale;
         drawScaledText(subFont, retryBuf, (screenW - rw) * 0.5f, topY + 34.0f * dpiScale, scale,
@@ -307,26 +307,29 @@ inline void drawPauseHeader(McFont *titleFont, McFont *subFont, bool isFail, int
 
 inline void drawPauseButton(McFont *font, std::string_view label, float x, float y, float w, float h,
                             Color accent, bool hovered, float alpha, float dpiScale) {
-    // Drop shadow
+    const float radius = std::min(8.0f * dpiScale, h * 0.25f);
     g->setColor(rgba(0x000000, 0.40f * alpha));
-    g->fillRectf(x + 2.0f * dpiScale, y + 4.0f * dpiScale, w, h);
+    g->fillRectf(Graphics::FillRectOptions{.x = x, .y = y + 4.0f * dpiScale, .width = w, .height = h,
+                                          .cornerRadius = radius});
 
     // Base pill body
     Color body = hovered ? rgb(0x322E40) : rgb(0x24212E);
     body.setA(alpha);
     g->setColor(body);
-    g->fillRectf(x, y, w, h);
+    g->fillRectf(Graphics::FillRectOptions{.x = x, .y = y, .width = w, .height = h, .cornerRadius = radius});
 
-    // Left accent bar
+    const float markerW = std::min((hovered ? 6.0f : 4.0f) * dpiScale, w * 0.08f);
     Color bar = accent;
     bar.setA(alpha);
     g->setColor(bar);
-    g->fillRectf(x, y, (hovered ? 10.0f : 6.0f) * dpiScale, h);
+    g->fillRectf(Graphics::FillRectOptions{.x = x + radius, .y = y + h * 0.20f, .width = markerW,
+                                          .height = h * 0.60f, .cornerRadius = markerW * 0.5f});
 
     if(font) {
-        const float scale = 0.85f;
+        const float scale = std::min(0.85f * dpiScale, h * 0.46f / std::max(1.0f, font->getHeight()));
         const float tw = font->getStringWidth(label) * scale;
-        drawScaledText(font, label, x + (w - tw) * 0.5f, y + h * 0.62f, scale, rgba(0xFFFFFF, alpha));
+        const float baseline = y + (h + font->getHeight() * scale) * 0.5f;
+        drawScaledText(font, label, x + (w - tw) * 0.5f, baseline, scale, rgba(0xFFFFFF, alpha));
     }
 }
 

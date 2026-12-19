@@ -50,11 +50,13 @@ inline void drawScaledText(McFont* font, std::string_view text, float x, float y
 }
 
 inline void rounded(float x, float y, float w, float h, Color color, float radius) {
+    if(w <= 0.f || h <= 0.f) return;
     g->setColor(color);
-    g->fillRectf(Graphics::FillRectOptions{.x=x, .y=y, .width=w, .height=h, .cornerRadius=radius});
+    g->fillRectf(Graphics::FillRectOptions{.x = x, .y = y, .width = w, .height = h,
+                                          .cornerRadius = std::min(radius, std::min(w, h) * .5f)});
 }
 
-class MatchButton final : public UIButton {
+class MatchButton : public UIButton {
    public:
     using UIButton::UIButton;
     void draw() override {
@@ -94,10 +96,9 @@ inline void drawLoungeHeader(float w, float /*h*/, float dpiScale) {
 inline void drawRoomCard(float x, float y, float w, float h, bool hasPassword, bool hovered) {
     rounded(x, y, w, h, cardBg(hovered), 10.f * Osu::getUIScale());
 
-    g->setColor(hasPassword ? accentPink() : accentBlue());
-    g->fillRectf(x, y + 8.f, CARD_ACCENT_WIDTH, h - 16.f);
-
-
+    const float unit = Osu::getUIScale();
+    rounded(x + 7.f * unit, y + 9.f * unit, CARD_ACCENT_WIDTH * unit, h - 18.f * unit,
+            hasPassword ? accentPink() : accentBlue(), 2.f * unit);
 }
 
 inline void drawMatchHeader(float w, float /*h*/, float dpiScale, std::string_view roomName,
@@ -116,11 +117,17 @@ inline void drawMatchHeader(float w, float /*h*/, float dpiScale, std::string_vi
     auto *meta = engine->getDefaultFont();
     const float titleScale = 25.f * dpiScale / title->getHeight();
     const float subScale = 15.f * dpiScale / meta->getHeight();
-    const float statusW = meta->getStringWidth(statusText) * subScale;
+    const auto status = meta->ellipsize(std::string(statusText), std::max(1.f, w * .35f - padX) / subScale);
+    const float statusW = meta->getStringWidth(status) * subScale;
     const auto name = title->ellipsize(std::string(roomName.empty() ? "Multiplayer Match" : roomName),
                                        std::max(1.f, w - 3 * padX - statusW) / titleScale);
     drawScaledText(title, name, padX, top + 43.f * dpiScale, titleScale, Colors::WHITE);
-    drawScaledText(meta, statusText, w - padX - statusW, top + 38.f * dpiScale, subScale, accentBlue());
+    if(!status.empty()) {
+        const float pillPad = 12.f * dpiScale;
+        rounded(w - padX - statusW - pillPad, top + 19.f * dpiScale, statusW + pillPad * 2.f,
+                26.f * dpiScale, rgb(0x151A24), 13.f * dpiScale);
+        drawScaledText(meta, status, w - padX - statusW, top + 38.f * dpiScale, subScale, accentBlue());
+    }
 }
 
 inline void drawSlotCard(float x, float y, float w, float h, int stateKind) {
@@ -133,10 +140,8 @@ inline void drawSlotCard(float x, float y, float w, float h, int stateKind) {
         barColor = accentBlue();
     }
 
-    g->setColor(barColor);
-    g->fillRectf(x, y + 8.f, CARD_ACCENT_WIDTH, h - 16.f);
-
-
+    const float unit = Osu::getUIScale();
+    rounded(x + 4.f * unit, y + 8.f * unit, CARD_ACCENT_WIDTH * unit, h - 16.f * unit, barColor, 2.f * unit);
 }
 
 }  // namespace Lazer::MultiplayerStyle

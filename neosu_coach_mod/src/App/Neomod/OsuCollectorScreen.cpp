@@ -50,6 +50,19 @@ constexpr Color ACCENT{rgb(0x38bdf8)};
 constexpr Color ACCENT_PINK{rgb(0xec4899)};
 constexpr Color ACCENT_GREEN{rgb(0x22c55e)};
 constexpr Color ACCENT_RED{rgb(0xef4444)};
+constexpr Color LAZER_PANEL_BG{rgb(0x282332)};
+constexpr Color LAZER_PANEL_HOVER{rgb(0x372D44)};
+constexpr Color LAZER_PANEL_BORDER{rgb(0x3F354C)};
+
+McFont *collectorBodyFont() {
+    auto *font = ThemeManager::isLazer() ? osu->getLazerFont() : nullptr;
+    return font ? font : engine->getDefaultFont();
+}
+
+McFont *collectorHeadingFont() {
+    auto *font = ThemeManager::isLazer() ? osu->getLazerFontSemi() : nullptr;
+    return font ? font : osu->getSubTitleFont();
+}
 
 constexpr std::array<Color, 10> STAR_COLORS = {{
     rgb(0x66FF91),  // 1*
@@ -236,13 +249,15 @@ class OsuCollectorCardButton final : public CBaseUIButton {
         const int radius = static_cast<int>(std::round(8.f * scale));
         const bool hovered = this->isMouseInside() && this->isEnabled();
 
-        g->setColor(hovered ? CARD_HOVER_BG : PANEL_BG);
+        const bool lazer = ThemeManager::isLazer();
+        g->setColor(lazer ? (hovered ? LAZER_PANEL_HOVER : LAZER_PANEL_BG) : (hovered ? CARD_HOVER_BG : PANEL_BG));
         g->fillRoundedRect(pos, size, radius);
 
-        g->setColor(hovered ? rgba(56, 189, 248, 190) : BORDER_COL);
+        g->setColor(lazer ? (hovered ? rgb(0xCE78AB) : LAZER_PANEL_BORDER)
+                          : (hovered ? rgba(56, 189, 248, 190) : BORDER_COL));
         g->drawRoundedRect(pos, size, radius);
 
-        McFont *bodyFont = engine->getDefaultFont();
+        McFont *bodyFont = collectorBodyFont();
         if(bodyFont == nullptr) return;
 
         const f32 padX = std::round(12.f * scale);
@@ -341,7 +356,7 @@ class OsuCollectorCardButton final : public CBaseUIButton {
     }
 
     [[nodiscard]] bool isMouseInMergePill() const {
-        McFont *bodyFont = engine->getDefaultFont();
+        McFont *bodyFont = collectorBodyFont();
         if(bodyFont == nullptr) return false;
         const vec2 pos = this->getPos();
         const vec2 size = this->getSize();
@@ -385,12 +400,14 @@ class OsuCollectorBeatmapRow final : public CBaseUIButton {
         const int radius = static_cast<int>(std::round(6.f * scale));
         const bool hovered = this->isMouseInside() && this->isEnabled();
 
-        g->setColor(hovered ? CARD_HOVER_BG : PANEL_BG);
+        const bool lazer = ThemeManager::isLazer();
+        g->setColor(lazer ? (hovered ? LAZER_PANEL_HOVER : LAZER_PANEL_BG) : (hovered ? CARD_HOVER_BG : PANEL_BG));
         g->fillRoundedRect(pos, size, radius);
-        g->setColor(hovered ? rgba(56, 189, 248, 170) : BORDER_COL);
+        g->setColor(lazer ? (hovered ? rgb(0xCE78AB) : LAZER_PANEL_BORDER)
+                          : (hovered ? rgba(56, 189, 248, 170) : BORDER_COL));
         g->drawRoundedRect(pos, size, radius);
 
-        McFont *bodyFont = engine->getDefaultFont();
+        McFont *bodyFont = collectorBodyFont();
         if(bodyFont == nullptr) return;
 
         const f32 padX = std::round(12.f * scale);
@@ -1331,7 +1348,8 @@ void OsuCollectorScreen::updateLayout() {
     const OsuCollector::LayoutMetrics m = OsuCollector::computeLayout(size.x, size.y, scale);
     this->setSize(size);
 
-    McFont *subTitleFont = osu->getSubTitleFont();
+    McFont *subTitleFont = collectorHeadingFont();
+    if(subTitleFont) this->titleLabel->setFont(subTitleFont);
     const f32 measuredBrandW = subTitleFont != nullptr ? subTitleFont->getStringWidth(_("osu!Collector")) + std::round(24.f * scale)
                                                        : std::round(170.f * scale);
     const f32 brandW = std::round(std::clamp(measuredBrandW, 150.f * scale, 230.f * scale));
@@ -1485,23 +1503,26 @@ void OsuCollectorScreen::draw() {
     g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = topOffset + headerH - 1.f, .width = size.x, .height = 1.f});
 
     if(this->viewMode == ViewMode::DETAIL) {
-        McFont *titleFont = osu->getSubTitleFont();
-        McFont *bodyFont = engine->getDefaultFont();
+        McFont *titleFont = collectorHeadingFont();
+        McFont *bodyFont = collectorBodyFont();
         if(titleFont != nullptr && bodyFont != nullptr) {
             const f32 detailBackW = std::round(std::clamp(m.maxW * 0.16f, 175.f * scale, 240.f * scale));
             const f32 titleX = m.padX + detailBackW + m.gap * 2.f;
-            const std::string title = OsuCollector::truncateAscii(this->activeSummary.name, 64);
+            const std::string likesText = tformat("{} likes", this->activeSummary.favourites);
+            const f32 likesW = bodyFont->getStringWidth(likesText) + std::round(18.f * scale);
+            const f32 likesX = m.padX + m.maxW - likesW;
+            const std::string shortName = OsuCollector::truncateAscii(this->activeSummary.name, 64);
+            const std::string title = ThemeManager::isLazer()
+                                          ? truncateToWidth(titleFont, shortName, std::max(0.f, likesX - titleX - m.gap))
+                                          : shortName;
             g->setColor(TEXT_MAIN);
             g->pushTransform();
-            g->translate(titleX, std::round((headerH + titleFont->getHeight() * 0.7f) * 0.5f));
+            g->translate(titleX, topOffset + std::round((headerH + titleFont->getHeight() * 0.7f) * 0.5f));
             g->drawString(titleFont, title);
             g->popTransform();
 
-            const std::string likesText = tformat("{} likes", this->activeSummary.favourites);
-            const f32 likesW = bodyFont->getStringWidth(likesText) + std::round(18.f * scale);
             const f32 pillH = std::round(24.f * scale);
-            const f32 likesX = m.padX + m.maxW - likesW;
-            const f32 likesY = std::round((headerH - pillH) * 0.5f);
+            const f32 likesY = topOffset + std::round((headerH - pillH) * 0.5f);
             g->setColor(rgba(236, 72, 153, 38));
             g->fillRoundedRect(static_cast<int>(likesX), static_cast<int>(likesY), static_cast<int>(likesW),
                                static_cast<int>(pillH), static_cast<int>(pillH * 0.5f));
@@ -1512,12 +1533,12 @@ void OsuCollectorScreen::draw() {
             g->popTransform();
 
             // Summary & Actions card (2-column split)
-            const f32 summaryCardY = m.headerH + std::round(12.f * scale);
+            const f32 summaryCardY = topOffset + m.headerH + std::round(12.f * scale);
             const f32 summaryCardH = std::round(144.f * scale);
-            g->setColor(PANEL_BG);
+            g->setColor(ThemeManager::isLazer() ? LAZER_PANEL_BG : PANEL_BG);
             g->fillRoundedRect(static_cast<int>(m.padX), static_cast<int>(summaryCardY), static_cast<int>(m.maxW),
                                static_cast<int>(summaryCardH), static_cast<int>(std::round(8.f * scale)));
-            g->setColor(BORDER_COL);
+            g->setColor(ThemeManager::isLazer() ? LAZER_PANEL_BORDER : BORDER_COL);
             g->drawRoundedRect(static_cast<int>(m.padX), static_cast<int>(summaryCardY), static_cast<int>(m.maxW),
                                static_cast<int>(summaryCardH), static_cast<int>(std::round(8.f * scale)));
 

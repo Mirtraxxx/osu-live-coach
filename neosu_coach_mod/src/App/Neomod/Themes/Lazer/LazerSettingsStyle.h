@@ -27,7 +27,9 @@ inline float getHeaderHeight(float dpiScale) {
 }
 
 inline float getPanelWidth(float dpiScale, float screenW) {
-    return std::clamp(PANEL_WIDTH_BASE * dpiScale, 480.0f, screenW * 0.52f);
+    const float available = std::max(0.0f, screenW - getSidebarWidth(dpiScale));
+    const float upper = std::min(available, std::max(screenW * 0.52f, std::min(available, 320.0f * dpiScale)));
+    return std::clamp(PANEL_WIDTH_BASE * dpiScale, std::min(480.0f, upper), upper);
 }
 
 inline void drawBackdropScrim(float anim, float screenW, float screenH) {
@@ -100,23 +102,29 @@ inline void drawHeader(float x, float y, float w, float h, float dpiScale, std::
     // Search bar pill
     const float pillX = x + padX;
     const float pillY = y + h - 38.0f * dpiScale;
-    const float pillW = std::max(40.0f, w - padX * 2.0f);
+    const float pillW = std::max(0.0f, w - padX * 2.0f);
     const float pillH = 28.0f * dpiScale;
 
-    g->setColor(rgb(0x15131A));
-    g->fillRectf(pillX, pillY, pillW, pillH);
-
     const bool hasQuery = !searchQuery.empty();
-    g->setColor(hasQuery ? rgba(0xFF66AB, 0.55f) : rgba(0xFFFFFF, 0.12f));
-    g->drawRectf(pillX, pillY, pillW, pillH);
+    if(pillW <= 2.0f || pillH <= 2.0f) return;
+    const float radius = std::min({8.0f * dpiScale, pillW * 0.5f, pillH * 0.5f});
+    g->setColor(hasQuery ? rgb(0x784359) : rgb(0x433F49));
+    g->fillRectf(Graphics::FillRectOptions{.x = pillX, .y = pillY, .width = pillW, .height = pillH,
+                                          .cornerRadius = radius});
+    g->setColor(rgb(0x15131A));
+    g->fillRectf(Graphics::FillRectOptions{.x = pillX + 1.0f, .y = pillY + 1.0f, .width = pillW - 2.0f,
+                                          .height = pillH - 2.0f, .cornerRadius = std::max(0.0f, radius - 1.0f)});
 
     if(subFont != nullptr) {
-        const float queryScale = 0.78f * dpiScale;
-        g->setColor(hasQuery ? rgb(0xFFFFFF) : rgb(0x7E7690));
-        const std::string display = hasQuery ? std::string(searchQuery) : std::string("type to search...");
+        const std::string_view display = hasQuery ? searchQuery : "type to search...";
+        const float textPad = 10.0f * dpiScale;
+        const float queryScale = std::min(0.78f * dpiScale, (pillW - 2.0f * textPad) /
+                                                           std::max(1.0f, subFont->getStringWidth(display)));
+        if(queryScale <= 0.0f) return;
+        g->setColor(hasQuery ? rgb(0xFFFFFF) : rgb(0xA39AB2));
         g->pushTransform();
         g->scale(queryScale, queryScale);
-        g->translate(pillX + 10.0f * dpiScale, pillY + (pillH + subFont->getHeight() * queryScale) * 0.5f - 1.0f);
+        g->translate(pillX + textPad, pillY + (pillH + subFont->getHeight() * queryScale) * 0.5f - 1.0f);
         g->drawString(subFont, display);
         g->popTransform();
     }
