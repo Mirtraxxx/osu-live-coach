@@ -362,6 +362,86 @@ CoachLiveSnapshot CoachLiveTelemetry::snapshot(u32 k1Count, u32 k2Count, f32 ur)
 
 namespace CoachAnalyzer {
 
+std::vector<CoachKiaiSection> extractKiaiSections(const neomod::Primitives::TimingPoints &timingPoints,
+                                                   u32 mapLengthMS, u32 mergeGapMS, u32 minDurationMS) {
+    std::vector<CoachKiaiSection> merged;
+    if(timingPoints.empty() || mapLengthMS == 0) return merged;
+
+    struct KiaiTransition {
+        f64 timeMS;
+        bool active;
+    };
+    std::vector<KiaiTransition> transitions;
+    transitions.reserve(timingPoints.size());
+    for(uSz i = 0; i < timingPoints.size();) {
+        const f64 timeMS = timingPoints[i].offset;
+        bool active = timingPoints[i].kiai;
+        uSz next = i + 1;
+        while(next < timingPoints.size() && timingPoints[next].offset == timeMS) {
+            active = timingPoints[next].kiai;
+            ++next;
+        }
+        // TimingPoints is in map order, so retaining the last point at a timestamp makes
+        // simultaneous on/off transitions deterministic and matches the map's own rules.
+        transitions.push_back({timeMS, active});
+        i = next;
+    }
+
+    const auto clampTime = [mapLengthMS](f64 timeMS) -> u32 {
+        if(timeMS <= 0.0) return 0;
+        if(timeMS >= static_cast<f64>(mapLengthMS)) return mapLengthMS;
+        return static_cast<u32>(timeMS);
+    };
+    for(uSz i = 0; i < transitions.size(); ++i) {
+        if(!transitions[i].active) continue;
+        const u32 startMS = clampTime(transitions[i].timeMS);
+        const u32 endMS = i + 1 < transitions.size() ? clampTime(transitions[i + 1].timeMS) : mapLengthMS;
+        if(endMS <= startMS) continue;
+
+        if(!merged.empty() && static_cast<u64>(startMS) <= static_cast<u64>(merged.back().endMS) + mergeGapMS) {
+            merged.back().endMS = Mc::max(merged.back().endMS, endMS);
+        } else {
+            merged.push_back({startMS, endMS, {}});
+        }
+    }
+
+    merged.erase(std::remove_if(merged.begin(), merged.end(), [minDurationMS](const CoachKiaiSection &section) {
+                     return section.endMS - section.startMS < minDurationMS;
+                 }),
+                 merged.end());
+    if(merged.size() == 1) {
+        merged.front().label = "Main Kiai";
+    } else {
+        for(uSz i = 0; i < merged.size(); ++i) merged[i].label = fmt::format("Kiai {}", i + 1);
+    }
+    return merged;
+}
+
+std::optional<size_t> pickLongestKiaiSection(const std::vector<CoachKiaiSection> &sections) {
+    if(sections.empty()) return std::nullopt;
+    size_t longest = 0;
+    for(size_t i = 1; i < sections.size(); ++i) {
+        const u32 duration = sections[i].endMS > sections[i].startMS ? sections[i].endMS - sections[i].startMS : 0;
+        const u32 longestDuration = sections[longest].endMS > sections[longest].startMS
+                                        ? sections[longest].endMS - sections[longest].startMS
+                                        : 0;
+        if(duration > longestDuration) longest = i;
+    }
+    return longest;
+}
+
+std::pair<u32, u32> normalizeSmartSliceRange(u32 startMS, u32 endMS, u32 mapLengthMS, u32 minDurationMS) {
+    startMS = Mc::min(startMS, mapLengthMS);
+    endMS = Mc::min(endMS, mapLengthMS);
+    if(startMS > endMS) std::swap(startMS, endMS);
+    if(mapLengthMS < minDurationMS || endMS - startMS >= minDurationMS) return {startMS, endMS};
+
+    const i64 centeredStart = (static_cast<i64>(startMS) + static_cast<i64>(endMS) - minDurationMS) / 2;
+    const i64 maxStart = static_cast<i64>(mapLengthMS - minDurationMS);
+    const u32 normalizedStart = static_cast<u32>(std::max<i64>(0, std::min(centeredStart, maxStart)));
+    return {normalizedStart, normalizedStart + minDurationMS};
+}
+
 CoachReport analyzeReplay(const FinishedScore &score, const DatabaseBeatmap *map) {
     return analyzeReplayDetailed(score, map, nullptr);
 }
@@ -386,13 +466,23 @@ CoachReport analyzeReplayDetailed(const FinishedScore &score, const DatabaseBeat
     report.urOverall = score.unstableRate;
     report.totalMisses = (u32)Mc::max(0, score.numMisses);
 
+    if(map != nullptr) {
+        const u32 mapLengthMS = map->getLengthMS();
+        if(!map->getTimingpoints().empty()) {
+            report.kiaiSections = extractKiaiSections(map->getTimingpoints(), mapLengthMS);
+        } else {
+            const auto primitives = DatabaseBeatmap::loadPrimitiveObjects(map->getFilePath());
+            report.kiaiSections = extractKiaiSections(primitives.timingpoints, mapLengthMS);
+        }
+    }
+
     if(score.replay.empty()) {
         report.hasReplayData = false;
         report.whyMissedHeadline = report.totalMisses == 0
                                        ? "Clean FC! Zero misses"
                                        : fmt::format("{} misses (replay unavailable)", report.totalMisses);
         report.nextActionHeadline = report.totalMisses == 0
-                                        ? "Hands locked in — push for FC!"
+                                        ? "Hands locked in - push for FC!"
                                         : "Save or watch replay for full aim and finger coaching";
         report.overallStatus = computeStatus(0.f, 0.f, 0.f, 0.f, 0.f, 0.f, report.totalMisses);
         return report;
@@ -880,7 +970,7 @@ CoachReport analyzeReplayDetailed(const FinishedScore &score, const DatabaseBeat
     } else if(report.urOverall >= 140.f) {
         report.nextActionHeadline = "Lock into the beat to tighten your unstable rate";
     } else {
-        report.nextActionHeadline = "Hands locked in — push for FC!";
+        report.nextActionHeadline = "Hands locked in - push for FC!";
     }
 
     return report;

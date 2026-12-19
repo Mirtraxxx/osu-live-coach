@@ -10,6 +10,7 @@
 #include "Mouse.h"
 #include "OptionsOverlay.h"
 #include "Osu.h"
+#include "OsuConVars.h"
 #include "OsuCollectorScreen.h"
 #include "ResourceManager.h"
 #include "Sound.h"
@@ -31,7 +32,7 @@ Sound *loadLazerSound(const char *path, const char *name) {
 
 void playLazerSound(Sound *snd) {
     if(snd != nullptr && snd->isReady()) {
-        soundEngine->play(snd);
+        soundEngine->play(snd, 0.f, 0.f, cv::volume_effects.getFloat());
     }
 }
 }  // namespace
@@ -49,7 +50,8 @@ void LazerButtonSystem::triggerFirstRightButton() {
     for(auto &b : this->buttons) {
         if(!b.isLeftSide && b.onClick) {
             b.pressAnim = 1.0f;
-            b.onClick();
+            auto action = b.onClick;
+            action();
             return;
         }
     }
@@ -259,6 +261,14 @@ void LazerButtonSystem::rebuildButtons() {
     }
 }
 
+float LazerButtonSystem::buttonWidth(vec2 center, float radius) const {
+    // Reserve enough space for one hovered button and both slanted ends.
+    const float right = osu->getVirtScreenWidth() - center.x - radius + 25.f - 2.5f * WEDGE_WIDTH;
+    const float left = (center.x - radius + 25.f) / 1.5f - WEDGE_WIDTH;
+    const float count = static_cast<float>(buttons.empty() ? 0 : buttons.size() - 1);
+    return std::max(1.f, std::min({BUTTON_WIDTH * osu->getVirtScreenHeight() / 720.f, left, right / (count + .5f)}));
+}
+
 void LazerButtonSystem::update(CBaseUIEventCtx &c, float dt, vec2 logoCenter, float logoRadius) {
     const float targetExpand = (this->state == State::Initial) ? 0.0f : 1.0f;
     this->areaExpand += (targetExpand - this->areaExpand) * std::min(1.0f, dt * 14.0f);
@@ -275,7 +285,8 @@ void LazerButtonSystem::update(CBaseUIEventCtx &c, float dt, vec2 logoCenter, fl
     }
 
     const vec2 mousePos = mouse->getPos();
-    const float areaH = BUTTON_AREA_HEIGHT * this->areaExpand;
+    const float width = buttonWidth(logoCenter, logoRadius);
+    const float areaH = std::min(BUTTON_AREA_HEIGHT * osu->getVirtScreenHeight() / 720.f, width * .95f) * this->areaExpand;
     const float topY = logoCenter.y - areaH * 0.5f;
     const float botY = topY + areaH;
     const float tuck = 25.0f;
@@ -285,13 +296,13 @@ void LazerButtonSystem::update(CBaseUIEventCtx &c, float dt, vec2 logoCenter, fl
 
     for(auto &b : this->buttons) {
         float bx = 0.0f;
-        float bw = BUTTON_WIDTH * b.widthScale;
+        float bw = width * b.widthScale;
         if(b.isLeftSide) {
-            bw = (BUTTON_WIDTH + WEDGE_WIDTH) * b.widthScale;
+            bw = (width + WEDGE_WIDTH) * b.widthScale;
             bx = (logoCenter.x - logoRadius + tuck) - bw;
         } else {
             if(firstRight) {
-                bw = (BUTTON_WIDTH + WEDGE_WIDTH) * b.widthScale;
+                bw = (width + WEDGE_WIDTH) * b.widthScale;
                 firstRight = false;
             }
             bx = rightX;
@@ -299,7 +310,8 @@ void LazerButtonSystem::update(CBaseUIEventCtx &c, float dt, vec2 logoCenter, fl
         }
 
         const bool inY = (mousePos.y >= topY && mousePos.y <= botY);
-        const bool inX = (mousePos.x >= bx && mousePos.x <= bx + bw);
+        const float skew = WEDGE_WIDTH * (1.f - (mousePos.y - topY) / std::max(areaH, 1.f));
+        const bool inX = mousePos.x >= bx + skew && mousePos.x < bx + bw + skew;
         const bool nowHovered = inX && inY && this->areaExpand > 0.5f;
 
         if(nowHovered && !b.hovered) {
@@ -318,7 +330,7 @@ void LazerButtonSystem::update(CBaseUIEventCtx &c, float dt, vec2 logoCenter, fl
             b.pressAnim = 1.0f;
             this->idleTimer = 0.0f;
             c.consume_mouse();
-            if(b.onClick) b.onClick();
+            if(auto action = b.onClick) action();
             return;
         }
     }
@@ -346,7 +358,8 @@ void LazerButtonSystem::draw(vec2 logoCenter, float logoRadius, float alpha) {
     if(this->areaExpand <= 0.01f || alpha <= 0.001f) return;
 
     const float screenW = static_cast<float>(osu->getVirtScreenWidth());
-    const float areaH = BUTTON_AREA_HEIGHT * this->areaExpand;
+    const float width = buttonWidth(logoCenter, logoRadius);
+    const float areaH = std::min(BUTTON_AREA_HEIGHT * osu->getVirtScreenHeight() / 720.f, width * .95f) * this->areaExpand;
     const float topY = logoCenter.y - areaH * 0.5f;
 
     // 1. Opaque #323232 ButtonArea strip
@@ -363,17 +376,17 @@ void LazerButtonSystem::draw(vec2 logoCenter, float logoRadius, float alpha) {
 
     for(const auto &b : this->buttons) {
         float bx = 0.0f;
-        float bw = BUTTON_WIDTH * b.widthScale;
+        float bw = width * b.widthScale;
         float contentCenterX = 0.0f;
 
         if(b.isLeftSide) {
-            bw = (BUTTON_WIDTH + WEDGE_WIDTH) * b.widthScale;
+            bw = (width + WEDGE_WIDTH) * b.widthScale;
             bx = (logoCenter.x - logoRadius + tuck) - bw;
             contentCenterX = bx + (bw - WEDGE_WIDTH) * 0.5f;
         } else {
             bx = rightX;
             if(firstRight) {
-                bw = (BUTTON_WIDTH + WEDGE_WIDTH) * b.widthScale;
+                bw = (width + WEDGE_WIDTH) * b.widthScale;
                 contentCenterX = bx + WEDGE_WIDTH + (bw - WEDGE_WIDTH) * 0.5f;
                 firstRight = false;
             } else {
@@ -412,7 +425,7 @@ void LazerButtonSystem::draw(vec2 logoCenter, float logoRadius, float alpha) {
         // Icon + Label with crisp osu!lazer proportions & drop shadow
         const float bounceY = -this->beatBounce * 3.0f;
         if(iconFont != nullptr && b.icon != 0) {
-            const float iconScale = 0.96f;
+            const float iconScale = areaH * .34f / iconFont->getHeight();
             const std::string iconStr = UniString::to_utf8(std::u32string_view{&b.icon, 1});
             const float iw = iconFont->getStringWidth(iconStr) * iconScale;
             const float ih = iconFont->getHeight() * iconScale;
@@ -435,7 +448,8 @@ void LazerButtonSystem::draw(vec2 logoCenter, float logoRadius, float alpha) {
         }
 
         if(font != nullptr && !b.label.empty()) {
-            const float labelScale = 0.86f;
+            const float labelScale = std::min(areaH * .17f / font->getHeight(),
+                                              width * .86f / std::max(1.f, (float)font->getStringWidth(b.label)));
             const std::string &labelStr = b.label;
             const float tw = font->getStringWidth(labelStr) * labelScale;
             const float tx = contentCenterX - tw * 0.5f + WEDGE_WIDTH * 0.4f;

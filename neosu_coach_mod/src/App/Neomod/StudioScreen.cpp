@@ -26,8 +26,11 @@
 #include "Replay.h"
 #include "ReplayFile.h"
 #include "Skin.h"
+#include "SliderRenderer.h"
 #include "SongBrowser/ScoreButton.h"
 #include "SongBrowser/SongBrowser.h"
+#include "StudioAudioSync.h"
+#include "StudioReplayGeometry.h"
 #include "SoundEngine.h"
 #include "SString.h"
 #include "UI.h"
@@ -494,6 +497,7 @@ class StudioScreen::MissRowElement final : public CBaseUIElement {
         : CBaseUIElement(0, 0, 0, 0, ""), owner(owner), kind(kind), label(std::move(label)), countCol(countCol) {}
 
     void setCount(u32 c) { this->count = c; }
+    [[nodiscard]] bool hasCount() const { return this->count > 0; }
 
     void draw() override {
         if(!this->bVisible) return;
@@ -582,7 +586,8 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
                         pos.y + size.y * 0.5f + (osuPos.y - this->camCenter.y) * totalScale};
         };
 
-        g->pushClipRect(McRect{pos.x + 1.f, pos.y + 1.f, size.x - 2.f, size.y - 2.f});
+        const McRect playfieldClip{pos.x + 1.f, pos.y + 1.f, size.x - 2.f, size.y - 2.f};
+        g->pushClipRect(playfieldClip);
 
         // Faint 32-osu!px grid lines + 512x384 playfield frame
         {
@@ -603,64 +608,143 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
 
         const f64 t = this->owner->currentTimeMS;
         const i32 tInt = (i32)std::lround(t);
-        const f32 appTime = Mc::max(250.f, this->owner->approachTimeMS);
-        const f32 futureWindow = Mc::max(650.f, appTime);
+        const f32 appTime = StudioReplayGeometry::safeApproachTime(this->owner->approachTimeMS);
 
-        // Draw hitobjects near t: [t - 450ms, t + futureWindow]
+        // Keep only objects whose head is in its real approach window or whose tail is still fading out.
         const auto &objs = this->owner->hitObjects;
         if(!objs.empty()) {
-            auto startIt = std::lower_bound(objs.begin(), objs.end(), tInt - 4500,
+            const i32 pastWindow = this->owner->maxHitObjectDurationMS + (i32)StudioReplayGeometry::POST_END_FADE_MS;
+            const i32 earliestTime = tInt - pastWindow;
+            const i32 latestTime = (i32)std::ceil(t + appTime);
+            auto firstIt = std::lower_bound(objs.begin(), objs.end(), earliestTime,
                                             [](const StudioHitObj &o, i32 val) { return o.timeMS < val; });
-            for(auto it = startIt; it != objs.end(); ++it) {
-                if((f64)it->timeMS > t + (f64)futureWindow) break;
-                if((f64)it->endTimeMS < t - 450.0) continue;
+            auto endIt = std::upper_bound(objs.begin(), objs.end(), latestTime,
+                                          [](i32 val, const StudioHitObj &o) { return val < o.timeMS; });
+            std::vector<size_t> visibleIndices;
+            visibleIndices.reserve((size_t)(endIt - firstIt));
+            for(auto it = endIt; it != firstIt;) {
+                --it;
+                if((f64)it->timeMS > t && !StudioReplayGeometry::visibleInFuture(t, it->timeMS, appTime)) continue;
+                if(StudioReplayGeometry::objectAlpha(t, it->timeMS, it->endTimeMS, appTime) <= 0.f) continue;
+                visibleIndices.push_back((size_t)(it - objs.begin()));
+            }
 
-                const vec2 scPos = osuToScreen(it->pos);
-                const f32 r = Mc::max(3.f, it->radius * totalScale);
+            const auto isMissObject = [&](i32 timeMS) {
+                if(this->owner->misses.empty()) return false;
+                auto mIt = std::lower_bound(this->owner->misses.begin(), this->owner->misses.end(), timeMS - 5,
+                                            [](const CoachMissDetail &m, i32 val) { return m.clickTimeMS < val; });
+                return mIt != this->owner->misses.end() && std::abs(mIt->clickTimeMS - timeMS) <= 5;
+            };
 
-                // Check if this hitobject is a miss
-                bool isMissObj = false;
-                if(!this->owner->misses.empty()) {
-                    auto mIt = std::lower_bound(this->owner->misses.begin(), this->owner->misses.end(), it->timeMS - 5,
-                                                [](const CoachMissDetail &m, i32 val) { return m.clickTimeMS < val; });
-                    if(mIt != this->owner->misses.end() && std::abs(mIt->clickTimeMS - it->timeMS) <= 5) {
-                        isMissObj = true;
+            const auto drawVisibleObjects = [&](SliderRenderer::Batch *sliderBatch) {
+                if(sliderBatch != nullptr) {
+                    for(const size_t index : visibleIndices) {
+                        const StudioHitObj &obj = objs[index];
+                        if(!obj.isSlider || obj.sliderPoints.empty() || (f64)obj.endTimeMS < t) continue;
+
+                        const f32 r = Mc::max(3.f, obj.radius * totalScale);
+                        std::vector<vec2> screenPoints;
+                        screenPoints.reserve(obj.sliderPoints.size());
+                        for(const vec2 point : obj.sliderPoints) screenPoints.push_back(osuToScreen(point));
+
+                        SliderRenderer::SkinSettings skinSettings{osu->getSkin()};
+                        skinSettings.o_slider_track_overridden = true;
+                        skinSettings.c_slider_track_override = rgba(30, 43, 62, 205);
+                        const Color border = isMissObject(obj.timeMS) ? rgba(251, 113, 133, 185)
+                                                                        : rgba(202, 219, 241, 145);
+                        const f32 fade = StudioReplayGeometry::objectAlpha(t, obj.timeMS, obj.endTimeMS, appTime);
+                        sliderBatch->add((u32)index, SliderRenderer::Body{.points = screenPoints,
+                                                                         .hitcircleDiameter = r * 2.f,
+                                                                         .skinSettings = skinSettings,
+                                                                         .undimmedColor = rgb(0x26364c),
+                                                                         .borderColor = border,
+                                                                         .alpha = fade * 0.9f});
                     }
                 }
 
-                if((f64)it->endTimeMS < t) {
-                    // Previous object: subtle faded ring
-                    const f32 fade = 1.f - Mc::clamp((f32)(t - (f64)it->endTimeMS) / 450.f, 0.f, 1.f);
-                    const Color fillCol = isMissObj ? rgba(251, 113, 133, (u8)std::lround(24.f * fade))
-                                                    : rgba(255, 255, 255, (u8)std::lround(10.f * fade));
-                    const Color ringCol = isMissObj ? rgba(251, 113, 133, (u8)std::lround(145.f * fade))
-                                                    : rgba(148, 163, 184, (u8)std::lround(95.f * fade));
-                    drawCircleFilledAndBorder(scPos, r, fillCol, ringCol, Mc::max(1.5f, 1.8f * s));
-                } else {
-                    f32 fade = 1.f;
-                    if((f64)it->timeMS > t) {
-                        fade = Mc::clamp(1.f - (f32)((f64)it->timeMS - t) / appTime, 0.22f, 1.f);
+                for(const size_t index : visibleIndices) {
+                    const StudioHitObj &obj = objs[index];
+                    const vec2 scPos = osuToScreen(obj.pos);
+                    const f32 r = Mc::max(3.f, obj.radius * totalScale);
+                    const f32 fade = StudioReplayGeometry::objectAlpha(t, obj.timeMS, obj.endTimeMS, appTime);
+                    const bool isPast = (f64)obj.endTimeMS < t;
+                    const bool isMissObj = isMissObject(obj.timeMS);
+
+                    if(sliderBatch != nullptr && obj.isSlider && !obj.sliderPoints.empty() && !isPast) {
+                        // Batch::draw composites after its off-screen field pass; keep the playfield clip active there.
+                        g->pushClipRect(playfieldClip);
+                        sliderBatch->draw((u32)index);
+                        g->popClipRect();
                     }
+
+                    if(isPast) {
+                        const Color fillCol = isMissObj ? rgba(251, 113, 133, (u8)std::lround(24.f * fade))
+                                                        : rgba(255, 255, 255, (u8)std::lround(10.f * fade));
+                        const Color ringCol = isMissObj ? rgba(251, 113, 133, (u8)std::lround(145.f * fade))
+                                                        : rgba(148, 163, 184, (u8)std::lround(95.f * fade));
+                        drawCircleFilledAndBorder(scPos, r, fillCol, ringCol, Mc::max(1.5f, 1.8f * s));
+                        continue;
+                    }
+
                     const Color fillCol = isMissObj ? rgba(251, 113, 133, (u8)std::lround(30.f * fade))
                                                     : rgba(255, 255, 255, (u8)std::lround(14.f * fade));
                     const Color ringCol = isMissObj ? rgba(251, 113, 133, (u8)std::lround(235.f * fade))
                                                     : rgba(236, 245, 255, (u8)std::lround(220.f * fade));
                     drawCircleFilledAndBorder(scPos, r, fillCol, ringCol, Mc::max(2.2f, 2.5f * s));
 
-                    // Center dot
-                    const f32 dotR = Mc::max(2.0f, 2.6f * s);
-                    drawCircleFilledAndBorder(scPos, dotR, rgba(226, 232, 240, (u8)std::lround(225.f * fade)),
-                                              COL_TRANSPARENT, 0.f);
+                    if(obj.isSlider && obj.repeatCount > 1) {
+                        const vec2 sliderEnd = osuToScreen(obj.sliderEndPos);
+                        const f32 markerRadius = Mc::max(3.f, r * 0.42f);
+                        drawCircleFilledAndBorder(sliderEnd, markerRadius,
+                                                  rgba(15, 23, 42, (u8)std::lround(210.f * fade)),
+                                                  rgba(203, 213, 225, (u8)std::lround(225.f * fade)),
+                                                  Mc::max(1.4f, 1.7f * s));
+                        if(obj.repeatCount > 2) {
+                            drawCircleFilledAndBorder(scPos, markerRadius,
+                                                      rgba(15, 23, 42, (u8)std::lround(210.f * fade)),
+                                                      rgba(203, 213, 225, (u8)std::lround(225.f * fade)),
+                                                      Mc::max(1.4f, 1.7f * s));
+                        }
+                    }
 
-                    // Approach circle when approaching
-                    if((f64)it->timeMS > t && ((f64)it->timeMS - t) <= (f64)appTime) {
-                        const f32 frac = (f32)((f64)it->timeMS - t) / appTime;
-                        const f32 appR = r * (1.f + 2.2f * frac);
+                    if(obj.isSlider && t >= obj.timeMS && t <= obj.endTimeMS && !obj.sliderPoints.empty()) {
+                        const auto sample = StudioReplayGeometry::sampleSlider(obj.sliderPoints, t, obj.timeMS,
+                                                                                obj.endTimeMS, obj.repeatCount);
+                        const vec2 ballPos = osuToScreen(sample.position);
+                        drawCircleFilledAndBorder(ballPos, Mc::max(2.5f, r * 0.58f), COL_TRANSPARENT,
+                                                  rgba(186, 230, 253, (u8)std::lround(115.f * fade)),
+                                                  Mc::max(1.2f, 1.5f * s));
+                        drawCircleFilledAndBorder(ballPos, Mc::max(2.2f, r * 0.24f),
+                                                  rgba(241, 245, 249, (u8)std::lround(235.f * fade)),
+                                                  rgba(255, 255, 255, (u8)std::lround(250.f * fade)),
+                                                  Mc::max(1.f, 1.2f * s));
+                    }
+
+                    if(obj.comboNumber > 0) {
+                        McFont *comboFont = engine->getDefaultFont();
+                        const f32 comboScale = comboFont != nullptr && comboFont->getHeight() > 0.f
+                                                   ? Mc::min(1.f, r * 1.15f / comboFont->getHeight())
+                                                   : 0.85f;
+                        drawTextCenterFit(comboFont, fmt::format("{}", obj.comboNumber),
+                                          McRect{scPos.x - r, scPos.y - r, r * 2.f, r * 2.f},
+                                          rgba(255, 255, 255, (u8)std::lround(245.f * fade)), comboScale, true);
+                    }
+
+                    if((f64)obj.timeMS > t && ((f64)obj.timeMS - t) <= (f64)appTime) {
+                        const f32 remaining = (f32)((f64)obj.timeMS - t) / appTime;
+                        const f32 appR = r * (1.f + 2.2f * remaining);
                         drawCircleFilledAndBorder(scPos, appR, COL_TRANSPARENT,
                                                   rgba(56, 189, 248, (u8)std::lround(175.f * fade)),
                                                   Mc::max(1.8f, 2.0f * s));
                     }
                 }
+            };
+
+            if(osu != nullptr && osu->getSliderFrameBuffer() != nullptr) {
+                SliderRenderer::Batch sliderBatch{osu->getSliderFrameBuffer()};
+                drawVisibleObjects(&sliderBatch);
+            } else {
+                drawVisibleObjects(nullptr);
             }
         }
 
@@ -873,7 +957,7 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
             }
             if(!isGhost) {
                 if(const auto depthMm = this->owner->findAnalogTapDepth(it->timeMS, it->finger)) {
-                    pillText += fmt::format(" · {:.1f}mm", *depthMm);
+                    pillText += fmt::format(" | {:.1f}mm", *depthMm);
                 }
             }
 
@@ -920,16 +1004,16 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
         const f32 textScale = 0.80f;
         const i32 tInt = (i32)std::lround(t);
 
-        // Right pill: MM:SS.cc · 0.20x
+        // Right pill: MM:SS.cc | 0.20x
         const u32 curU = (u32)Mc::max(0, tInt);
         const std::string timeText =
-            fmt::format("{}.{:02d} · {:.2f}x", formatMMSS(curU), (curU % 1000) / 10, this->owner->playbackSpeed);
+            fmt::format("{}.{:02d} | {:.2f}x", formatMMSS(curU), (curU % 1000) / 10, this->owner->playbackSpeed);
         const f32 timePillW = Mc::max(90.f * s, font->getStringWidth(timeText) * textScale + 16.f * s);
         const McRect timeRect{pfPos.x + pfSize.x - pad - timePillW, pfPos.y + pad, timePillW, pillH};
         drawCardFrame(timeRect, rgba(8, 11, 18, 224), rgba(255, 255, 255, 30), 6.f * s);
         drawTextCenterFit(font, timeText, timeRect, COL_TEXT, textScale, false);
 
-        // Left pill: You: <Key> ±XXms (early/late/hit) | Ghost: ...
+        // Left pill: You: <Key> +/-XXms (early/late/hit) | Ghost: ...
         std::string youStr = "You: --";
         Color youCol = COL_MUTED;
 
@@ -959,7 +1043,7 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
                 youStr = fmt::format("You: {} {} ({})", kLbl, formatSignedIntMs(realDelta), nearMiss->shortReason);
                 if(const auto depthMm =
                        this->owner->findAnalogTapDepth(nearMiss->nearestTapMS, nearMiss->nearestTapFinger)) {
-                    youStr += fmt::format(" · {:.1f}mm", *depthMm);
+                    youStr += fmt::format(" | {:.1f}mm", *depthMm);
                 }
             } else {
                 youStr = fmt::format("You: ({})", nearMiss->shortReason);
@@ -977,7 +1061,7 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
                 youCol = COL_CYAN;
             }
             if(const auto depthMm = this->owner->findAnalogTapDepth(tap->timeMS, tap->finger)) {
-                youStr += fmt::format(" · {:.1f}mm", *depthMm);
+                youStr += fmt::format(" | {:.1f}mm", *depthMm);
             }
         }
 
@@ -1222,6 +1306,7 @@ class StudioScreen::TimelineElement final : public CBaseUIElement {
             this->owner->sliceStartMS = newIn;
             this->owner->sliceEndMS = newOut;
             this->owner->currentTimeMS = (f64)this->owner->sliceStartMS;
+            this->owner->syncStudioMusic(true);
             return;
         }
 
@@ -1240,6 +1325,7 @@ class StudioScreen::TimelineElement final : public CBaseUIElement {
         } else if(this->dragMode == DragMode::PLAYHEAD) {
             this->owner->currentTimeMS = (f64)ms;
         }
+        this->owner->syncStudioMusic(true);
     }
 
     StudioScreen *owner{nullptr};
@@ -1256,6 +1342,14 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     this->backButton->setVisible(false);
 
     // Top bar buttons
+    this->audioBtn = new FlatButton("Audio: Off");
+    this->audioBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, rgb(0xdbe5f4), 5.f, 0.85f);
+    this->audioBtn->setClickCallback([this] {
+        soundEngine->play(osu->getSkin()->s_click_button);
+        this->toggleAudio();
+    });
+    this->addBaseUIElement(this->audioBtn);
+
     this->zoomBtn = new FlatButton("Zoom: Close-Up");
     this->zoomBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, rgb(0xdbe5f4), 5.f, 0.85f);
     this->zoomBtn->setClickCallback([this] {
@@ -1362,6 +1456,85 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     });
     this->addBaseUIElement(this->playSliceBtn);
 
+    this->sliceWorstChokeBtn = new FlatButton("Worst Choke");
+    this->sliceWorstChokeBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, COL_TEXT, 6.f, 0.94f);
+    this->sliceWorstChokeBtn->setClickCallback([this] {
+        soundEngine->play(osu->getSkin()->s_click_button);
+        if(this->report.hasWorstChoke) this->setSmartSliceRange(this->report.chokeStartMS, this->report.chokeEndMS);
+    });
+    this->addBaseUIElement(this->sliceWorstChokeBtn);
+
+    for(size_t i = 0; i < this->sliceKiaiBtns.size(); ++i) {
+        auto *btn = new FlatButton(fmt::format("Kiai {}", i + 1));
+        btn->setStyle(COL_BTN_BG, COL_BTN_BORDER, COL_TEXT, 6.f, 0.94f);
+        btn->setVisible(false);
+        btn->setClickCallback([this, i] {
+            soundEngine->play(osu->getSkin()->s_click_button);
+            if(i < this->report.kiaiSections.size()) {
+                const auto &section = this->report.kiaiSections[i];
+                this->setSmartSliceRange(section.startMS, section.endMS);
+            }
+        });
+        this->sliceKiaiBtns[i] = btn;
+        this->addBaseUIElement(btn);
+    }
+
+    const std::array<const char *, 3> sliceSpeedLabels{"0.90x", "0.95x", "1.00x"};
+    const std::array<f32, 3> sliceSpeedValues{0.90f, 0.95f, 1.00f};
+    for(size_t i = 0; i < this->sliceSpeedPresetBtns.size(); ++i) {
+        auto *btn = new FlatButton(sliceSpeedLabels[i]);
+        const f32 speed = sliceSpeedValues[i];
+        btn->setClickCallback([this, speed] {
+            soundEngine->play(osu->getSkin()->s_click_button);
+            this->setSliceSpeedPreset(speed);
+        });
+        this->sliceSpeedPresetBtns[i] = btn;
+        this->addBaseUIElement(btn);
+    }
+    this->updateSliceSpeedPresetButtons();
+
+    for(size_t i = 0; i < this->freshStyleBtns.size(); ++i) {
+        const auto style = static_cast<CoachHabits::CoachMapStyle>(i);
+        auto *btn = this->freshStyleBtns[i] = new FlatButton(CoachHabits::mapStyleLabel(style));
+        btn->setClickCallback([this, style] {
+            soundEngine->play(osu->getSkin()->s_click_button);
+            this->freshMapStyle = style;
+            this->refreshTabVisibility();
+        });
+        this->addBaseUIElement(btn);
+    }
+    this->freshSimilarMapBtn = new FlatButton("Fresh Similar Map");
+    this->freshSimilarMapBtn->setClickCallback([this] {
+        soundEngine->play(osu->getSkin()->s_click_button);
+        if(this->beatmap == nullptr) return;
+
+        const auto picked = CoachHabits::pickFreshSimilarMapWithStyle(
+            this->beatmap, this->score.mods, CoachHabits::getSessionTracker(), this->freshMapStyle);
+        DatabaseBeatmap *candidate = picked.map;
+        if(candidate == nullptr) {
+            if(ui != nullptr && ui->getNotificationOverlay() != nullptr) {
+                ui->getNotificationOverlay()->addToast("No fresh similar map is available.", ToastClr::INFO);
+            }
+            return;
+        }
+
+        this->stopStudioMusic(false);
+        if(ui == nullptr || ui->getSongBrowser() == nullptr ||
+           !ui->getSongBrowser()->selectAndOpenBeatmap(candidate)) {
+            if(ui != nullptr && ui->getNotificationOverlay() != nullptr) {
+                ui->getNotificationOverlay()->addToast("Could not open the similar map.", ToastClr::INFO);
+            }
+            return;
+        }
+        ui->setScreen(ui->getSongBrowser());
+        if(auto *overlay = ui->getNotificationOverlay()) {
+            overlay->addToast(fmt::format("Fresh {}: {:.2f}* | {} BPM", CoachHabits::mapStyleLabel(picked.matchedStyle),
+                                          picked.stars, std::lround(picked.effectiveBpm)), ToastClr::INFO);
+        }
+    });
+    this->freshSimilarMapBtn->setStyle(rgba(56, 189, 248, 24), rgb(0x28536b), rgb(0x7dd3fc), 6.f, 0.94f);
+    this->addBaseUIElement(this->freshSimilarMapBtn);
+
     // Right column tabs
     this->tabAnalysisBtn = new FlatButton("Analysis");
     this->tabAnalysisBtn->setClickCallback([this] {
@@ -1459,12 +1632,18 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     this->updateSpeedButtons();
     this->updateStyleButtons();
     this->updatePlayPauseLabel();
+    this->updateAudioButton();
     this->updateZoomLabel();
     this->refreshTabVisibility();
     this->updateLayout();
 }
 
-StudioScreen::~StudioScreen() { this->closeAiProcess(); }
+StudioScreen::~StudioScreen() {
+    this->stopStudioMusic(true);
+    this->studioMusic.unload();
+    this->studioMusic.releaseMap();
+    this->closeAiProcess();
+}
 
 void StudioScreen::closeAiProcess() {
 #ifdef MCENGINE_PLATFORM_WINDOWS
@@ -1475,8 +1654,14 @@ void StudioScreen::closeAiProcess() {
 #endif
 }
 
-void StudioScreen::openForScore(const FinishedScore &newScore) {
+void StudioScreen::openForScore(const FinishedScore &newScore,
+                                const CoachHabits::CoachHabitStatus *liveHabitStatus) {
     this->score = newScore;
+    if(liveHabitStatus != nullptr) {
+        this->liveHabitStatus = *liveHabitStatus;
+    } else {
+        this->liveHabitStatus.reset();
+    }
     this->score.map = nullptr;
     if(this->score.replay.empty() && this->score.has_possible_replay()) {
         Replay::load_from_disk(this->score, false);
@@ -1492,6 +1677,7 @@ void StudioScreen::openForScore(const FinishedScore &newScore) {
 
     // Build lightweight hitobject render cache via GameplayJudge
     this->hitObjects.clear();
+    this->maxHitObjectDurationMS = 0;
     this->approachTimeMS = 600.f;
     if(this->beatmap != nullptr) {
         LiveScore simScore(true);
@@ -1500,7 +1686,7 @@ void StudioScreen::openForScore(const FinishedScore &newScore) {
         if(!simJudge.load()) {
             const auto &objs = simJudge.getHitObjects();
             const f32 radius = simJudge.fHitcircleDiameter * 0.5f;
-            this->approachTimeMS = Mc::max(150.f, simJudge.getApproachTime());
+            this->approachTimeMS = simJudge.getApproachTime();
             this->hitObjects.reserve(objs.size());
             for(size_t i = 0; i < objs.size(); i++) {
                 if(objs.types[i] == neomod::HitObjectType::SPINNER) continue;
@@ -1509,7 +1695,18 @@ void StudioScreen::openForScore(const FinishedScore &newScore) {
                 obj.endTimeMS = objs.endTimes[i];
                 obj.pos = simJudge.osuCoords2Pixels(objs.positions[i]);
                 obj.radius = radius;
+                obj.comboNumber = StudioReplayGeometry::comboNumberAt(objs.comboNumbers, i);
                 obj.isSlider = (objs.types[i] == neomod::HitObjectType::SLIDER);
+                this->maxHitObjectDurationMS = Mc::max(this->maxHitObjectDurationMS, obj.endTimeMS - obj.timeMS);
+                if(obj.isSlider) {
+                    const auto &slider = objs.sliderAt(i);
+                    obj.repeatCount = Mc::max(1, slider.repeat);
+                    const auto rawPoints = slider.curve.getPoints();
+                    obj.sliderPoints = StudioReplayGeometry::transformSliderPoints(
+                        std::span<const vec2>{rawPoints}, slider.stackOffset,
+                        [&](vec2 point) { return simJudge.osuCoords2Pixels(point); });
+                    obj.sliderEndPos = simJudge.osuCoords2Pixels(slider.curve.pointAt(1.f) - slider.stackOffset);
+                }
                 this->hitObjects.push_back(obj);
             }
         }
@@ -1524,6 +1721,23 @@ void StudioScreen::openForScore(const FinishedScore &newScore) {
     }
     this->totalLengthMS = Mc::max<u32>(len, 10000u);
 
+    if(this->sliceWorstChokeBtn != nullptr) this->sliceWorstChokeBtn->setEnabled(this->report.hasWorstChoke);
+    for(size_t i = 0; i < this->sliceKiaiBtns.size(); ++i) {
+        const bool hasSection = i < this->report.kiaiSections.size();
+        this->sliceKiaiBtns[i]->setVisible(hasSection);
+        if(hasSection) {
+            const std::string label = this->report.kiaiSections.size() == 1
+                                          ? "Main Kiai"
+                                          : this->report.kiaiSections[i].label;
+            this->sliceKiaiBtns[i]->setText(label);
+        }
+    }
+    const bool showRetryNudge = this->liveHabitStatus.has_value() && this->liveHabitStatus->showRetryNudge;
+    this->freshSimilarMapBtn->setEnabled(this->beatmap != nullptr);
+    this->freshSimilarMapBtn->setStyle(showRetryNudge ? rgba(120, 53, 15, 48) : rgba(56, 189, 248, 24),
+                                       showRetryNudge ? rgb(0xd97706) : rgb(0x28536b),
+                                       showRetryNudge ? rgb(0xfcd34d) : rgb(0x7dd3fc), 6.f,
+                                       showRetryNudge ? 1.00f : 0.94f);
     this->analogData = DrunkDeerAnalog::loadRunData(this->score.beatmap_hash, this->score.unix_timestamp);
     this->analogSmallJumpMm = 0.f;
     this->analogBigJumpMm = 0.f;
@@ -1577,6 +1791,10 @@ void StudioScreen::openForScore(const FinishedScore &newScore) {
     this->playbackSpeed = 0.20f;
     this->isPlaying = !this->misses.empty();
     this->zoomCloseUp = true;
+    if(this->audioEnabled) {
+        this->loadStudioMusic();
+        this->syncStudioMusic(true);
+    }
 
     // Default slice around top choke cluster
     if(!this->report.chokeSpots.empty()) {
@@ -1593,6 +1811,7 @@ void StudioScreen::openForScore(const FinishedScore &newScore) {
     this->sliceSpeed = 0.90f;
     this->sliceLoop = true;
     this->sliceSpeedSlider->setValue(this->sliceSpeed, false, false);
+    this->updateSliceSpeedPresetButtons();
     this->sliceLoopCheck->setChecked(this->sliceLoop, false);
 
     // Update miss row counts
@@ -1782,8 +2001,26 @@ void StudioScreen::refreshTabVisibility() {
     }
 
     if(this->compareSelectBtn != nullptr) this->compareSelectBtn->setVisible(isAnalysis);
+    if(this->sliceWorstChokeBtn != nullptr) this->sliceWorstChokeBtn->setVisible(isAnalysis);
+    for(size_t i = 0; i < this->sliceKiaiBtns.size(); ++i) {
+        if(this->sliceKiaiBtns[i] != nullptr) {
+            this->sliceKiaiBtns[i]->setVisible(isAnalysis && i < this->report.kiaiSections.size());
+        }
+    }
+    for(auto *btn : this->sliceSpeedPresetBtns) {
+        if(btn != nullptr) btn->setVisible(isAnalysis);
+    }
+    for(size_t i = 0; i < this->freshStyleBtns.size(); ++i) {
+        auto *btn = this->freshStyleBtns[i];
+        if(!btn) continue;
+        btn->setVisible(isAnalysis);
+        const bool active = this->freshMapStyle == static_cast<CoachHabits::CoachMapStyle>(i);
+        btn->setStyle(active ? COL_CYAN : COL_BTN_BG, active ? COL_CYAN : COL_BTN_BORDER,
+                      active ? COL_CYAN_DARK : COL_TEXT, 8.f, 0.78f);
+    }
+    if(this->freshSimilarMapBtn != nullptr) this->freshSimilarMapBtn->setVisible(isAnalysis);
     for(auto *row : this->missRowBtns) {
-        if(row != nullptr) row->setVisible(isAnalysis);
+        if(row != nullptr) row->setVisible(isAnalysis && row->hasCount());
     }
     if(!isAnalysis && this->compareMenu != nullptr && this->compareMenu->isVisible()) {
         this->compareMenu->setVisible2(false);
@@ -1810,6 +2047,75 @@ void StudioScreen::updateZoomLabel() {
     this->zoomBtn->setText(this->zoomCloseUp ? "Zoom: Close-Up" : "Zoom: Whole Map");
 }
 
+void StudioScreen::updateAudioButton() {
+    if(this->audioBtn == nullptr) return;
+    this->audioBtn->setText(this->audioEnabled ? "Audio: On" : "Audio: Off");
+    this->audioBtn->setStyle(this->audioEnabled ? rgba(56, 189, 248, 48) : COL_BTN_BG,
+                             this->audioEnabled ? COL_CYAN : COL_BTN_BORDER,
+                             this->audioEnabled ? rgb(0x7dd3fc) : rgb(0xdbe5f4), 5.f,
+                             this->audioEnabled ? 0.92f : 0.85f);
+}
+
+void StudioScreen::loadStudioMusic() {
+    if(this->beatmap == nullptr) return;
+
+    this->studioMusic.pause();
+    const auto result = this->studioMusic.load(this->beatmap, true);
+    this->studioMusic.setVirtualTime(true);
+    this->studioMusic.setLoop(false);
+    this->studioMusic.setRate(StudioAudioSync::computeStudioAudioRate(this->playbackSpeed, this->clockRate), true);
+    this->mapOffsetMS = this->studioMusic.getOffset(this->beatmap, this->beatmap->getVersion());
+    this->studioMusicLoaded = result != MusicTrack::Loaded::NO_AUDIO;
+    if(!this->studioMusicLoaded) {
+        this->studioMusic.unload();
+        this->studioMusic.releaseMap();
+        this->stopStudioMusic(true);
+    }
+}
+
+void StudioScreen::syncStudioMusic(bool forceSeek) {
+    if(!this->audioEnabled || !this->studioMusicLoaded || this->beatmap == nullptr) return;
+
+    this->studioMusic.setRate(StudioAudioSync::computeStudioAudioRate(this->playbackSpeed, this->clockRate), true);
+    this->mapOffsetMS = this->studioMusic.getOffset(this->beatmap, this->beatmap->getVersion());
+    if(forceSeek || StudioAudioSync::shouldResyncStudioAudio(this->currentTimeMS, this->studioMusic.getTime(),
+                                                             this->mapOffsetMS)) {
+        this->studioMusic.setPosition(StudioAudioSync::chartTimeToAudioPosMS(this->currentTimeMS, this->mapOffsetMS));
+    }
+
+    if(!this->sharedMusicWasPlaying && osu != nullptr && osu->getMusicTrack()->isPlaying()) {
+        this->sharedMusicWasPlaying = true;
+        osu->getMusicTrack()->pause();
+    }
+    if(this->isPlaying) {
+        this->studioMusic.play();
+    } else {
+        this->studioMusic.pause();
+    }
+}
+
+void StudioScreen::stopStudioMusic(bool resumeSharedTrack) {
+    this->studioMusic.pause();
+    if(resumeSharedTrack && this->sharedMusicWasPlaying && osu != nullptr) osu->getMusicTrack()->play();
+    this->sharedMusicWasPlaying = false;
+}
+
+void StudioScreen::toggleAudio() {
+    this->audioEnabled = !this->audioEnabled;
+    this->updateAudioButton();
+    if(this->audioEnabled) {
+        if(osu != nullptr && osu->getMusicTrack()->isPlaying()) {
+            this->sharedMusicWasPlaying = true;
+            osu->getMusicTrack()->pause();
+        }
+        this->loadStudioMusic();
+        if(!this->studioMusicLoaded) this->stopStudioMusic(true);
+        this->syncStudioMusic(true);
+    } else {
+        this->stopStudioMusic(true);
+    }
+}
+
 void StudioScreen::updateSpeedButtons() {
     const std::array<f32, 4> spdVals{0.10f, 0.20f, 0.50f, 1.00f};
     for(size_t i = 0; i < 4; i++) {
@@ -1834,16 +2140,19 @@ void StudioScreen::updateStyleButtons() {
 
 void StudioScreen::stepTime(i32 deltaMS) {
     this->currentTimeMS = Mc::clamp(this->currentTimeMS + (f64)deltaMS, 0.0, (f64)this->totalLengthMS);
+    this->syncStudioMusic(true);
 }
 
 void StudioScreen::setPlaybackSpeed(f32 speed) {
     this->playbackSpeed = speed;
     this->updateSpeedButtons();
+    this->syncStudioMusic(true);
 }
 
 void StudioScreen::togglePlayPause() {
     this->isPlaying = !this->isPlaying;
     this->updatePlayPauseLabel();
+    this->syncStudioMusic(this->isPlaying);
 }
 
 void StudioScreen::jumpToMiss(bool next) {
@@ -1853,18 +2162,22 @@ void StudioScreen::jumpToMiss(bool next) {
         for(const auto &m : this->misses) {
             if(m.clickTimeMS > cur + 150) {
                 this->currentTimeMS = (f64)Mc::max(0, m.clickTimeMS);
+                this->syncStudioMusic(true);
                 return;
             }
         }
         this->currentTimeMS = (f64)Mc::max(0, this->misses.front().clickTimeMS);
+        this->syncStudioMusic(true);
     } else {
         for(auto it = this->misses.rbegin(); it != this->misses.rend(); ++it) {
             if(it->clickTimeMS < cur - 150) {
                 this->currentTimeMS = (f64)Mc::max(0, it->clickTimeMS);
+                this->syncStudioMusic(true);
                 return;
             }
         }
         this->currentTimeMS = (f64)Mc::max(0, this->misses.back().clickTimeMS);
+        this->syncStudioMusic(true);
     }
 }
 
@@ -1877,11 +2190,42 @@ void StudioScreen::jumpToMissCategory(CoachMissKind kind) {
         if(firstMatch == nullptr) firstMatch = &m;
         if(m.clickTimeMS > cur + 150) {
             this->currentTimeMS = (f64)Mc::max(0, m.clickTimeMS);
+            this->syncStudioMusic(true);
             return;
         }
     }
     if(firstMatch != nullptr) {
         this->currentTimeMS = (f64)Mc::max(0, firstMatch->clickTimeMS);
+        this->syncStudioMusic(true);
+    }
+}
+
+void StudioScreen::setSmartSliceRange(u32 startMS, u32 endMS) {
+    u32 mapLengthMS = this->beatmap != nullptr ? this->beatmap->getLengthMS() : this->totalLengthMS;
+    if(mapLengthMS == 0) mapLengthMS = this->totalLengthMS;
+    const auto range = CoachAnalyzer::normalizeSmartSliceRange(startMS, endMS, mapLengthMS);
+    this->sliceStartMS = range.first;
+    this->sliceEndMS = range.second;
+    this->currentTimeMS = static_cast<f64>(this->sliceStartMS);
+    this->isPlaying = false;
+    this->updatePlayPauseLabel();
+    this->syncStudioMusic(true);
+}
+
+void StudioScreen::setSliceSpeedPreset(f32 speed) {
+    this->sliceSpeed = Mc::clamp(speed, 0.50f, 2.00f);
+    if(this->sliceSpeedSlider != nullptr) this->sliceSpeedSlider->setValue(this->sliceSpeed, false, false);
+    this->updateSliceSpeedPresetButtons();
+}
+
+void StudioScreen::updateSliceSpeedPresetButtons() {
+    const std::array<f32, 3> speeds{0.90f, 0.95f, 1.00f};
+    for(size_t i = 0; i < this->sliceSpeedPresetBtns.size(); ++i) {
+        if(this->sliceSpeedPresetBtns[i] == nullptr) continue;
+        const bool active = std::abs(this->sliceSpeed - speeds[i]) < 0.001f;
+        this->sliceSpeedPresetBtns[i]->setStyle(active ? COL_GREEN_BTN : COL_BTN_BG,
+                                                active ? COL_GREEN : COL_BTN_BORDER,
+                                                active ? COL_GREEN_DARK : COL_TEXT, 6.f, active ? 1.00f : 0.94f);
     }
 }
 
@@ -1899,6 +2243,13 @@ void StudioScreen::launchPlaySlice() {
     }
     this->isPlaying = false;
     this->updatePlayPauseLabel();
+    u32 mapLengthMS = this->beatmap->getLengthMS();
+    if(mapLengthMS == 0) mapLengthMS = this->totalLengthMS;
+    const auto range = CoachAnalyzer::normalizeSmartSliceRange(this->sliceStartMS, this->sliceEndMS, mapLengthMS);
+    this->sliceStartMS = range.first;
+    this->sliceEndMS = range.second;
+    this->stopStudioMusic(false);
+    this->sharedMusicWasPlaying = false;
     mi->playSlice(this->sliceStartMS, this->sliceEndMS, this->sliceSpeed, this->sliceLoop);
 }
 
@@ -2131,6 +2482,7 @@ void StudioScreen::onSliceSpeedChanged(CBaseUISlider *slider) {
     if(slider == nullptr) return;
     const f32 snapped = std::round(slider->getFloat() * 20.f) / 20.f;
     this->sliceSpeed = Mc::clamp(snapped, 0.50f, 2.00f);
+    this->updateSliceSpeedPresetButtons();
 }
 
 void StudioScreen::onSliceLoopChanged(CBaseUICheckbox *cb) {
@@ -2162,7 +2514,10 @@ void StudioScreen::onCompareMenuClicked(std::string_view /*text*/, int id) {
     }
 }
 
-void StudioScreen::onBack() { ui->setScreen(ui->getRankingScreenBase()); }
+void StudioScreen::onBack() {
+    this->stopStudioMusic(true);
+    ui->setScreen(ui->getRankingScreenBase());
+}
 
 CBaseUIElement *StudioScreen::getTextTarget(CBaseUIElement *focus) {
     if(!this->bVisible) return nullptr;
@@ -2188,12 +2543,15 @@ void StudioScreen::updateLayout() {
     // Top bar right buttons
     const f32 backW = 76.f * s;
     const f32 zoomW = 136.f * s;
+    const f32 audioW = 88.f * s;
     const f32 topBtnH = 28.f * s;
     const f32 topBtnY = topOffset + (topBarH - topBtnH) * 0.5f;
     this->backBtn->setRelPos(screenSize.x - outerPad - backW, topBtnY);
     this->backBtn->setSize(backW, topBtnH);
     this->zoomBtn->setRelPos(screenSize.x - outerPad - backW - 8.f * s - zoomW, topBtnY);
     this->zoomBtn->setSize(zoomW, topBtnH);
+    this->audioBtn->setRelPos(screenSize.x - outerPad - backW - 8.f * s - zoomW - 8.f * s - audioW, topBtnY);
+    this->audioBtn->setSize(audioW, topBtnH);
 
     // Two-column grid (~74% left / ~26% right)
     const f32 contentY = topBarH + 10.f * s;
@@ -2205,7 +2563,7 @@ void StudioScreen::updateLayout() {
     const f32 rightX = leftX + leftW + colGap;
 
     // Left column: Playfield (top) + chunky osu!-cursor-friendly Transport panel (bottom)
-    const f32 transportH = 190.f * s;
+    const f32 transportH = 194.f * s;
     const f32 pfH = Mc::max(140.f, contentH - transportH - innerGap);
     this->playfieldRect = McRect{leftX, contentY, leftW, pfH};
     this->playfield->setRelPos(leftX, contentY);
@@ -2333,11 +2691,19 @@ void StudioScreen::updateLayout() {
     const bool hasJumpSpeed = (this->report.mapEffectiveBpm > 0.f && this->report.jumpTapBpm > 0.f);
     const bool hasBurstSpeed = (this->report.mapEffectiveBpm > 0.f && this->report.burstTapBpm > 0.f);
     const int speedRows = (hasJumpSpeed ? 1 : 0) + (hasBurstSpeed ? 1 : 0);
-    const f32 tapCardH = (hasAnalog ? (hasAnalogJumps ? 236.f * s : 216.f * s) : 152.f * s) + (f32)speedRows * 20.f * s;
+    f32 tapCardH = (hasAnalog ? (hasAnalogJumps ? 236.f * s : 216.f * s) : 152.f * s) + (f32)speedRows * 20.f * s;
+    const f32 contentBottom = contentY + contentH;
+    const u32 missRowCount = this->report.leftEarlyCount + this->report.tappedEarlyCount +
+                             this->report.missedAimCount + this->report.noTapCount;
+    const f32 minimumMissCardH = missRowCount > 0 ? 154.f * s : 54.f * s;
+    const f32 fullMissY = tapCardY + tapCardH + innerGap;
+    const f32 fullSpaceForNewCards = contentBottom - fullMissY - minimumMissCardH - innerGap * 2.f;
+    this->compactTappingCard = fullSpaceForNewCards < 144.f * s;
+    if(this->compactTappingCard) tapCardH = 152.f * s;
     this->tappingCardRect = McRect{rightX, tapCardY, rightW, tapCardH};
 
     const f32 missCardY = tapCardY + tapCardH + innerGap;
-    const f32 missCardH = Mc::min(172.f * s, Mc::max(154.f * s, contentY + contentH - missCardY));
+    const f32 missCardH = missRowCount > 0 ? 154.f * s : 54.f * s;
     this->missesCardRect = McRect{rightX, missCardY, rightW, missCardH};
 
     const f32 rowStartY = missCardY + 44.f * s;
@@ -2347,6 +2713,57 @@ void StudioScreen::updateLayout() {
         this->missRowBtns[i]->setRelPos(rightX + cardPad, rowStartY + (f32)i * (rowH + rowGap));
         this->missRowBtns[i]->setSize(cardInnerW, rowH);
     }
+
+    const f32 newCardsAvailable = Mc::max(0.f, contentBottom - missCardY - missCardH - innerGap * 2.f);
+    const f32 quickCardH = Mc::min(92.f * s, newCardsAvailable * 0.42f);
+    const f32 habitsCardH = Mc::min(156.f * s, newCardsAvailable - quickCardH);
+    const f32 quickCardY = missCardY + missCardH + innerGap;
+    const f32 habitsCardY = quickCardY + quickCardH + innerGap;
+    this->quickSliceCardRect = McRect{rightX, quickCardY, rightW, quickCardH};
+    this->sessionHabitsCardRect = McRect{rightX, habitsCardY, rightW, habitsCardH};
+
+    const f32 quickX = rightX + cardPad;
+    const f32 quickW = cardInnerW;
+    const f32 quickRow1Y = quickCardY + 23.f * s;
+    const f32 quickRowH = Mc::min(24.f * s, Mc::max(14.f * s, (quickCardH - 36.f * s) * 0.5f));
+    const size_t visibleKiaiCount = Mc::min(this->report.kiaiSections.size(), this->sliceKiaiBtns.size());
+    const f32 quickButtonGap = 4.f * s;
+    const size_t quickButtonCount = 1 + visibleKiaiCount;
+    const f32 quickButtonsW = quickW - (f32)(quickButtonCount - 1) * quickButtonGap;
+    const f32 worstW = visibleKiaiCount > 0 ? quickButtonsW * 0.32f : quickButtonsW;
+    this->sliceWorstChokeBtn->setRelPos(quickX, quickRow1Y);
+    this->sliceWorstChokeBtn->setSize(worstW, quickRowH);
+    f32 kiaiX = quickX + worstW + quickButtonGap;
+    const f32 kiaiW = visibleKiaiCount > 0
+                          ? (quickButtonsW - worstW) / (f32)visibleKiaiCount
+                          : 0.f;
+    for(size_t i = 0; i < this->sliceKiaiBtns.size(); ++i) {
+        if(i >= visibleKiaiCount) continue;
+        this->sliceKiaiBtns[i]->setRelPos(kiaiX, quickRow1Y);
+        this->sliceKiaiBtns[i]->setSize(kiaiW, quickRowH);
+        kiaiX += kiaiW + quickButtonGap;
+    }
+    const f32 quickRow2Y = quickRow1Y + quickRowH + 4.f * s;
+    const f32 speedGap = 5.f * s;
+    const f32 speedW = (quickW - speedGap * 2.f) / 3.f;
+    for(size_t i = 0; i < this->sliceSpeedPresetBtns.size(); ++i) {
+        this->sliceSpeedPresetBtns[i]->setRelPos(quickX + (f32)i * (speedW + speedGap), quickRow2Y);
+        this->sliceSpeedPresetBtns[i]->setSize(speedW, quickRowH);
+    }
+
+    const bool tightHabits = habitsCardH < 96.f * s;
+    const f32 habitButtonH = (tightHabits ? 18.f : 22.f) * s;
+    const f32 styleH = (tightHabits ? 16.f : 20.f) * s;
+    const f32 styleGap = (tightHabits ? 3.f : 4.f) * s;
+    const f32 styleY = habitsCardY + habitsCardH - 6.f * s - habitButtonH - styleGap - styleH;
+    const f32 styleW = (cardInnerW - 3.f * styleGap) / 4.f;
+    for(size_t i = 0; i < this->freshStyleBtns.size(); ++i) {
+        this->freshStyleBtns[i]->setRelPos(rightX + cardPad + (f32)i * (styleW + styleGap), styleY);
+        this->freshStyleBtns[i]->setSize(styleW, styleH);
+    }
+    this->freshSimilarMapBtn->setRelPos(rightX + cardPad,
+                                        habitsCardY + habitsCardH - 6.f * s - habitButtonH);
+    this->freshSimilarMapBtn->setSize(cardInnerW, habitButtonH);
 
     // AI Map tab card
     const f32 aiCardH = Mc::min(392.f * s, contentY + contentH - cardsTopY);
@@ -2408,12 +2825,17 @@ void StudioScreen::updateLayout() {
 }
 
 CBaseUIContainer *StudioScreen::setVisible(bool visible) {
+    if(!visible) this->stopStudioMusic(true);
     ScreenBackable::setVisible(visible);
     this->backButton->setVisible(false);
     if(visible) {
         CoachAnalyzer::getBoundKeyLabels(this->k1Label, this->k2Label);
         this->refreshTabVisibility();
         this->updateLayout();
+        if(this->audioEnabled) {
+            this->loadStudioMusic();
+            this->syncStudioMusic(true);
+        }
     } else if(this->compareMenu != nullptr) {
         this->compareMenu->setVisible2(false);
     }
@@ -2422,6 +2844,7 @@ CBaseUIContainer *StudioScreen::setVisible(bool visible) {
 
 void StudioScreen::tick() {
     UIScreen::tick();
+    if(this->studioMusicLoaded) this->studioMusic.update();
     if(!this->bVisible) return;
 
     if(this->isPlaying && !(this->timeline != nullptr && this->timeline->isDraggingPlayhead())) {
@@ -2429,6 +2852,16 @@ void StudioScreen::tick() {
         this->currentTimeMS += dtMS;
         if(this->currentTimeMS > (f64)this->totalLengthMS) {
             this->currentTimeMS = 0.0;
+        }
+    }
+
+    if(this->audioEnabled && this->studioMusicLoaded) {
+        if(this->isPlaying && !(this->timeline != nullptr && this->timeline->isDraggingPlayhead()) &&
+           StudioAudioSync::shouldResyncStudioAudio(this->currentTimeMS, this->studioMusic.getTime(),
+                                                    this->mapOffsetMS)) {
+            this->syncStudioMusic(true);
+        } else if(this->isPlaying != this->studioMusic.isPlaying()) {
+            this->syncStudioMusic(this->isPlaying);
         }
     }
 
@@ -2506,7 +2939,7 @@ void StudioScreen::draw() {
         if(modsStr.empty()) modsStr = "NM";
 
         const f32 pad = 12.f * s;
-        const f32 rightButtonsLeft = this->zoomBtn->getPos().x - 10.f * s;
+        const f32 rightButtonsLeft = this->audioBtn->getPos().x - 10.f * s;
         const f32 modsPillW = Mc::max(32.f * s, smallFont->getStringWidth(modsStr) * 0.80f + 14.f * s);
         const f32 titleMaxW = Mc::max(100.f, rightButtonsLeft - pad - modsPillW - 10.f * s);
         const f32 titleScale = 0.62f;
@@ -2529,7 +2962,7 @@ void StudioScreen::draw() {
             this->beatmap != nullptr ? (i32)std::lround((f32)this->beatmap->getMostCommonBPM() * this->clockRate) : 0;
         const f32 acc = computeScoreAccuracy(this->score);
 
-        const std::string subLine = fmt::format("{:.2f}* · {} BPM · {:.2f}% · {} misses · UR {:.0f}", stars, bpm, acc,
+        const std::string subLine = fmt::format("{:.2f}* | {} BPM | {:.2f}% | {} misses | UR {:.0f}", stars, bpm, acc,
                                                 this->report.totalMisses, this->report.urOverall);
         drawTextFit(smallFont, subLine, pad, 45.f * s, rightButtonsLeft - pad, COL_MUTED, 0.88f, false);
     }
@@ -2678,7 +3111,7 @@ void StudioScreen::draw() {
             // Row 3: Hold
             const f32 r3Y = this->tappingCardRect.getY() + 138.f * s;
             drawTextFit(smallFont, "Hold", xL, r3Y, innerW * 0.30f, COL_MUTED, bodyScale, false);
-            const std::string holdVal = fmt::format("{} {:.0f}ms · {} {:.0f}ms", this->k1Label,
+            const std::string holdVal = fmt::format("{} {:.0f}ms | {} {:.0f}ms", this->k1Label,
                                                     this->report.medianHoldK1Ms, this->k2Label,
                                                     this->report.medianHoldK2Ms);
             drawTextRightFit(smallFont, holdVal, xR, r3Y, innerW * 0.70f, COL_TEXT, bodyScale, false);
@@ -2701,14 +3134,15 @@ void StudioScreen::draw() {
                 drawTextFit(smallFont, label, xL, curTapY, innerW * 0.34f, COL_MUTED, bodyScale, false);
                 drawTextRightFit(smallFont, valText, xR, curTapY, innerW * 0.66f, spdCol, bodyScale, false);
             };
-            if(this->report.mapEffectiveBpm > 0.f && this->report.jumpTapBpm > 0.f) {
-                drawSpeedRow("Tap Speed", this->report.jumpTapBpm);
-            }
-            if(this->report.mapEffectiveBpm > 0.f && this->report.burstTapBpm > 0.f) {
-                drawSpeedRow("Burst Speed", this->report.burstTapBpm);
-            }
+            if(!this->compactTappingCard) {
+                if(this->report.mapEffectiveBpm > 0.f && this->report.jumpTapBpm > 0.f) {
+                    drawSpeedRow("Tap Speed", this->report.jumpTapBpm);
+                }
+                if(this->report.mapEffectiveBpm > 0.f && this->report.burstTapBpm > 0.f) {
+                    drawSpeedRow("Burst Speed", this->report.burstTapBpm);
+                }
 
-            if(this->analogData.valid) {
+                if(this->analogData.valid) {
                 const f32 divY = curTapY + 12.f * s;
                 g->setColor(rgba(255, 255, 255, 20));
                 g->fillRectf(xL, divY, innerW, 1.f);
@@ -2719,7 +3153,7 @@ void StudioScreen::draw() {
                 const f32 d1Y = hdrY + 19.f * s;
                 drawTextFit(smallFont, "Avg Depth", xL, d1Y, innerW * 0.36f, COL_MUTED, bodyScale, false);
                 const std::string avgDepthVal =
-                    fmt::format("{} {:.1f}mm · {} {:.1f}mm", this->k1Label, this->analogData.avgPeakK1Mm,
+                    fmt::format("{} {:.1f}mm | {} {:.1f}mm", this->k1Label, this->analogData.avgPeakK1Mm,
                                 this->k2Label, this->analogData.avgPeakK2Mm);
                 drawTextRightFit(smallFont, avgDepthVal, xR, d1Y, innerW * 0.64f, COL_TEXT, bodyScale, false);
 
@@ -2740,6 +3174,7 @@ void StudioScreen::draw() {
                                      fmt::format("{:.1f}mm -> {:.1f}mm", this->analogSmallJumpMm,
                                                  this->analogBigJumpMm),
                                      xR, d3Y, innerW * 0.44f, jmpCol, bodyScale, false);
+                }
                 }
             }
         }
@@ -2784,6 +3219,74 @@ void StudioScreen::draw() {
                 g->setColor(COL_GREEN);
                 g->fillRectf(Graphics::FillRectOptions{
                     .x = xL, .y = sbarY, .width = innerW, .height = sbarH, .cornerRadius = sbarH * 0.5f});
+            }
+        }
+
+        // Card 4: QUICK SLICE
+        drawCardFrame(this->quickSliceCardRect, COL_CARD_BG, COL_BORDER, 8.f * s);
+        {
+            const f32 xL = this->quickSliceCardRect.getX() + cardPad;
+            const f32 innerW = this->quickSliceCardRect.getWidth() - cardPad * 2.f;
+            drawTextFit(smallFont, "QUICK SLICE", xL, this->quickSliceCardRect.getY() + 17.f * s,
+                        innerW * 0.72f, COL_MUTED, hdrScale, false);
+        }
+
+        // Card 5: SESSION & HABITS
+        drawCardFrame(this->sessionHabitsCardRect, COL_CARD_BG, COL_BORDER, 8.f * s);
+        {
+            const f32 xL = this->sessionHabitsCardRect.getX() + cardPad;
+            const f32 xR = this->sessionHabitsCardRect.getMaxX() - cardPad;
+            const f32 innerW = this->sessionHabitsCardRect.getWidth() - cardPad * 2.f;
+            const CoachHabits::CoachHabitStatus *status =
+                this->liveHabitStatus.has_value() ? &*this->liveHabitStatus : nullptr;
+            const bool coldRun = status != nullptr && status->isColdFirstRunToday;
+            const bool retryNudge = status != nullptr && status->showRetryNudge;
+            const bool retryWarning = status != nullptr && status->consecutiveRetries >= 3;
+            const std::string pillText = status == nullptr
+                                             ? "Historical Replay"
+                                             : (coldRun ? "Cold 1st Run"
+                                                        : fmt::format("Retry #{}", Mc::max(1, status->consecutiveRetries)));
+            const f32 pillW = Mc::min(innerW * 0.49f, Mc::max(84.f * s, smallFont->getStringWidth(pillText) * 0.76f));
+            const f32 pillH = 18.f * s;
+            const McRect pill{xR - pillW, this->sessionHabitsCardRect.getY() + 6.f * s, pillW, pillH};
+            const Color pillBg = coldRun ? rgba(6, 78, 59, 210)
+                                         : (retryWarning ? rgba(120, 53, 15, 190) : rgba(71, 85, 105, 190));
+            const Color pillBorder = coldRun ? rgb(0x34d399) : (retryWarning ? rgb(0xd97706) : rgb(0x64748b));
+            const Color pillTextColor = coldRun ? rgb(0xa7f3d0) : (retryWarning ? rgb(0xfde68a) : rgb(0xcbd5e1));
+            const f32 textBottom = this->freshStyleBtns.front()->getRelPos().y - 3.f * s;
+            if(pill.getMaxY() <= textBottom) {
+                drawCardFrame(pill, pillBg, pillBorder, pillH * 0.5f);
+                drawTextCenterFit(smallFont, pillText, pill, pillTextColor, 0.75f, false);
+                drawTextFit(smallFont, "SESSION & HABITS", xL, this->sessionHabitsCardRect.getY() + 18.f * s,
+                            Mc::max(1.f, innerW - pillW - 8.f * s), COL_MUTED, hdrScale, false);
+            }
+
+            std::string detailText;
+            if(status != nullptr && status->hasPreviousColdRun) {
+                const std::string shortDate =
+                    status->previousDate.size() >= 10 ? status->previousDate.substr(5) : status->previousDate;
+                detailText = fmt::format("vs {}: {:+.1f}% acc / {:+}m / {:+.0f} UR", shortDate,
+                                         status->deltaAcc, status->deltaMisses, status->deltaUR);
+            } else if(coldRun) {
+                detailText = "First cold run logged today";
+            } else {
+                detailText = "Play a run to log cold baseline";
+            }
+            const f32 detailY = this->sessionHabitsCardRect.getY() + 35.f * s;
+            if(detailY + 3.f * s <= textBottom)
+                drawTextFit(smallFont, detailText, xL, detailY, innerW, COL_TEXT, 0.76f, false);
+
+            if(retryNudge && this->sessionHabitsCardRect.getY() + 53.f * s <= textBottom) {
+                const f32 nudgeY = this->sessionHabitsCardRect.getY() + 39.f * s;
+                const f32 nudgeH = 14.f * s;
+                g->setColor(rgba(120, 53, 15, 88));
+                g->fillRectf(Graphics::FillRectOptions{.x = xL,
+                                                     .y = nudgeY,
+                                                     .width = innerW,
+                                                     .height = nudgeH,
+                                                     .cornerRadius = 4.f * s});
+                drawTextFit(smallFont, "3+ retries in a row rarely carry over tomorrow", xL + 5.f * s,
+                            nudgeY + nudgeH * 0.76f, innerW - 10.f * s, rgb(0xfed7aa), 0.72f, false);
             }
         }
     } else if(this->activeRightTab == RightTab::AI_MAP && smallFont) {

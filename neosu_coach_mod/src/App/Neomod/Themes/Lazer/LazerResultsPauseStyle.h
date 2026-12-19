@@ -1,39 +1,70 @@
 #pragma once
 // Header-only osu!lazer styling helpers for RankingScreen (ResultsScreen + ScorePanel)
 // and PauseOverlay / FailOverlay (GameplayMenuOverlay).
+//
+// Ported from upstream ppy/osu (MIT): Screens/Ranking/ScorePanel.cs, ResultsScreen.cs,
+// Expanded/ExpandedPanelMiddleContent.cs, Expanded/Accuracy/AccuracyCircle.cs,
+// Expanded/Statistics/StatisticDisplay.cs, Graphics/OsuColour.cs.
 
 #include "Color.h"
 #include "Engine.h"
+#include "Themes/Lazer/OsuColour.h"
 #include "Font.h"
 #include "Graphics.h"
+#include "Icons.h"
+#include "UniString.h"
 #include "Osu.h"
 #include "Themes/Lazer/LazerToolbar.h"
 #include "VertexArrayObject.h"
 
 #include <algorithm>
+#include <cmath>
+#include <fmt/format.h>
 #include <cstdio>
 #include <string>
 #include <string_view>
 
 namespace LazerResultsPauseStyle {
 
-inline Color getGradeColor(int gradeIndex) {
-    // ScoreGrade: XH=0, SH=1, X=2, S=3, A=4, B=5, C=6, D=7, F=8, N=9
+// Upstream ScorePanel.cs: EXPANDED_WIDTH 360, expanded_height 586, EXPANDED_TOP_LAYER_HEIGHT 53,
+// corner radius 20 (exponent 2.5), top gradient #444->#333, middle gradient #555->#333.
+inline constexpr float PANEL_WIDTH = 360.0f;
+inline constexpr float PANEL_HEIGHT = 586.0f;
+inline constexpr float TOP_LAYER_HEIGHT = 53.0f;
+inline constexpr float PANEL_CORNER_RADIUS = 20.0f;
+
+// Upstream ResultsScreen.cs: bottom panel is a full-width #333 bar of TwoLayerButton.SIZE_EXTENDED.Y (50)
+// holding centred buttons (Retry/ReplayDownload 300 wide, spacing 5).
+inline constexpr float FOOTER_HEIGHT = 50.0f;
+inline constexpr float FOOTER_BUTTON_WIDTH = 300.0f;
+inline constexpr float FOOTER_BUTTON_GAP = 5.0f;
+
+// Upstream OsuColour.cs ForRank / ForHitResult.
+inline Color rankColor(int gradeIndex) {
     switch(gradeIndex) {
-        case 0:
-        case 2:
-            return rgb(0xFFCC22);  // SS / X: gold
-        case 1:
-        case 3:
-            return rgb(0xFFAA00);  // S: amber
-        case 4:
-            return rgb(0x88B300);  // A: green
-        case 5:
-            return rgb(0x66CCFF);  // B: blue
-        case 6:
-            return rgb(0xAA66FF);  // C: purple
-        default:
-            return rgb(0xFF4455);  // D / F: red
+        case 0:  // XH
+        case 2:  // X
+            return rgb(0xDE31AE);
+        case 1:  // SH
+        case 3:  // S
+            return rgb(0x02B5C3);
+        case 4:  // A
+            return rgb(0x88DA20);
+        case 5:  // B
+            return rgb(0xE3B130);
+        case 6:  // C
+            return rgb(0xFF8E5D);
+        default:  // D / F
+            return rgb(0xFF5A5A);
+    }
+}
+
+inline Color hitColor(int index) {
+    switch(index) {
+        case 0:  return rgb(0x66CCFF);  // 300 (Great)
+        case 1:  return rgb(0x88B300);  // 100 (Ok)
+        case 2:  return rgb(0xFFCC22);  // 50 (Meh)
+        default: return rgb(0xED1121);  // Miss
     }
 }
 
@@ -70,157 +101,178 @@ inline void drawScaledText(McFont *font, std::string_view text, float x, float y
     g->popTransform();
 }
 
-inline void drawResultsHeader(McFont *titleFont, McFont *subFont, std::string_view title,
-                              std::string_view artistMapperDiff, std::string_view playerAndDate,
-                              float screenW, float dpiScale) {
-    const float topY = LazerToolbar::HEIGHT;
-    const float headerH = 74.0f * dpiScale;
-
-    // Dark translucent beatmap banner
-    g->setColor(rgba(0x1C212A, 0.90f));
-    g->fillRectf(0.0f, topY, screenW, headerH);
-
-    // Subtle bottom accent line
-    g->setColor(rgba(0x66CCFF, 0.35f));
-    g->fillRectf(0.0f, topY + headerH - 2.0f, screenW, 2.0f);
-
-    const float padX = 28.0f * dpiScale;
-    if(titleFont) {
-        drawScaledText(titleFont, title, padX, topY + 34.0f * dpiScale, 0.48f * dpiScale, rgb(0xFFFFFF));
-    }
-    if(subFont) {
-        drawScaledText(subFont, artistMapperDiff, padX, topY + 58.0f * dpiScale, 0.72f * dpiScale, rgb(0xB8C2D1));
-        if(!playerAndDate.empty()) {
-            const float metaW = subFont->getStringWidth(playerAndDate) * 0.72f * dpiScale;
-            drawScaledText(subFont, playerAndDate, screenW - padX - metaW, topY + 48.0f * dpiScale, 0.72f * dpiScale,
-                           rgb(0x8E9BAE));
-        }
+// Vertical gradient (upstream ColourInfo.GradientVertical) as stacked strips.
+inline void drawRoundedGradient(float x, float y, float w, float h, Color top, Color bottom, float radius) {
+    g->setColor(top);
+    g->fillRectf(Graphics::FillRectOptions{.x = x, .y = y, .width = w, .height = h, .cornerRadius = radius});
+    const int strips = 16;
+    for(int i = 1; i < strips; ++i) {
+        const float t = float(i) / float(strips - 1);
+        Color c = rgb(static_cast<u8>(top.r + (bottom.r - top.r) * t), static_cast<u8>(top.g + (bottom.g - top.g) * t),
+                      static_cast<u8>(top.b + (bottom.b - top.b) * t));
+        c.setA(top.a + (bottom.a - top.a) * t);
+        g->setColor(c);
+        g->fillRectf(x, y + h * float(i) / strips, w, h / strips + 0.5f);
     }
 }
 
-inline void drawStatPill(McFont *font, std::string_view label, std::string_view value, float x, float y,
-                         float w, float h, Color accent, float dpiScale) {
-    g->setColor(rgba(0x16141D, 0.92f));
-    g->fillRectf(x, y, w, h);
-
-    g->setColor(accent);
-    g->fillRectf(x, y, 4.0f * dpiScale, h);
-
-    if(font) {
-        drawScaledText(font, label, x + 12.0f * dpiScale, y + 18.0f * dpiScale, 0.62f, rgb(0x9EA8B8));
-        drawScaledText(font, value, x + 12.0f * dpiScale, y + h - 10.0f * dpiScale, 0.82f, rgb(0xFFFFFF));
+// Upstream AccuracyCircle.cs: CircularProgress ring (accuracy fill) with the rank letter in the middle.
+inline void drawAccuracyRing(float cx, float cy, float radius, float thickness, float accuracy, Color fill,
+                             Color track) {
+    const int segments = 72;
+    auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
+    const float rInner = radius - thickness;
+    const float twoPi = 6.28318530718f;
+    for(int i = 0; i < segments; ++i) {
+        const float a0 = -1.5707963f + twoPi * float(i) / segments;
+        const float a1 = -1.5707963f + twoPi * float(i + 1) / segments;
+        const Color col = float(i) / segments < accuracy ? fill : track;
+        const vec2 p0{cx + std::cos(a0) * rInner, cy + std::sin(a0) * rInner};
+        const vec2 p1{cx + std::cos(a0) * radius, cy + std::sin(a0) * radius};
+        const vec2 p2{cx + std::cos(a1) * radius, cy + std::sin(a1) * radius};
+        const vec2 p3{cx + std::cos(a1) * rInner, cy + std::sin(a1) * rInner};
+        vao->addVertex(p0.x, p0.y, 0.0f);
+        vao->addColor(col);
+        vao->addVertex(p1.x, p1.y, 0.0f);
+        vao->addColor(col);
+        vao->addVertex(p2.x, p2.y, 0.0f);
+        vao->addColor(col);
+        vao->addVertex(p0.x, p0.y, 0.0f);
+        vao->addColor(col);
+        vao->addVertex(p2.x, p2.y, 0.0f);
+        vao->addColor(col);
+        vao->addVertex(p3.x, p3.y, 0.0f);
+        vao->addColor(col);
     }
+    g->drawVAO(vao.get());
 }
 
-inline void drawScorePanelCard(McFont *titleFont, McFont *subFont, float cardX, float cardY, float cardW,
-                               float cardH, int gradeIndex, unsigned long long score, float accuracy,
-                               int maxCombo, int n300, int n100, int n50, int nMiss, float pp,
-                               float unstableRate, float dpiScale) {
-    const Color gradeCol = getGradeColor(gradeIndex);
-    const char *gradeStr = getGradeText(gradeIndex);
-
-    // Drop shadow
-    g->setColor(rgba(0x000000, 0.45f));
-    g->fillRectf(cardX + 4.0f * dpiScale, cardY + 6.0f * dpiScale, cardW, cardH);
-
-    // Elevated dark card
-    g->setColor(rgb(0x24212E));
-    g->fillRectf(cardX, cardY, cardW, cardH);
-
-    // Top grade accent bar
-    g->setColor(gradeCol);
-    g->fillRectf(cardX, cardY, cardW, 5.0f * dpiScale);
-
-    const float pad = 24.0f * dpiScale;
-
-    // Grade badge box
-    const float badgeSize = 86.0f * dpiScale;
-    const float badgeX = cardX + pad;
-    const float badgeY = cardY + pad + 4.0f * dpiScale;
-    g->setColor(rgba(0x16141D, 0.90f));
-    g->fillRectf(badgeX, badgeY, badgeSize, badgeSize);
-    g->setColor(gradeCol);
-    g->fillRectf(badgeX, badgeY + badgeSize - 4.0f * dpiScale, badgeSize, 4.0f * dpiScale);
-
-    if(titleFont) {
-        const float gScale = 0.92f * dpiScale;
-        const float gw = titleFont->getStringWidth(gradeStr) * gScale;
-        drawScaledText(titleFont, gradeStr, badgeX + (badgeSize - gw) * 0.5f,
-                       badgeY + badgeSize * 0.68f, gScale, gradeCol);
+// All dimensions below are in the panel design space (360x586), including the extruded top layer.
+struct ResultsLayout {
+    float scale, x, y, mainWidth;
+    explicit ResultsLayout(bool studio) {
+        const float available = std::max(1.f, (float)osu->getVirtScreenHeight() - LazerToolbar::HEIGHT - FOOTER_HEIGHT);
+        scale = std::min(osu->getVirtScreenWidth() * .92f / PANEL_WIDTH, available * .95f / (PANEL_HEIGHT + 40.f));
+        x = (osu->getVirtScreenWidth() - PANEL_WIDTH * scale) * .5f;
+        y = LazerToolbar::HEIGHT + (available - PANEL_HEIGHT * scale) * .5f + 20.f * scale;
+        mainWidth = PANEL_WIDTH;
     }
 
-    // Total score + PP pill
-    char scoreBuf[64];
-    std::snprintf(scoreBuf, sizeof(scoreBuf), "%llu", score);
-    if(titleFont) {
-        drawScaledText(titleFont, scoreBuf, badgeX + badgeSize + 20.0f * dpiScale,
-                       badgeY + 40.0f * dpiScale, 0.62f * dpiScale, rgb(0xFFFFFF));
+    void box(float left, float top, float w, float h, Color color, float radius = 0.f) const {
+        g->setColor(color);
+        g->fillRectf(Graphics::FillRectOptions{.x = x + left * scale, .y = y + top * scale,
+            .width = w * scale, .height = h * scale, .cornerRadius = radius * scale});
     }
 
-    // PP pill
-    if(pp > 0.0f) {
-        char ppBuf[32];
-        std::snprintf(ppBuf, sizeof(ppBuf), "%.0f pp", pp);
-        const float ppW = 104.0f * dpiScale;
-        const float ppH = 30.0f * dpiScale;
-        const float ppX = cardX + cardW - pad - ppW;
-        const float ppY = badgeY + 8.0f * dpiScale;
-        g->setColor(rgb(0xFF66AB));
-        g->fillRectf(ppX, ppY, ppW, ppH);
-        if(subFont) {
-            const float pw = subFont->getStringWidth(ppBuf) * 0.78f;
-            drawScaledText(subFont, ppBuf, ppX + (ppW - pw) * 0.5f, ppY + 21.0f * dpiScale, 0.78f,
-                           rgb(0xFFFFFF));
-        }
+    void gradient(float left, float top, float w, float h, Color topCol, Color bottomCol, float radius = 0.f) const {
+        drawRoundedGradient(x + left * scale, y + top * scale, w * scale, h * scale, topCol, bottomCol,
+                            radius * scale);
     }
 
-    // Accuracy & Max Combo
-    char accBuf[32];
-    std::snprintf(accBuf, sizeof(accBuf), "%.2f%%", accuracy);
-    char comboBuf[32];
-    std::snprintf(comboBuf, sizeof(comboBuf), "%dx", maxCombo);
-
-    if(subFont) {
-        drawScaledText(subFont, "ACCURACY", badgeX + badgeSize + 20.0f * dpiScale,
-                       badgeY + 66.0f * dpiScale, 0.58f, rgb(0x9EA8B8));
-        drawScaledText(subFont, accBuf, badgeX + badgeSize + 20.0f * dpiScale,
-                       badgeY + 86.0f * dpiScale, 0.85f, rgb(0x66CCFF));
-
-        drawScaledText(subFont, "MAX COMBO", badgeX + badgeSize + 150.0f * dpiScale,
-                       badgeY + 66.0f * dpiScale, 0.58f, rgb(0x9EA8B8));
-        drawScaledText(subFont, comboBuf, badgeX + badgeSize + 150.0f * dpiScale,
-                       badgeY + 86.0f * dpiScale, 0.85f, rgb(0xFFCC22));
+    void text(McFont *font, std::string_view value, float left, float cy, float width, float height,
+              Color color, float align = 0.f) const {
+        if(!font || value.empty() || font->getHeight() <= 0) return;
+        const float factor = height * scale / font->getHeight();
+        const auto label = font->ellipsize(std::string(value), width * scale / factor);
+        const float offset = (width * scale - font->getStringWidth(label) * factor) * align;
+        drawScaledText(font, label, x + left * scale + offset, y + (cy + height * .5f) * scale, factor, color);
     }
 
-    // 300 / 100 / 50 / Miss pills
-    const float pillsY = badgeY + badgeSize + 22.0f * dpiScale;
-    const float gap = 10.0f * dpiScale;
-    const float pillW = (cardW - pad * 2.0f - gap * 3.0f) / 4.0f;
-    const float pillH = 48.0f * dpiScale;
-
-    char b300[24], b100[24], b50[24], bMiss[24];
-    std::snprintf(b300, sizeof(b300), "%d", n300);
-    std::snprintf(b100, sizeof(b100), "%d", n100);
-    std::snprintf(b50, sizeof(b50), "%d", n50);
-    std::snprintf(bMiss, sizeof(bMiss), "%d", nMiss);
-
-    drawStatPill(subFont, "300", b300, cardX + pad, pillsY, pillW, pillH, rgb(0x66CCFF), dpiScale);
-    drawStatPill(subFont, "100", b100, cardX + pad + (pillW + gap), pillsY, pillW, pillH, rgb(0x88B300), dpiScale);
-    drawStatPill(subFont, "50", b50, cardX + pad + (pillW + gap) * 2.0f, pillsY, pillW, pillH, rgb(0xFFCC22), dpiScale);
-    drawStatPill(subFont, "MISS", bMiss, cardX + pad + (pillW + gap) * 3.0f, pillsY, pillW, pillH, rgb(0xFF4455),
-                 dpiScale);
-
-    // Unstable Rate bar
-    const float urY = pillsY + pillH + 18.0f * dpiScale;
-    const float urH = 28.0f * dpiScale;
-    g->setColor(rgba(0x16141D, 0.85f));
-    g->fillRectf(cardX + pad, urY, cardW - pad * 2.0f, urH);
-    if(subFont) {
-        char urBuf[48];
-        std::snprintf(urBuf, sizeof(urBuf), "Unstable Rate: %.2f", unstableRate);
-        drawScaledText(subFont, urBuf, cardX + pad + 12.0f * dpiScale, urY + 20.0f * dpiScale, 0.68f,
-                       rgb(0xB8C2D1));
+    void fitted(McFont *font, std::string_view label, float cx, float cy, float width, float height, Color color) const {
+        if(!font || label.empty() || font->getHeight() <= 0) return;
+        const float factor = scale * std::min(height / font->getHeight(), width / std::max(1.f, font->getStringWidth(label)));
+        drawScaledText(font, label, x + cx * scale - font->getStringWidth(label) * factor * .5f,
+                       y + cy * scale + font->getHeight() * factor * .5f, factor, color);
     }
+
+    void textCentered(McFont *font, std::string_view value, float cy, float height, Color color) const {
+        text(font, value, 12.f, cy, mainWidth - 24.f, height, color, .5f);
+    }
+};
+
+// Upstream ExpandedPanelMiddleContent.cs arrangement, top to bottom:
+// metadata, accuracy circle (230 high), total score counter, stars+mods row, difficulty name,
+// then statistic pills (accuracy/combo/pp) and hit-result pills.
+inline void drawScorePanelCard(const ResultsLayout &r, std::string_view title, std::string_view artist,
+                               std::string_view creator, std::string_view difficultyName, float stars,
+                               std::string_view player, std::string_view mods, int gradeIndex,
+                               unsigned long long score, float accuracy, int maxCombo, int n300, int n100,
+                               int n50, int nMiss, float pp, float unstableRate, int maxPossibleCombo = -1) {
+    const Color accent = rankColor(gradeIndex);
+    const Color muted = rgb(0xCCCCCC);
+    auto *bold = osu->getSongBrowserFontBold();
+    auto *body = osu->getSubTitleFont();
+    auto *large = osu->getTitleFont();
+
+    // Middle layer: gradient #555 -> #333, corner radius 20 (ScorePanel.cs).
+    r.gradient(0, 0, r.mainWidth, PANEL_HEIGHT, rgb(0x555555), rgb(0x333333), PANEL_CORNER_RADIUS);
+    // Extruded top layer: gradient #444 -> #333, half above the card seam.
+    r.gradient(0, -TOP_LAYER_HEIGHT * .5f, r.mainWidth, TOP_LAYER_HEIGHT, rgb(0x444444), rgb(0x333333),
+               PANEL_CORNER_RADIUS);
+
+    // Multiplayer scores may have no avatar texture.
+    r.box(r.mainWidth * .5f - 32.f, -14.f, 64.f, 64.f, rgb(0x292732), 16.f);
+    const char32_t userIcon = Icons::USER;
+    r.textCentered(osu->getFontIcons(), UniString::to_utf8(std::u32string_view{&userIcon, 1}), 18.f, 26.f, muted);
+    r.textCentered(bold, player, 64.f, 16.f, Colors::WHITE);
+
+    // Metadata block.
+    r.textCentered(bold, title, 94.f, 18.f, Colors::WHITE);
+    r.textCentered(body, artist, 114.f, 13.f, muted);
+
+    // Accuracy circle with the rank letter in the middle.
+    r.box(r.mainWidth * .5f - 85.f, 150.f, 170.f, 170.f, rgb(0x2A2A2A), 85.f);
+    drawAccuracyRing(r.x + r.mainWidth * .5f * r.scale, r.y + 235.f * r.scale, 95.f * r.scale, 10.f * r.scale,
+                     std::clamp(accuracy / 100.f, 0.f, 1.f), accent, rgba(0xFFFFFF, 0.12f));
+    r.textCentered(large, getGradeText(gradeIndex), 235.f, 60.f, accent);
+
+    // Total score counter (N0 formatting).
+    std::string digits = std::to_string(score);
+    for(int i = (int)digits.size() - 3; i > 0; i -= 3) digits.insert(i, 1, ',');
+    r.fitted(large, digits, 180.f, 358.f, 326.f, 36.f, Colors::WHITE);
+
+    // Stars + mods row (StarRatingDisplay + ModDisplay).
+    const Color starCol = Lazer::OsuColour::ForStarDifficulty(stars);
+    const float badgeW = stars > 0.f ? 68.f : 0.f;
+    const float gap = badgeW && !mods.empty() ? 8.f : 0.f;
+    const float modsW = mods.empty() ? 0.f : std::min(220.f, bold->getStringWidth(mods) * 14.f / std::max(1.f, bold->getHeight()));
+    const float rowLeft = (r.mainWidth - badgeW - gap - modsW) * .5f;
+    if(stars > 0.f) {
+        r.box(rowLeft, 385.f, badgeW, 20.f, starCol, 5.f);
+        r.fitted(bold, fmt::format("{:.2f}*", stars), rowLeft + badgeW * .5f, 395.f, badgeW - 8.f, 13.f,
+                 (starCol.r * 3 + starCol.g * 6 + starCol.b > 1400) ? rgb(0x222222) : Colors::WHITE);
+    }
+    r.text(bold, mods, rowLeft + badgeW + gap, 395.f, modsW, 14.f, Colors::WHITE);
+
+    // Difficulty name + mapper.
+    r.textCentered(bold, difficultyName, 420.f, 16.f, Colors::WHITE);
+    if(!creator.empty()) r.textCentered(body, "mapped by " + std::string(creator), 438.f, 12.f, muted);
+
+    // Statistic pills: header pill (12 high, #222, 12 semibold uppercase) over the value.
+    const auto pill = [&](float cx, std::string_view header, std::string_view value) {
+        const float w = 100.f;
+        r.box(cx - w * .5f, 456.f, w, 12.f, rgb(0x222222), 6.f);
+        r.fitted(bold, header, cx, 462.f, w - 8.f, 9.f, Colors::WHITE);
+        r.fitted(bold, value, cx, 482.f, w, 15.f, Colors::WHITE);
+    };
+    pill(70.f, "ACCURACY", fmt::format("{:.2f}%", accuracy));
+    pill(180.f, "COMBO", maxPossibleCombo >= 0 ? fmt::format("{} ({})", maxCombo, maxPossibleCombo)
+                                              : fmt::format("{}x", maxCombo));
+    pill(290.f, "PERFORMANCE", pp > 0 ? fmt::format("{:.0f} pp", pp) : "--");
+
+    const auto hitPill = [&](float cx, int index, std::string_view label, int count) {
+        const float w = 76.f;
+        r.box(cx - w * .5f, 502.f, w, 12.f, rgb(0x222222), 6.f);
+        r.fitted(bold, label, cx, 508.f, w - 8.f, 9.f, hitColor(index));
+        r.fitted(bold, std::to_string(count), cx, 528.f, w, 15.f, Colors::WHITE);
+    };
+    hitPill(60.f, 0, "GREAT", n300);
+    hitPill(140.f, 1, "OKAY", n100);
+    hitPill(220.f, 2, "MEH", n50);
+    hitPill(300.f, 3, "MISS", nMiss);
+
+    // Coach extras (unstable rate), kept as one muted line.
+    if(unstableRate > 0.f) r.textCentered(body, fmt::format("unstable rate {:.2f}", unstableRate), 556.f, 12.f, muted);
 }
 
 inline void drawPauseBackdrop(bool isFail, float screenW, float screenH, float alpha) {

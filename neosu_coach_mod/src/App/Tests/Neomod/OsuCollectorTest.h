@@ -15,7 +15,7 @@ class OsuCollectorTest final : public App {
    private:
     int m_passes{0};
     int m_failures{0};
-    bool done{false};
+    bool m_done{false};
 };
 
 }  // namespace Mc::Tests

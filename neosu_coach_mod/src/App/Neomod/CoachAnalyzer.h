@@ -1,9 +1,12 @@
 #pragma once
+#include "BeatmapPrimitives.h"
 #include "Vectors.h"
 #include "types.h"
 
 #include <array>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 class DatabaseBeatmap;
@@ -62,6 +65,13 @@ struct CoachChokeSpot {
     u32 seekMS{0};
     u32 missCount{0};
 };
+
+struct CoachKiaiSection {
+    u32 startMS{0};
+    u32 endMS{0};
+    std::string label;
+};
+
 struct CoachReport {
     bool valid{false};
     bool hasReplayData{false};
@@ -110,6 +120,9 @@ struct CoachReport {
     u32 chokeMissCount{0};
     u32 chokeSeekMS{0};
 
+    // Kiai intervals extracted from the beatmap timing points.
+    std::vector<CoachKiaiSection> kiaiSections;
+
     // Plain-English coaching summary (no technical enums)
     std::string whyMissedHeadline;
     std::string nextActionHeadline;
@@ -141,6 +154,12 @@ struct CoachMissDetail {
 };
 
 namespace CoachAnalyzer {
+[[nodiscard]] std::vector<CoachKiaiSection> extractKiaiSections(
+    const neomod::Primitives::TimingPoints &timingPoints, u32 mapLengthMS, u32 mergeGapMS = 500,
+    u32 minDurationMS = 1000);
+[[nodiscard]] std::optional<size_t> pickLongestKiaiSection(const std::vector<CoachKiaiSection> &sections);
+[[nodiscard]] std::pair<u32, u32> normalizeSmartSliceRange(u32 startMS, u32 endMS, u32 mapLengthMS,
+                                                           u32 minDurationMS = 2000);
 [[nodiscard]] CoachReport analyzeReplay(const FinishedScore &score, const DatabaseBeatmap *map);
 [[nodiscard]] CoachReport analyzeReplayDetailed(const FinishedScore &score, const DatabaseBeatmap *map,
                                                 std::vector<CoachMissDetail> *outMisses = nullptr);

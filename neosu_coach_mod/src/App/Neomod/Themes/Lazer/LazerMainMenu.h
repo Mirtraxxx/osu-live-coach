@@ -18,6 +18,7 @@ class LazerMainMenu {
     void onBeat(bool isKiai);
     bool isInInitialState() const { return this->buttons.getState() == LazerButtonSystem::State::Initial; }
     void stepBack();
+    void activate();
 
    private:
     struct FountainStar {

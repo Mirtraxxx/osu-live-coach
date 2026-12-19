@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.0.5-beta
+
+- Reworked the Lazer theme (by Mirtrax): song select carousel, beatmap info wedge, search box and score cards, mod select, results screen footer with a local score list.
+- Restyled multiplayer in the Lazer theme: lobby, room player cards, match settings panel and ready counter; the end-of-match comparison stays on the results screen.
+- Practice slices start with a clean lead-in and restart the score on every loop; practice plays are not submitted.
+- Added coach habit tracking (mid-map retries), Studio replay/audio sync improvements and the `CoachFeaturesTest` sanity test.
+- Lazer main menu: Enter / P activates the menu.
+- Repository cleanup: live-coach tools moved to `tools/live-coach/`, personal reports removed, README and AGENTS added.
+
+## v0.0.4-beta (2026-12-18)
+
+- Added the Global (osu!live) zero-auth leaderboard under Global with official player avatars.
+- Loved maps give pp on desgracadaoosu.games.
+- Reconnects automatically when the connection to the server is lost.
+
 ## v0.0.3-beta
 
 - Added the optional Lazer theme with live switching in Settings and retained the Neomod theme as the default.

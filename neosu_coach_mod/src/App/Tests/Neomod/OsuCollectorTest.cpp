@@ -14,8 +14,8 @@ namespace Mc::Tests {
 OsuCollectorTest::OsuCollectorTest() { logRaw("OsuCollectorTest created"); }
 
 void OsuCollectorTest::update() {
-    if(this->done) return;
-    this->done = true;
+    if(this->m_done) return;
+    this->m_done = true;
 
     TEST_SECTION("list URL and page parsing");
     {
