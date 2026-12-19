@@ -148,7 +148,7 @@ class StudioScreen final : public ScreenBackable {
     f64 currentTimeMS{0.0};
     f32 playbackSpeed{0.20f};
     bool isPlaying{false};
-    bool zoomCloseUp{true};
+    bool zoomCloseUp{false};
     bool audioEnabled{false};
     bool studioMusicLoaded{false};
     bool sharedMusicWasPlaying{false};

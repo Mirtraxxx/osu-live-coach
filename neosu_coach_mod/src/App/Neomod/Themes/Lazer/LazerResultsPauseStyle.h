@@ -150,12 +150,18 @@ inline void drawAccuracyRing(float cx, float cy, float radius, float thickness, 
 // All dimensions below are in the panel design space (360x586), including the extruded top layer.
 struct ResultsLayout {
     float scale, x, y, mainWidth;
-    explicit ResultsLayout(bool studio) {
-        const float available = std::max(1.f, (float)osu->getVirtScreenHeight() - LazerToolbar::HEIGHT - FOOTER_HEIGHT);
-        scale = std::min(osu->getVirtScreenWidth() * .92f / PANEL_WIDTH, available * .95f / (PANEL_HEIGHT + 40.f));
-        x = (osu->getVirtScreenWidth() - PANEL_WIDTH * scale) * .5f;
-        y = LazerToolbar::HEIGHT + (available - PANEL_HEIGHT * scale) * .5f + 20.f * scale;
+    float uiScale, sideMargin, sideWidth, footerY;
+    explicit ResultsLayout(bool /*studio*/) {
+        const float sw = osu->getVirtScreenWidth(), sh = osu->getVirtScreenHeight();
+        uiScale = std::max(.15f, std::min(sw / 1280.f, sh / 1080.f));
+        footerY = sh - 70.f * uiScale;
+        const float available = std::max(1.f, footerY - LazerToolbar::HEIGHT);
+        scale = std::min({sw * .48f / PANEL_WIDTH, sh / 810.f, available / (PANEL_HEIGHT + 72.f)});
+        x = (sw - PANEL_WIDTH * scale) * .5f;
+        y = LazerToolbar::HEIGHT + (available - PANEL_HEIGHT * scale) * .5f + 14.f * scale;
         mainWidth = PANEL_WIDTH;
+        sideMargin = 24.f * uiScale;
+        sideWidth = std::max(0.f, std::min(344.f * uiScale, x - 2.f * sideMargin));
     }
 
     void box(float left, float top, float w, float h, Color color, float radius = 0.f) const {
@@ -171,7 +177,7 @@ struct ResultsLayout {
 
     void text(McFont *font, std::string_view value, float left, float cy, float width, float height,
               Color color, float align = 0.f) const {
-        if(!font || value.empty() || font->getHeight() <= 0) return;
+        if(!font || value.empty() || width <= 0.f || height <= 0.f || font->getHeight() <= 0.f) return;
         const float factor = height * scale / font->getHeight();
         const auto label = font->ellipsize(std::string(value), width * scale / factor);
         const float offset = (width * scale - font->getStringWidth(label) * factor) * align;
@@ -193,27 +199,26 @@ struct ResultsLayout {
 // Upstream ExpandedPanelMiddleContent.cs arrangement, top to bottom:
 // metadata, accuracy circle (230 high), total score counter, stars+mods row, difficulty name,
 // then statistic pills (accuracy/combo/pp) and hit-result pills.
-inline void drawScorePanelCard(const ResultsLayout &r, std::string_view title, std::string_view artist,
+inline void drawScorePanelCard(const ResultsLayout &r, McFont *displayFont, std::string_view title, std::string_view artist,
                                std::string_view creator, std::string_view difficultyName, float stars,
                                std::string_view player, std::string_view mods, int gradeIndex,
                                unsigned long long score, float accuracy, int maxCombo, int n300, int n100,
                                int n50, int nMiss, float pp, float unstableRate, int maxPossibleCombo = -1) {
     const Color accent = rankColor(gradeIndex);
-    const Color muted = rgb(0xCCCCCC);
-    auto *bold = osu->getSongBrowserFontBold();
-    auto *body = osu->getSubTitleFont();
-    auto *large = osu->getTitleFont();
+    const Color muted = rgb(0xBBC3D1);
+    auto *bold = osu->getLazerFontBold();
+    auto *body = osu->getLazerFont();
+    auto *large = displayFont && displayFont->isReady() ? displayFont : osu->getTitleFont();
 
-    // Middle layer: gradient #555 -> #333, corner radius 20 (ScorePanel.cs).
-    r.gradient(0, 0, r.mainWidth, PANEL_HEIGHT, rgb(0x555555), rgb(0x333333), PANEL_CORNER_RADIUS);
-    // Extruded top layer: gradient #444 -> #333, half above the card seam.
-    r.gradient(0, -TOP_LAYER_HEIGHT * .5f, r.mainWidth, TOP_LAYER_HEIGHT, rgb(0x444444), rgb(0x333333),
-               PANEL_CORNER_RADIUS);
+    // Solid rounded layers avoid overpainting the corners with gradient strips.
+    r.box(0, 0, r.mainWidth, PANEL_HEIGHT, rgba(0x393747, .94f), 24.f);
+    r.box(1, 1, r.mainWidth - 2.f, PANEL_HEIGHT - 2.f, rgba(0x201E29, .98f), 23.f);
 
-    // Multiplayer scores may have no avatar texture.
-    r.box(r.mainWidth * .5f - 32.f, -14.f, 64.f, 64.f, rgb(0x292732), 16.f);
+    // Keep the existing generic avatar, floating over the top edge.
+    r.box(r.mainWidth * .5f - 35.f, -31.f, 70.f, 70.f, rgb(0x484054), 24.f);
+    r.box(r.mainWidth * .5f - 33.f, -29.f, 66.f, 66.f, rgb(0x302A3D), 22.f);
     const char32_t userIcon = Icons::USER;
-    r.textCentered(osu->getFontIcons(), UniString::to_utf8(std::u32string_view{&userIcon, 1}), 18.f, 26.f, muted);
+    r.textCentered(osu->getFontIcons(), UniString::to_utf8(std::u32string_view{&userIcon, 1}), 4.f, 25.f, muted);
     r.textCentered(bold, player, 64.f, 16.f, Colors::WHITE);
 
     // Metadata block.
@@ -221,10 +226,19 @@ inline void drawScorePanelCard(const ResultsLayout &r, std::string_view title, s
     r.textCentered(body, artist, 114.f, 13.f, muted);
 
     // Accuracy circle with the rank letter in the middle.
-    r.box(r.mainWidth * .5f - 85.f, 150.f, 170.f, 170.f, rgb(0x2A2A2A), 85.f);
-    drawAccuracyRing(r.x + r.mainWidth * .5f * r.scale, r.y + 235.f * r.scale, 95.f * r.scale, 10.f * r.scale,
+    r.box(r.mainWidth * .5f - 85.f, 150.f, 170.f, 170.f, rgb(0x181721), 85.f);
+    drawAccuracyRing(r.x + r.mainWidth * .5f * r.scale, r.y + 235.f * r.scale, 90.f * r.scale, 5.f * r.scale,
                      std::clamp(accuracy / 100.f, 0.f, 1.f), accent, rgba(0xFFFFFF, 0.12f));
-    r.textCentered(large, getGradeText(gradeIndex), 235.f, 60.f, accent);
+    const std::string_view grade = getGradeText(gradeIndex);
+    if(large && large->getHeight() > 0.f) {
+        if(const auto ink = large->getStringInkBounds(grade)) {
+            const float scale = 60.f * r.scale / large->getHeight();
+            drawScaledText(large, grade, r.x + r.mainWidth * .5f * r.scale - (ink->left + ink->right) * scale * .5f,
+                           r.y + 235.f * r.scale - (ink->top + ink->bottom) * scale * .5f, scale, accent);
+        } else {
+            r.textCentered(large, grade, 235.f, 60.f, accent);
+        }
+    }
 
     // Total score counter (N0 formatting).
     std::string digits = std::to_string(score);

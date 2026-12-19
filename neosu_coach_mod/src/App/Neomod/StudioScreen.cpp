@@ -1109,7 +1109,7 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
 
     StudioScreen *owner{nullptr};
     vec2 camCenter{256.f, 192.f};
-    f32 camZoom{2.1f};
+    f32 camZoom{1.f};
 };
 
 // ============================================================================
@@ -1350,7 +1350,7 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     });
     this->addBaseUIElement(this->audioBtn);
 
-    this->zoomBtn = new FlatButton("Zoom: Close-Up");
+    this->zoomBtn = new FlatButton("Zoom: Whole Map");
     this->zoomBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, rgb(0xdbe5f4), 5.f, 0.85f);
     this->zoomBtn->setClickCallback([this] {
         soundEngine->play(osu->getSkin()->s_click_button);
@@ -1790,11 +1790,10 @@ void StudioScreen::openForScore(const FinishedScore &newScore,
     this->currentTimeMS = !this->misses.empty() ? (f64)Mc::max(0, this->misses.front().clickTimeMS) : 0.0;
     this->playbackSpeed = 0.20f;
     this->isPlaying = !this->misses.empty();
-    this->zoomCloseUp = true;
-    if(this->audioEnabled) {
-        this->loadStudioMusic();
-        this->syncStudioMusic(true);
-    }
+    this->zoomCloseUp = false;
+    // setVisible loads and seeks the track when Studio takes over from results.
+    this->audioEnabled = this->beatmap != nullptr;
+    this->updateAudioButton();
 
     // Default slice around top choke cluster
     if(!this->report.chokeSpots.empty()) {
@@ -1966,6 +1965,16 @@ void StudioScreen::selectCompareCandidate(size_t index) {
             return;
         }
 
+        // The .osr may have changed since listing; never analyze a different map as this one.
+        if(cand.score.beatmap_hash != this->score.beatmap_hash) {
+            if(ui != nullptr && ui->getNotificationOverlay() != nullptr) {
+                ui->getNotificationOverlay()->addToast("This replay belongs to a different beatmap.", ToastClr::ERROR);
+            }
+            this->compareIndex = 0;
+            this->updateCompareButtonLabel();
+            return;
+        }
+
         const bool flipGhostY =
             (cand.score.mods.has(ModFlags::HardRock) != this->score.mods.has(ModFlags::HardRock));
         extractReplayTrack(cand.score, flipGhostY, cand.frames, cand.taps);
@@ -2057,7 +2066,12 @@ void StudioScreen::updateAudioButton() {
 }
 
 void StudioScreen::loadStudioMusic() {
-    if(this->beatmap == nullptr) return;
+    if(this->beatmap == nullptr) {
+        this->audioEnabled = false;
+        this->updateAudioButton();
+        this->stopStudioMusic(true);
+        return;
+    }
 
     this->studioMusic.pause();
     const auto result = this->studioMusic.load(this->beatmap, true);
@@ -2067,6 +2081,8 @@ void StudioScreen::loadStudioMusic() {
     this->mapOffsetMS = this->studioMusic.getOffset(this->beatmap, this->beatmap->getVersion());
     this->studioMusicLoaded = result != MusicTrack::Loaded::NO_AUDIO;
     if(!this->studioMusicLoaded) {
+        this->audioEnabled = false;
+        this->updateAudioButton();
         this->studioMusic.unload();
         this->studioMusic.releaseMap();
         this->stopStudioMusic(true);
@@ -2554,7 +2570,7 @@ void StudioScreen::updateLayout() {
     this->audioBtn->setSize(audioW, topBtnH);
 
     // Two-column grid (~74% left / ~26% right)
-    const f32 contentY = topBarH + 10.f * s;
+    const f32 contentY = this->topBarRect.getY() + this->topBarRect.getHeight() + 10.f * s;
     const f32 contentW = Mc::max(320.f, screenSize.x - outerPad * 2.f);
     const f32 contentH = Mc::max(240.f, screenSize.y - contentY - outerPad);
     const f32 rightW = Mc::clamp(contentW * 0.26f, Mc::min(320.f * s, contentW * 0.40f), 460.f * s);
@@ -2680,7 +2696,7 @@ void StudioScreen::updateLayout() {
     // Analysis tab cards
     const bool hasGhost = (this->compareIndex > 0 && this->compareIndex < this->compareCandidates.size() &&
                            this->compareCandidates[this->compareIndex].loaded);
-    const f32 cmpCardH = hasGhost ? 132.f * s : 68.f * s;
+    const f32 cmpCardH = hasGhost ? 254.f * s : 68.f * s;
     this->compareCardRect = McRect{rightX, cardsTopY, rightW, cmpCardH};
     this->compareSelectBtn->setRelPos(rightX + cardPad, cardsTopY + 28.f * s);
     this->compareSelectBtn->setSize(cardInnerW, 28.f * s);
@@ -2941,13 +2957,14 @@ void StudioScreen::draw() {
         const f32 pad = 12.f * s;
         const f32 rightButtonsLeft = this->audioBtn->getPos().x - 10.f * s;
         const f32 modsPillW = Mc::max(32.f * s, smallFont->getStringWidth(modsStr) * 0.80f + 14.f * s);
-        const f32 titleMaxW = Mc::max(100.f, rightButtonsLeft - pad - modsPillW - 10.f * s);
+        const f32 titleMaxW = Mc::max(0.f, rightButtonsLeft - pad - modsPillW - 10.f * s);
         const f32 titleScale = 0.62f;
         const f32 titleDrawnW = Mc::min(titleMaxW, boldFont->getStringWidth(titleText) * titleScale);
 
-        drawTextFit(boldFont, titleText, pad, 25.f * s, titleMaxW, COL_TEXT, titleScale);
+        const f32 headerY = this->topBarRect.getY();
+        drawTextFit(boldFont, titleText, pad, headerY + 25.f * s, titleMaxW, COL_TEXT, titleScale);
 
-        const McRect modsPill{pad + titleDrawnW + 8.f * s, 10.f * s, modsPillW, 18.f * s};
+        const McRect modsPill{pad + titleDrawnW + 8.f * s, headerY + 10.f * s, modsPillW, 18.f * s};
         const bool isNM = (modsStr == "NM");
         drawCardFrame(modsPill, isNM ? rgba(139, 154, 178, 28) : rgba(56, 189, 248, 34),
                       isNM ? rgba(139, 154, 178, 70) : rgba(56, 189, 248, 90), 5.f * s);
@@ -2964,7 +2981,7 @@ void StudioScreen::draw() {
 
         const std::string subLine = fmt::format("{:.2f}* | {} BPM | {:.2f}% | {} misses | UR {:.0f}", stars, bpm, acc,
                                                 this->report.totalMisses, this->report.urOverall);
-        drawTextFit(smallFont, subLine, pad, 45.f * s, rightButtonsLeft - pad, COL_MUTED, 0.88f, false);
+        drawTextFit(smallFont, subLine, pad, headerY + 45.f * s, rightButtonsLeft - pad, COL_MUTED, 0.88f, false);
     }
 
     // Transport panel container
@@ -3008,34 +3025,70 @@ void StudioScreen::draw() {
 
         if(this->compareIndex > 0 && this->compareIndex < this->compareCandidates.size() &&
            this->compareCandidates[this->compareIndex].loaded) {
-            const auto &gr = this->compareCandidates[this->compareIndex].report;
-            const f32 xL = this->compareCardRect.getX() + cardPad;
-            const f32 xR = this->compareCardRect.getMaxX() - cardPad;
-            const f32 colW = this->compareCardRect.getWidth() - cardPad * 2.f;
-
-            auto drawCmpRow = [&](f32 yBaseline, std::string_view key, const std::string &youVal,
-                                  const std::string &ghostVal, Color youCol) {
-                const f32 keyMaxW = colW * 0.28f;
-                drawTextFit(smallFont, key, xL, yBaseline, keyMaxW, COL_MUTED, bodyScale, false);
-                const std::string vsPart = fmt::format(" vs {}", ghostVal);
-                const f32 vsW = Mc::min(colW * 0.36f, smallFont->getStringWidth(vsPart) * bodyScale);
-                drawTextRightFit(smallFont, vsPart, xR, yBaseline, colW * 0.36f, COL_GOLD, bodyScale, false);
-                const f32 youMaxW = Mc::max(16.f, colW - keyMaxW - vsW - 6.f * s);
-                drawTextRightFit(smallFont, youVal, xR - vsW, yBaseline, youMaxW, youCol, bodyScale, false);
+            const auto &comparison = this->compareCandidates[this->compareIndex];
+            // Score metadata and analyzed input samples are distinct sources. A real zero is not a missing sample.
+            const auto missing = std::string("\xe2\x80\x94");
+            const auto valuesFor = [&](const FinishedScore &sc, const CoachReport &r) {
+                const bool hasJudgements = sc.num300s + sc.num100s + sc.num50s + sc.numMisses > 0;
+                const auto value = [&](bool present, f32 number, auto formatter) {
+                    return present && std::isfinite(number) ? formatter(number) : missing;
+                };
+                const auto whole = [](f32 number) { return fmt::format("{:.0f}", number); };
+                const auto hold = [](f32 ms) { return fmt::format("{:.0f} ms", ms); };
+                const auto bpm = [](f32 speed) { return fmt::format("{:.0f} BPM", speed); };
+                auto mods = ScoreButton::getModsStringForDisplay(sc.mods);
+                if(mods.empty()) mods = "NM";
+                return std::array{
+                    hasJudgements ? fmt::format("{:.2f}%", computeScoreAccuracy(sc)) : missing,
+                    std::move(mods),
+                    value(r.timingSampleCount >= 2, r.urOverall, whole),
+                    value(r.timingSampleCount > 0, r.meanOffsetMs, formatSignedMs),
+                    value(r.k1HitCount > 0, r.k1MeanErrMs, formatSignedMs),
+                    value(r.k2HitCount > 0, r.k2MeanErrMs, formatSignedMs),
+                    value(r.k1HoldSampleCount > 0, r.medianHoldK1Ms, hold),
+                    value(r.k2HoldSampleCount > 0, r.medianHoldK2Ms, hold),
+                    value(r.jumpTapBpm > 0.f, r.jumpTapBpm, bpm),
+                    value(r.burstTapBpm > 0.f, r.burstTapBpm, bpm),
+                    hasJudgements ? fmt::format("{}", sc.numMisses) : missing,
+                };
             };
+            const std::array labels{"Accuracy", "Mods", "UR", "Avg offset", "K1 delay", "K2 delay",
+                                    "K1 hold", "K2 hold", "Jump tap speed", "Burst tap speed", "Misses (score)"};
+            const auto base = valuesFor(this->score, this->report);
+            const auto selected = valuesFor(comparison.score, comparison.report);
 
-            const f32 rowBase = this->compareSelectBtn->getPos().y + this->compareSelectBtn->getSize().y + 20.f * s;
-            drawCmpRow(rowBase, "UR", fmt::format("{:.0f}", this->report.urOverall), fmt::format("{:.0f}", gr.urOverall),
-                       COL_TEXT);
+            const f32 x = this->compareCardRect.getX() + cardPad;
+            const f32 w = this->compareCardRect.getWidth() - cardPad * 2.f;
+            const f32 labelW = w * .34f;
+            const f32 colW = (w - labelW) * .5f;
+            const f32 pad = 6.f * s;
+            const f32 headerY = this->compareSelectBtn->getPos().y + this->compareSelectBtn->getSize().y + 7.f * s;
+            const f32 headerH = 20.f * s;
+            const f32 rowH = 14.4f * s;
+            const f32 baseX = x + labelW, selectedX = baseX + colW;
+            const f32 valueW = colW - pad * 2.f;
+            g->setColor(withAlpha(COL_CYAN, 25));
+            g->fillRectf(baseX, headerY, colW, headerH);
+            g->setColor(withAlpha(COL_GOLD, 25));
+            g->fillRectf(selectedX, headerY, colW, headerH);
+            drawTextCenterFit(smallFont, "BASE REPLAY", McRect{baseX, headerY, colW, headerH}, COL_CYAN,
+                              hdrScale, false);
+            drawTextCenterFit(smallFont, "SELECTED REPLAY", McRect{selectedX, headerY, colW, headerH}, COL_GOLD,
+                              hdrScale, false);
 
-            const Color offCol = std::abs(this->report.meanOffsetMs) <= 4.f ? COL_GREEN
-                                 : (std::abs(this->report.meanOffsetMs) <= 10.f ? COL_YELLOW : COL_RED);
-            drawCmpRow(rowBase + 21.f * s, "Avg Offset", formatSignedMs(this->report.meanOffsetMs),
-                       formatSignedMs(gr.meanOffsetMs), offCol);
-
-            drawCmpRow(rowBase + 42.f * s, "Hold",
-                       fmt::format("{:.0f}/{:.0f}ms", this->report.medianHoldK1Ms, this->report.medianHoldK2Ms),
-                       fmt::format("{:.0f}/{:.0f}ms", gr.medianHoldK1Ms, gr.medianHoldK2Ms), COL_TEXT);
+            for(size_t i = 0; i < labels.size(); ++i) {
+                const f32 y = headerY + headerH + (f32)i * rowH;
+                if(i % 2 == 0) {
+                    g->setColor(rgba(255, 255, 255, 8));
+                    g->fillRectf(x, y, w, rowH);
+                }
+                const f32 baseline = y + rowH * .78f;
+                drawTextFit(smallFont, labels[i], x + pad, baseline, labelW - pad * 2.f, COL_MUTED, hdrScale, false);
+                drawTextRightFit(smallFont, base[i], baseX + colW - pad, baseline, valueW,
+                                 base[i] == missing ? COL_GRAY : COL_TEXT, hdrScale, false);
+                drawTextRightFit(smallFont, selected[i], selectedX + colW - pad, baseline, valueW,
+                                 selected[i] == missing ? COL_GRAY : COL_TEXT, hdrScale, false);
+            }
         }
 
         // Card 2: TAPPING

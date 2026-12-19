@@ -594,6 +594,8 @@ CoachReport analyzeReplayDetailed(const FinishedScore &score, const DatabaseBeat
         prevK2 = k2;
     }
 
+    report.k1HoldSampleCount = (u32)k1HoldsMs.size();
+    report.k2HoldSampleCount = (u32)k2HoldsMs.size();
     report.medianHoldK1Ms = medianOfVector(std::move(k1HoldsMs));
     report.medianHoldK2Ms = medianOfVector(std::move(k2HoldsMs));
     if(totalTaps > 0) {
@@ -729,6 +731,7 @@ CoachReport analyzeReplayDetailed(const FinishedScore &score, const DatabaseBeat
             }
         }
 
+        report.timingSampleCount = (u32)allDeltasReal.size();
         if(!allDeltasReal.empty()) {
             report.urOverall = computeUR(allDeltasReal);
             report.meanErrorMs = (f32)(errSum / (f64)allDeltasReal.size());

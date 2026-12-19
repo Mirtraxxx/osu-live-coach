@@ -82,6 +82,7 @@ struct CoachReport {
     f32 urStream{0.f};
     u32 jumpSampleCount{0};
     u32 streamSampleCount{0};
+    u32 timingSampleCount{0};
     f32 meanErrorMs{0.f};
     f32 meanOffsetMs{0.f};
     f32 meanDwellMs{0.f};
@@ -94,6 +95,8 @@ struct CoachReport {
     // Finger mechanics
     f32 medianHoldK1Ms{0.f};
     f32 medianHoldK2Ms{0.f};
+    u32 k1HoldSampleCount{0};
+    u32 k2HoldSampleCount{0};
     f32 k1SharePct{50.f};
     f32 k2SharePct{50.f};
     f32 keyOverlapPct{0.f};

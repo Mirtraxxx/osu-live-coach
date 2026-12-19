@@ -5469,7 +5469,7 @@ index 6c4757aa42f589ab182f270792c3ae82063899ce..b87cb5f26553926d3554c959d53584c4
      UIScreen::draw();
  }
 diff --git a/src/App/Neomod/RankingScreen.cpp b/src/App/Neomod/RankingScreen.cpp
-index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be1b2f8cc6 100644
+index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..b9a9817ff7b2646c0fbea3e7dedd56871e387d69 100644
 --- a/src/App/Neomod/RankingScreen.cpp
 +++ b/src/App/Neomod/RankingScreen.cpp
 @@ -1,15 +1,21 @@
@@ -5494,7 +5494,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
  #include "BanchoApi.h"
  #include "BanchoSubmitter.h"
  #include "BeatmapInterface.h"
-@@ -18,6 +24,8 @@
+@@ -18,11 +24,15 @@
  #include "CBaseUILabel.h"
  #include "CBaseUIScrollView.h"
  #include "Chat.h"
@@ -5503,7 +5503,14 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
  #include "OsuConVars.h"
  #include "Graphics.h"
  #include "Database.h"
-@@ -47,6 +55,7 @@
+ #include "DatabaseBeatmap.h"
+ #include "Engine.h"
++#include "Environment.h"
++#include "Paths.h"
+ #include "GameRules.h"
+ #include "i18n.h"
+ #include "Font.h"
+@@ -47,6 +57,7 @@
  #include "SString.h"
  #include "SyncStoptoken.h"
  #include "SpectatorScreen.h"
@@ -5511,7 +5518,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
  #include "TooltipOverlay.h"
  #include "UI.h"
  #include "UIButton.h"
-@@ -59,6 +68,191 @@
+@@ -59,6 +70,191 @@
  namespace {
  constexpr vec2 RANKING_PANEL_STATS_SIZE{622, 505};
  
@@ -5562,10 +5569,10 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
 +            r.x = pos.x;
 +            r.y = pos.y;
 +            r.scale = scale;
-+            auto *bold = osu->getSongBrowserFontBold();
-+            auto *body = osu->getSubTitleFont();
++            auto *bold = osu->getLazerFontBold();
++            auto *body = osu->getLazerFont();
 +            const bool valid = report.valid && report.hasReplayData;
-+            r.box(0, 0, 308, 226, rgb(0x202839), 10);
++            r.box(0, 0, 308, 226, rgba(0x201E29, .94f), 15);
 +            r.text(bold, "Timing", 20, 29, 268, 21, Colors::WHITE);
 +            const auto key = [&](float x, const std::string &label, float ms, u32 hits) {
 +                r.text(body, label, x, 71, 122, 15, rgb(0xBFCDE2));
@@ -5703,7 +5710,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
  class RankingScreenIndexLabel final : public CBaseUILabel {
     public:
      RankingScreenIndexLabel() : CBaseUILabel(-1, 0, 0, 0, "", _("You achieved the #1 score on local rankings!")) {
-@@ -192,6 +386,186 @@ class RankingScreenOnlinePanel final : public CBaseUIElement {
+@@ -192,6 +388,186 @@ class RankingScreenOnlinePanel final : public CBaseUIElement {
      std::array<Column, 2> columns;
      std::string rating;
  };
@@ -5890,7 +5897,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
  }  // namespace
  
  struct RankingScreen::RankingScreenImpl {
-@@ -204,6 +578,14 @@ struct RankingScreen::RankingScreenImpl {
+@@ -204,6 +580,14 @@ struct RankingScreen::RankingScreenImpl {
          this->rankings->setDrawScrollbars(false);
          parent->addBaseUIElement(this->rankings);
  
@@ -5905,7 +5912,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
          this->songInfo = new UIRankingScreenInfoLabel(5, 5, 0, 0, "");
          parent->addBaseUIElement(this->songInfo);
  
-@@ -238,6 +620,13 @@ struct RankingScreen::RankingScreenImpl {
+@@ -238,6 +622,42 @@ struct RankingScreen::RankingScreenImpl {
          this->watch_btn->setClickCallback(SA::MakeDelegate<&RankingScreen::onWatchClicked>(parent));
          this->rankings->container.addBaseUIElement(this->watch_btn);
  
@@ -5916,10 +5923,39 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
 +        this->openStudioBtn->setClickCallback(SA::MakeDelegate<&RankingScreen::onOpenStudioClicked>(parent));
 +        this->rankings->container.addBaseUIElement(this->openStudioBtn);
 +
++        for(auto &row : *localScoreRows) {
++            auto *slot = &row;
++            row.button = new CBaseUIButton(nullptr);
++            row.button->setVisible(false);
++            row.button->setClickCallback([this, parent, slot](MouseButtonFlags buttons) {
++                if(!flags::has<MouseButtonFlags::MF_LEFT>(buttons) || !ThemeManager::isLazer() ||
++                   !slot->button->isVisible() || !slot->key || multiplayerResultsView->isVisible() ||
++                   slot->key->beatmap_hash != storedScore.beatmap_hash ||
++                   (*slot->key == storedScore && slot->key->server == storedScore.server)) return;
++                std::optional<FinishedScore> selected;
++                {
++                    Sync::shared_lock lock(db->scores_mtx);
++                    const auto &scores = db->getScores();
++                    if(const auto it = scores.find(slot->key->beatmap_hash); it != scores.end()) {
++                        for(const auto &score : it->second) {
++                            if(score == *slot->key && score.server == slot->key->server) {
++                                selected = score;
++                                break;
++                            }
++                        }
++                    }
++                }
++                if(!selected) return;
++                parent->setScore(*selected, false);
++                parent->updateLayout();
++            });
++            this->rankings->container.addBaseUIElement(row.button);
++        }
++
          this->onlinePanel = new RankingScreenOnlinePanel();
          this->rankings->container.addBaseUIElement(this->onlinePanel);
  
-@@ -258,6 +647,8 @@ struct RankingScreen::RankingScreenImpl {
+@@ -258,6 +678,8 @@ struct RankingScreen::RankingScreenImpl {
          this->bIsUnranked = false;
      }
      CBaseUIScrollView *rankings;
@@ -5928,18 +5964,48 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
  
      UIRankingScreenInfoLabel *songInfo;
      UIRankingScreenRankingPanel *rankingPanel;
-@@ -268,6 +659,10 @@ struct RankingScreen::RankingScreenImpl {
+@@ -268,6 +690,40 @@ struct RankingScreen::RankingScreenImpl {
  
      UIButton *retry_btn;
      UIButton *watch_btn;
 +    RankingStudioMiniCard *studioMiniCard{nullptr};
 +    StudioLaunchButton *openStudioBtn{nullptr};
++    McFont *resultsDisplayFont{nullptr};
++    struct LocalScoreRow {
++        CBaseUIButton *button{nullptr};
++        std::optional<FinishedScore> key;
++        void show(const FinishedScore &score) {
++            if(key && *key == score && key->server == score.server) return;
++            // Keep only identity fields used by FinishedScore::operator==, plus server. No replay payload in the row.
++            key = FinishedScore{};
++            key->unix_timestamp = score.unix_timestamp;
++            key->score = score.score;
++            key->mods = score.mods;
++            key->beatmap_hash = score.beatmap_hash;
++            key->bancho_score_id = score.bancho_score_id;
++            key->player_id = score.player_id;
++            key->num300s = score.num300s;
++            key->num100s = score.num100s;
++            key->num50s = score.num50s;
++            key->numMisses = score.numMisses;
++            key->comboMax = score.comboMax;
++            key->playerName = score.playerName;
++            key->server = score.server;
++            button->setText(score.playerName);
++            button->setVisible(true);
++        }
++        void hide() {
++            key.reset();
++            button->setVisible(false);
++        }
++    };
++    std::unique_ptr<std::array<LocalScoreRow, 8>> localScoreRows = std::make_unique<std::array<LocalScoreRow, 8>>();
 +    bool habitActive{false};
 +    CoachHabits::CoachHabitStatus habitStatus{};
  
      RankingScreenOnlinePanel *onlinePanel;
      UIButton *like_btn;
-@@ -287,6 +682,7 @@ struct RankingScreen::RankingScreenImpl {
+@@ -287,6 +743,7 @@ struct RankingScreen::RankingScreenImpl {
      float fHitErrorAvgMax;
  
      std::string sMods;
@@ -5947,7 +6013,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
      std::vector<SkinImage Skin::*> modImages;
      std::vector<std::string> extraMods;
  
-@@ -302,6 +698,112 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
+@@ -302,6 +759,135 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
  void RankingScreen::draw() {
      if(!this->bVisible) return;
  
@@ -5972,23 +6038,30 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
 +        const auto &sc = m_impl->storedScore;
 +        const float acc = LiveScore::calculateAccuracy(sc.num300s, sc.num100s, sc.num50s, sc.numMisses) * 100.0f;
 +        const float ppVal = static_cast<float>(sc.get_pp() > 0.0 ? sc.get_pp() : sc.ppv2_score);
++        // Dedicated high-resolution atlas for the large numeric score and grade; no low-res glyph enlargement.
++        if(!m_impl->resultsDisplayFont) {
++            const bool hasTorus = Environment::fileExists(Mc::Paths::fonts() + "/Torus-Bold.otf");
++            m_impl->resultsDisplayFont = resourceManager->loadFont(hasTorus ? "Torus-Bold" : "SourceSansPro-Bold",
++                                                                 "FONT_LAZER_RESULTS_DISPLAY", 92, true, 96);
++        }
 +        LazerResultsPauseStyle::drawScorePanelCard(
-+            layout, title, artist, creator, diffName, diff ? diff->getStarsNomod() : 0.f, playerMeta,
++            layout, m_impl->resultsDisplayFont, title, artist, creator, diffName, diff ? diff->getStarsNomod() : 0.f, playerMeta,
 +            m_impl->resultMods, static_cast<int>(m_impl->grade), sc.score, acc, sc.comboMax, sc.num300s,
 +            sc.num100s, sc.num50s, sc.numMisses, ppVal, m_impl->fUnstableRate, sc.maxPossibleCombo);
 +        // Upstream BeatmapLeaderboardPanel: right-side local score cards, best first.
 +        auto side = layout;
 +        side.scale = 1.f;
-+        side.x = 24.f;
++        side.x = layout.sideMargin;
 +        side.y = LazerToolbar::HEIGHT + 24.f;
-+        if(diff && layout.x > 64.f) {
++        if(diff && layout.sideWidth >= 120.f) {
 +            side.text(osu->getSubTitleFont(),
 +                      fmt::format("CS {:.1f}   AR {:.2f}   OD {:.1f}   HP {:.1f}", diff->getCS(), diff->getAR(),
 +                                  diff->getOD(), diff->getHP()),
-+                      0.f, 0.f, layout.x - 40.f, 15.f, rgb(0xCCCCCC));
++                      0.f, 0.f, layout.sideWidth, 15.f, rgb(0xCCD4E2));
 +        }
-+        const float panelW = std::min(360.f, layout.x - 40.f);
-+        if(panelW >= 240.f && !m_impl->multiplayerResultsView->isVisible()) {
++        const float panelW = layout.sideWidth;
++        size_t visibleLocalScores = 0;
++        if(panelW >= 150.f && !m_impl->multiplayerResultsView->isVisible()) {
 +            Sync::shared_lock lock(db->scores_mtx);
 +            const auto &scoreMap = db->getScores();
 +            if(const auto it = scoreMap.find(sc.beatmap_hash); it != scoreMap.end()) {
@@ -5998,42 +6071,57 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
 +                          [](const FinishedScore *a, const FinishedScore *b) {
 +                              return a->score > b->score;
 +                          });
-+                const float cardH = 64.f, gap = 8.f;
-+                const float px = osu->getVirtScreenWidth() - panelW - 24.f;
-+                auto *font = osu->getSubTitleFont();
-+                auto *bold = osu->getTitleFont();
++                const float s = layout.uiScale, cardH = 60.f * s, gap = 7.f * s;
++                const float px = osu->getVirtScreenWidth() - panelW - layout.sideMargin;
++                auto *font = osu->getLazerFont();
++                auto *bold = osu->getLazerFontBold();
++                side.x = px;
++                side.text(bold, _("Local scores"), 0.f, 0.f, panelW, 16.f * s, rgb(0xE9E6EF));
 +                for(int i = 0; i < (int)rows.size() && i < 8; ++i) {
-+                    const FinishedScore &s = *rows[i];
-+                    const float cy = LazerToolbar::HEIGHT + 24.f + float(i) * (cardH + gap);
-+                    if(cy + cardH > osu->getVirtScreenHeight() - LazerResultsPauseStyle::FOOTER_HEIGHT) break;
++                    const FinishedScore &entry = *rows[i];
++                    const float cy = LazerToolbar::HEIGHT + (24.f + 22.f * s) + float(i) * (cardH + gap);
++                    if(cy + cardH > layout.footerY - layout.sideMargin) break;
++                    auto &row = (*m_impl->localScoreRows)[visibleLocalScores++];
++                    row.show(entry);
++                    const bool selected = entry == sc && entry.server == sc.server;
 +                    side.x = px;
 +                    side.y = cy;
-+                    g->setColor(rgb(0x2A2A2A));
++                    g->setColor(selected ? rgba(0x4C3F5C, .95f) :
++                                row.button->isMouseInside() ? rgba(0x3A3147, .92f) : rgba(0x211F2A, .83f));
 +                    g->fillRectf(Graphics::FillRectOptions{.x = px, .y = cy, .width = panelW, .height = cardH,
 +                                                           .cornerRadius = 8.f});
++                    if(selected) {
++                        g->setColor(rgb(0xCFB4EF));
++                        g->fillRectf(px + 2.f, cy + 8.f * s, 2.f * s, cardH - 16.f * s);
++                    }
 +                    const Color medal = i == 0   ? rgb(0xFFD700)
 +                                        : i == 1 ? rgb(0xC0C0C0)
 +                                        : i == 2 ? rgb(0xCD7F32)
 +                                                 : rgb(0x666666);
 +                    g->setColor(medal);
-+                    g->fillRectf(Graphics::FillRectOptions{.x = px + 10.f, .y = cy + 12.f, .width = 40.f,
-+                                                           .height = 40.f, .cornerRadius = 20.f});
-+                    side.fitted(bold, std::to_string(i + 1), 30.f, 32.f, 32.f, 18.f, rgb(0x222222));
-+                    side.text(bold, s.playerName, 60.f, 21.f, panelW - 174.f, 16.f, Colors::WHITE);
++                    g->fillRectf(Graphics::FillRectOptions{.x = px + 10.f * s, .y = cy + 12.f * s, .width = 36.f * s,
++                                                           .height = 36.f * s, .cornerRadius = 18.f * s});
++                    side.fitted(bold, std::to_string(i + 1), 28.f * s, 30.f * s, 30.f * s, 16.f * s, rgb(0x222222));
++                    const float nameX = 55.f * s, valueW = std::min(100.f * s, panelW * .36f);
++                    side.text(bold, entry.playerName, nameX, 20.f * s, panelW - nameX - valueW - 15.f * s,
++                              15.f * s, Colors::WHITE);
 +                    char dateBuf[32]{};
-+                    const std::time_t t = static_cast<std::time_t>(s.unix_timestamp);
++                    const std::time_t t = static_cast<std::time_t>(entry.unix_timestamp);
 +                    std::tm tm{};
 +                    localtime_x(&t, &tm);
 +                    std::strftime(dateBuf, sizeof(dateBuf), "%d %b %Y", &tm);
-+                    side.text(font, dateBuf, 60.f, 44.f, panelW - 174.f, 12.f, rgb(0xCCCCCC));
-+                    side.fitted(bold, std::to_string(s.score), panelW - 58.f, 32.f, 96.f, 16.f, Colors::WHITE);
++                    side.text(font, dateBuf, nameX, 41.f * s, panelW - nameX - valueW - 15.f * s,
++                              11.f * s, rgb(0xB7BCCB));
++                    side.fitted(bold, std::to_string(entry.score), panelW - valueW * .5f - 9.f * s, 30.f * s,
++                                valueW, 15.f * s, Colors::WHITE);
 +                }
 +            }
 +        }
++        for(size_t i = visibleLocalScores; i < m_impl->localScoreRows->size(); ++i)
++            (*m_impl->localScoreRows)[i].hide();
 +        // Upstream ResultsScreen.cs bottom panel: full-width #333 bar.
-+        g->setColor(rgb(0x333333));
-+        g->fillRectf(0, osu->getVirtScreenHeight() - LazerResultsPauseStyle::FOOTER_HEIGHT,
-+                     osu->getVirtScreenWidth(), LazerResultsPauseStyle::FOOTER_HEIGHT);
++        g->setColor(rgba(0x14131C, .94f));
++        g->fillRectf(0, layout.footerY, osu->getVirtScreenWidth(), osu->getVirtScreenHeight() - layout.footerY);
 +
 +        if(m_impl->watch_btn->bVisible2) {
 +            m_impl->studioMiniCard->draw();
@@ -6044,12 +6132,13 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
 +                const float w = size.x / layout.scale, h = size.y / layout.scale;
 +                layout.box(left, top, w, h, !btn->isEnabled() ? rgb(0x222838) :
 +                           btn->isMouseInside() ? hover : normal, 8);
-+                layout.text(osu->getSongBrowserFontBold(), btn->getText(), left + 10, top + h / 2,
-+                            w - 20, 18, btn->isEnabled() ? Colors::WHITE : rgb(0x929FB6), .5f);
++                layout.fitted(osu->getLazerFontSemi(), btn->getText(), left + w * .5f, top + h * .5f,
++                              std::max(1.f, w - 18.f / layout.scale), 18.f * layout.uiScale / layout.scale,
++                              btn->isEnabled() ? Colors::WHITE : rgb(0x929FB6));
 +            };
 +            if(m_impl->retry_btn->bVisible2) drawAction(m_impl->retry_btn, rgb(0x88B300), rgb(0x9CCF33));
-+            drawAction(m_impl->watch_btn, rgb(0x2A2A2A), rgb(0x3A3A3A));
-+            drawAction(m_impl->openStudioBtn, rgb(0x2A2A2A), rgb(0x3A3A3A));
++            drawAction(m_impl->watch_btn, rgb(0x302A3D), rgb(0x463A54));
++            drawAction(m_impl->openStudioBtn, rgb(0x302A3D), rgb(0x463A54));
 +        }
 +        // End-of-match multiplayer comparison (participants only), right of the score panel.
 +        m_impl->multiplayerResultsView->draw();
@@ -6060,7 +6149,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
      // draw background image
      if(cv::draw_rankingscreen_background_image.getBool()) {
          osu->getBackgroundImageHandler()->draw(db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash));
-@@ -423,8 +925,11 @@ void RankingScreen::updateInput(CBaseUIEventCtx &c) {
+@@ -423,8 +1009,11 @@ void RankingScreen::updateInput(CBaseUIEventCtx &c) {
  
      // tooltip (pp + accuracy + unstable rate), while the score is in view
      const bool scoreInView = m_impl->rankings->getRelPosY() > -m_impl->rankings->getSize().y * 0.25;
@@ -6074,7 +6163,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
          auto *tto = ui->getTooltipOverlay();
          tto->begin();
          {
-@@ -478,6 +983,7 @@ CBaseUIContainer *RankingScreen::setVisible(bool visible) {
+@@ -478,6 +1067,7 @@ CBaseUIContainer *RankingScreen::setVisible(bool visible) {
      if(this->bVisible) {
          this->backButton->resetAnimation();
          m_impl->rankings->scrollToY(0, false);
@@ -6082,7 +6171,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
  
          this->updateLayout();
      } else {
-@@ -503,7 +1009,15 @@ void RankingScreen::onRetryClicked() {
+@@ -503,7 +1093,16 @@ void RankingScreen::onRetryClicked() {
  
  void RankingScreen::onWatchClicked() { Replay::load_and_watch(m_impl->storedScore); }
  
@@ -6095,10 +6184,11 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
  void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
 +    m_impl->multiplayerResultsContent->setData({}, WinCondition::SCOREV1);
 +    m_impl->multiplayerResultsView->setVisible(false);
++    for(auto &row : *m_impl->localScoreRows) row.hide();
      m_impl->storedScore = newscore;
      auto &sc = m_impl->storedScore;
  
-@@ -547,11 +1061,50 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -547,11 +1146,50 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setGrade(sc.calculate_grade());
      this->setIndex(-1);
  
@@ -6149,7 +6239,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
      if(modsString.length() > 0) {
          m_impl->sMods = _("Mods: ");
          m_impl->sMods.append(modsString);
-@@ -575,6 +1128,13 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -575,6 +1213,13 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setOnlinePanelText();
  }
  
@@ -6163,7 +6253,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
  void RankingScreen::onScoreSubmitted(const FinishedScore &score, const BANCHO::Net::SubmissionResult &result) {
      if(m_impl->online != RankingScreenImpl::Online::SUBMITTING || !(m_impl->storedScore == score)) return;
  
-@@ -696,8 +1256,68 @@ void RankingScreen::updateLayout() {
+@@ -696,8 +1341,78 @@ void RankingScreen::updateLayout() {
      const float uiScale = Osu::getRawUIScale();
      const float dpiScale = Osu::getUIScale();
  
@@ -6191,35 +6281,44 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
 +        m_impl->rankings->setVerticalScrolling(false);
 +        // Upstream ResultsScreen.cs: centred button row inside the #333 bottom bar (50 high, 5 gap).
 +        CBaseUIButton *btns[3] = {m_impl->retry_btn, m_impl->watch_btn, m_impl->openStudioBtn};
-+        const float widths[3] = {LazerResultsPauseStyle::FOOTER_BUTTON_WIDTH, 140.f, 140.f};
++        const float sw = osu->getVirtScreenWidth(), unit = r.uiScale;
++        const float gap = 8.f * unit;
++        const float buttonW = std::min(186.f * unit, std::max(1.f, (sw * .70f - gap * 2.f) / 3.f));
 +        const bool vis[3] = {m_impl->retry_btn->bVisible2, m_impl->watch_btn->bVisible2,
 +                             m_impl->watch_btn->bVisible2};
 +        float total = 0;
 +        for(int i = 0; i < 3; ++i) {
-+            if(vis[i]) total += widths[i] + LazerResultsPauseStyle::FOOTER_BUTTON_GAP;
++            if(vis[i]) total += buttonW + gap;
 +        }
-+        total -= LazerResultsPauseStyle::FOOTER_BUTTON_GAP;
-+        float x = (osu->getVirtScreenWidth() - total) * .5f;
-+        const float barY = osu->getVirtScreenHeight() - LazerResultsPauseStyle::FOOTER_HEIGHT;
++        total = std::max(0.f, total - gap);
++        float x = (sw - total) * .5f;
++        const float barY = r.footerY + 10.f * unit;
++        const float rowsX = sw - r.sideWidth - r.sideMargin;
++        const float rowsY = LazerToolbar::HEIGHT + 24.f + 22.f * unit;
++        for(size_t i = 0; i < m_impl->localScoreRows->size(); ++i) {
++            auto *button = (*m_impl->localScoreRows)[i].button;
++            button->setRelPos(rowsX, rowsY + static_cast<float>(i) * 67.f * unit);
++            button->setSize(r.sideWidth, 60.f * unit);
++        }
 +        for(int i = 0; i < 3; ++i) {
 +            btns[i]->setVisible(vis[i]);
 +            if(!vis[i]) continue;
 +            btns[i]->setRelPos(x, barY);
-+            btns[i]->setSize(widths[i], LazerResultsPauseStyle::FOOTER_HEIGHT);
-+            x += widths[i] + LazerResultsPauseStyle::FOOTER_BUTTON_GAP;
++            btns[i]->setSize(buttonW, 50.f * unit);
++            x += buttonW + gap;
 +        }
-+        // Statistics-panel equivalent: studio mini card on the right.
-+        m_impl->studioMiniCard->setVisible(m_impl->watch_btn->bVisible2);
-+        m_impl->studioMiniCard->setRelPos(osu->getVirtScreenWidth() - 320.f, r.y + 140.f * r.scale);
-+        m_impl->studioMiniCard->setSize(300.f * r.scale, 226.f * r.scale);
++        // Timing and local scores occupy opposite lanes, each bounded by the centered result card.
++        const float timingTop = LazerToolbar::HEIGHT + 62.f * unit;
++        const float timingW = std::min(r.sideWidth, std::max(0.f, (r.footerY - timingTop - r.sideMargin) * 308.f / 226.f));
++        m_impl->studioMiniCard->setVisible(m_impl->watch_btn->bVisible2 && timingW >= 80.f);
++        m_impl->studioMiniCard->setRelPos(r.sideMargin, timingTop);
++        m_impl->studioMiniCard->setSize(timingW, timingW * 226.f / 308.f);
 +        {
 +            // End-of-match multiplayer comparison: right of the centred score panel (replaces the local score list).
-+            const float sw = osu->getVirtScreenWidth();
-+            const float top = LazerToolbar::HEIGHT + 24.f;
-+            const float panelRight = r.x + LazerResultsPauseStyle::PANEL_WIDTH * r.scale;
-+            const float mpW = std::max(320.f * dpiScale, sw - panelRight - 48.f);
-+            layoutMultiplayerResults(sw - mpW - 24.f, top, mpW,
-+                                     osu->getVirtScreenHeight() - LazerResultsPauseStyle::FOOTER_HEIGHT - top - 24.f);
++            const float top = LazerToolbar::HEIGHT + r.sideMargin;
++            const float mpW = std::max(1.f, r.sideWidth);
++            layoutMultiplayerResults(sw - mpW - r.sideMargin, top, mpW,
++                                     std::max(1.f, r.footerY - top - r.sideMargin));
 +        }
 +        this->update_pos();
 +        m_impl->rankings->container.update_pos();
@@ -6227,12 +6326,13 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..e2c0edd3c87f38e6441e292a3bc8b6be
 +        return;
 +    }
 +
++    for(auto &row : *m_impl->localScoreRows) row.hide();
 +    m_impl->retry_btn->setVisible(true);
 +    m_impl->watch_btn->setVisible(true);
      m_impl->rankingTitle->setImage(osu->getSkin()->i_ranking_title);
      m_impl->rankingTitle->setScale(Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale,
                                     Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale);
-@@ -757,9 +1377,34 @@ void RankingScreen::updateLayout() {
+@@ -757,9 +1472,34 @@ void RankingScreen::updateLayout() {
  
      this->setGrade(m_impl->grade);
  
