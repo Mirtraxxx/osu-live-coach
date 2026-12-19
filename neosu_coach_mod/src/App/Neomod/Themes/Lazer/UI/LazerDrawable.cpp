@@ -117,21 +117,20 @@ LazerColour LazerDrawable::DrawColour() const {
 bool LazerDrawable::IsPresent() const noexcept {
     constexpr double visibilityCutoff = 0.0001;  // osu.Framework/Graphics/Drawable.cs:1336-1342.
     const auto scale = Scale();
-    return AlwaysPresent() || (DrawAlpha() > visibilityCutoff && scale.x != 0.0 && scale.y != 0.0);
+    return AlwaysPresent() || (Alpha() > visibilityCutoff && scale.x != 0.0 && scale.y != 0.0);
+}
+
+LazerMatrix3 LazerDrawable::LocalMatrix() const {
+    // DrawInfo.ApplyTransform order (DrawInfo.cs:31-49): translate, rotate, shear, scale, -origin.
+    LazerVector2 position = DrawPosition() + AnchorPosition();
+    if(m_parent) position = position + m_parent->ChildOffset();
+    return LazerMatrix3::Translation(position) * LazerMatrix3::Rotation(Rotation()) *
+           LazerMatrix3::Shearing(Shear()) * LazerMatrix3::Scaling(Scale()) *
+           LazerMatrix3::Translation(OriginPosition() * -1.0);
 }
 
 LazerMatrix3 LazerDrawable::WorldMatrix() const {
-    LazerMatrix3 parentMatrix = m_parent ? m_parent->WorldMatrix() : LazerMatrix3{};
-    LazerVector2 position = DrawPosition() + AnchorPosition();
-    if(m_parent) position = position + m_parent->ChildOffset();
-
-    const auto origin = OriginPosition();
-    const auto scale = Scale();
-    const auto shear = Shear();
-    const LazerMatrix3 local = LazerMatrix3::Translation(position) * LazerMatrix3::Rotation(Rotation()) *
-                               LazerMatrix3::Shearing(shear) *
-                               LazerMatrix3::Scaling(scale) * LazerMatrix3::Translation(origin * -1.0);
-    return parentMatrix * local;
+    return m_parent ? m_parent->WorldMatrix() * LocalMatrix() : LocalMatrix();
 }
 
 LazerQuad LazerDrawable::ScreenSpaceDrawQuad() const {
@@ -167,21 +166,17 @@ void LazerDrawable::Update(double timeMs) {
 }
 
 void LazerDrawable::applyGraphicsTransform(Graphics* graphics) const {
-    LazerVector2 position = DrawPosition() + AnchorPosition();
-    if(m_parent) position = position + m_parent->ChildOffset();
-    const auto origin = OriginPosition();
-    const auto scale = Scale();
-
-    graphics->translate(static_cast<float>(position.x), static_cast<float>(position.y));
-    graphics->rotate(static_cast<float>(Rotation()));
-    const auto shear = Shear();
-    Matrix4 shearMatrix;
-    shearMatrix.m[0] += static_cast<float>(shear.x * shear.y);
-    shearMatrix.m[4] = static_cast<float>(-shear.x);
-    shearMatrix.m[1] = static_cast<float>(-shear.y);
-    graphics->setWorldMatrixMul(shearMatrix);
-    graphics->scale(static_cast<float>(scale.x), static_cast<float>(scale.y));
-    graphics->translate(static_cast<float>(-origin.x), static_cast<float>(-origin.y));
+    // neomod's translate/rotate/scale pre-multiply (apply in screen space); only setWorldMatrixMul
+    // post-multiplies, which is what nesting in the parent's local space needs. Column-major affine.
+    const auto local = LocalMatrix();
+    Matrix4 matrix;
+    matrix.m[0] = static_cast<float>(local.a);
+    matrix.m[1] = static_cast<float>(local.b);
+    matrix.m[4] = static_cast<float>(local.c);
+    matrix.m[5] = static_cast<float>(local.d);
+    matrix.m[12] = static_cast<float>(local.tx);
+    matrix.m[13] = static_cast<float>(local.ty);
+    graphics->setWorldMatrixMul(matrix);
 }
 
 void LazerDrawable::Draw(Graphics* graphics) {

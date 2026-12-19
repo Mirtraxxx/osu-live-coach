@@ -49,6 +49,18 @@ void addLabel(LazerContainer& parent, std::string text, LazerVector2 position, L
     parent.AddChild(std::move(label));
 }
 
+// Relative-size fill box; with defaults it covers the whole parent.
+std::unique_ptr<LazerBox> makeFill(LazerColour colour, double width = 1.0, double height = 1.0,
+                                   LazerVector2 relativePosition = {}) {
+    auto box = std::make_unique<LazerBox>();
+    box->RelativeSizeAxes(LazerAxes::Both);
+    box->RelativePositionAxes(LazerAxes::Both);
+    box->Size({width, height});
+    box->Position(relativePosition);
+    box->Colour(colour);
+    return box;
+}
+
 LazerTestScene* activeTestScene{nullptr};
 
 void toggleTestScene() {
@@ -101,6 +113,8 @@ LazerTestScene::LazerTestScene() {
         LazerAnchor::CentreLeft, LazerAnchor::Centre, LazerAnchor::CentreRight,
         LazerAnchor::BottomLeft, LazerAnchor::BottomCentre, LazerAnchor::BottomRight,
     }};
+    // Opaque backdrop so the screen underneath does not bleed through the diagnostic scene.
+    AddChild(makeFill({0.07, 0.08, 0.10, 1.0}));
     for(std::size_t index = 0; index < anchors.size(); ++index) {
         auto marker = std::make_unique<LazerBox>();
         marker->Anchor(anchors[index]);
@@ -120,8 +134,10 @@ LazerTestScene::LazerTestScene() {
     panel->RelativeSizeAxes(LazerAxes::Both);
     panel->Size({0.38, 0.36});
     panel->Padding({24.0, 24.0, 24.0, 24.0});
-    panel->Colour({0.08, 0.11, 0.16, 0.97});
+    // Container colour multiplies into children (DrawColourInfo), so keep it white here.
+    panel->Colour({1.0, 1.0, 1.0, 0.97});
     panel->Masking(true);
+    AddChild(makeFill({0.10, 0.13, 0.18, 1.0}, 0.38, 0.36, {0.04, 0.20}));
     auto panelContents = std::make_unique<LazerBox>();
     panelContents->Position({-18.0, 70.0});
     panelContents->Size({720.0, 180.0});
@@ -140,18 +156,23 @@ LazerTestScene::LazerTestScene() {
     autoSize->AutoSizeAxes(LazerAxes::Both);
     autoSize->AutoSizeDuration(500.0);
     autoSize->AutoSizeEasing(LazerEasing::OutQuint);
-    autoSize->Colour({0.12, 0.16, 0.21, 1.0});
+    {
+        auto background = makeFill({0.12, 0.16, 0.21, 1.0});
+        background->BypassAutoSizeAxes(LazerAxes::Both);
+        autoSize->AddChild(std::move(background));
+    }
     auto autoSizeChild = std::make_unique<LazerBox>();
     autoSizeChild->Position({0.0, 0.0});
     autoSizeChild->Size({180.0, 54.0});
     autoSizeChild->Colour({0.25, 0.47, 0.65, 1.0});
     autoSize->AddChild(std::move(autoSizeChild));
-    addLabel(*autoSize, "AutoSize animates after a second", {8.0, 12.0}, {250.0, 28.0});
+    addLabel(*autoSize, "AutoSize grows after 1 s", {8.0, 12.0}, {250.0, 28.0});
     m_autoSizeContainer = autoSize.get();
     AddChild(std::move(autoSize));
 
     auto hoverBox = std::make_unique<HoverTestBox>();
-    hoverBox->Position({850.0, 440.0});
+    hoverBox->Origin(LazerAnchor::Centre);
+    hoverBox->Position({975.0, 472.0});
     hoverBox->Shear({0.18, 0.0});
     auto* hoverBoxRaw = hoverBox.get();
     AddChild(std::move(hoverBox));
@@ -160,7 +181,8 @@ LazerTestScene::LazerTestScene() {
     addLabel(*this, "click consumes input", {850.0, 510.0}, {230.0, 24.0}, {0.8, 0.86, 0.94, 1.0});
 
     auto pulse = std::make_unique<LazerBox>();
-    pulse->Position({850.0, 580.0});
+    pulse->Origin(LazerAnchor::Centre);
+    pulse->Position({940.0, 597.0});
     pulse->Size({180.0, 34.0});
     pulse->Colour({0.82, 0.28, 0.36, 1.0});
     auto* pulseRaw = pulse.get();
@@ -290,7 +312,7 @@ void LazerTestScene::UpdateSelf(double timeMs) {
     if(m_autoSizeChildAdded || timeMs < 1000.0 || !m_autoSizeContainer) return;
     m_autoSizeChildAdded = true;
     auto expanding = std::make_unique<LazerBox>();
-    expanding->Position({200.0, 0.0});
+    expanding->Position({270.0, 0.0});
     expanding->Size({120.0, 54.0});
     expanding->Colour({0.25, 0.65, 0.42, 1.0});
     m_autoSizeContainer->AddChild(std::move(expanding));

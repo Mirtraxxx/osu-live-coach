@@ -52,6 +52,7 @@ class LazerDrawable : public LazerTransformable {
     [[nodiscard]] double DrawAlpha() const;
     [[nodiscard]] LazerColour DrawColour() const;
     [[nodiscard]] bool IsPresent() const noexcept;
+    [[nodiscard]] LazerMatrix3 LocalMatrix() const;
     [[nodiscard]] LazerMatrix3 WorldMatrix() const;
     [[nodiscard]] LazerQuad ScreenSpaceDrawQuad() const;
 
