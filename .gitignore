@@ -13,6 +13,8 @@ coach_uploaded_replays/
 neosu_client/
 
 # Local reference checkouts and build inputs
+/.local/
+/.scratch/
 /upstream/
 /neosu_coach_mod/upstream-lazer/
 
