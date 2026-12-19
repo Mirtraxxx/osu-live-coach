@@ -1,3 +1,4 @@
+// Ported from ppy/osu-framework (Copyright (c) ppy Pty Ltd, MIT licence).
 // Copyright (c) 2026, WH, All rights reserved.
 #pragma once
 

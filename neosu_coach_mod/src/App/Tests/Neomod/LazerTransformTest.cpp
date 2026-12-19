@@ -94,7 +94,8 @@ void LazerTransformTest::update() {
         drawable.MoveToX(200.0, 100.0);
         drawable.SetClock(90.0);
         auto state = drawable.Sample();
-        TEST_ASSERT_NEAR(state.position.x, 120.0, 1e-12, "new X transform starts from the running Position value");
+        TEST_ASSERT_NEAR(state.position.x, 145.0, 1e-12,
+                         "new X transform reads the live Position at activation time");
         TEST_ASSERT_NEAR(state.position.y, 90.0, 1e-12, "X transform leaves Y transform running");
         drawable.SetClock(140.0);
         state = drawable.Sample();
@@ -107,7 +108,76 @@ void LazerTransformTest::update() {
         sequence.Then(100.0).MoveToX(250.0, 100.0);
         TEST_ASSERT_EQ(drawable.TransformCount(), 2, "future same-member transform is initially queued");
         drawable.MoveToX(100.0, 50.0);
-        TEST_ASSERT_EQ(drawable.TransformCount(), 2, "adding a transform removes the later same-member transform");
+        TEST_ASSERT_EQ(drawable.TransformCount(), 1,
+                       "aborting a future transform cancels the rest of its not-yet-started sequence");
+    }
+
+    TEST_SECTION("live values, custom members, and delayed sequence scopes");
+    {
+        LazerTransformable drawable;
+        drawable.Alpha(0.0);
+        drawable.FadeIn(100.0);
+        drawable.SetClock(0.0);
+        TEST_ASSERT_NEAR(drawable.Alpha(), 0.0, 1e-12, "FadeIn reads the directly assigned starting Alpha");
+        drawable.SetClock(50.0);
+        TEST_ASSERT_NEAR(drawable.Alpha(), 0.5, 1e-12, "live Alpha is updated during the transform");
+
+        drawable.SetValue("Pulse", 0.0);
+        drawable.TransformTo("Pulse", 1.0, 100.0);
+        drawable.SetClock(100.0);
+        TEST_ASSERT_NEAR(std::get<double>(drawable.Value("Pulse")), 0.5, 1e-12,
+                         "TransformTo interpolates a named custom property");
+        drawable.SetClock(150.0);
+        TEST_ASSERT_NEAR(std::get<double>(drawable.Value("Pulse")), 1.0, 1e-12,
+                         "TransformTo applies the custom end value");
+
+        LazerTransformable delayed;
+        delayed.Alpha(0.0);
+        {
+            auto scope = delayed.BeginDelayedSequence(200.0);
+            TEST_ASSERT_NEAR(delayed.TransformStartTime(), 200.0, 1e-12,
+                             "BeginDelayedSequence shifts TransformStartTime");
+            delayed.FadeIn(100.0);
+        }
+        TEST_ASSERT_NEAR(delayed.TransformStartTime(), 0.0, 1e-12,
+                         "BeginDelayedSequence restores its previous offset");
+        delayed.SetClock(150.0);
+        TEST_ASSERT_NEAR(delayed.Alpha(), 0.0, 1e-12, "delayed transform has not started early");
+        delayed.SetClock(250.0);
+        TEST_ASSERT_NEAR(delayed.Alpha(), 0.5, 1e-12, "delayed transform evaluates at its shifted time");
+    }
+
+    TEST_SECTION("override callbacks and sequence completion");
+    {
+        LazerTransformable drawable;
+        int aborted = 0;
+        int oldFinally = 0;
+        int completed = 0;
+        auto oldSequence = drawable.FadeTo(0.0, 100.0);
+        oldSequence.OnAbort([&] { ++aborted; }).Finally([&] { ++oldFinally; });
+        drawable.SetClock(30.0);
+
+        auto replacement = drawable.FadeTo(1.0, 40.0);
+        replacement.OnComplete([&] { ++completed; });
+        drawable.SetClock(30.0);
+        TEST_ASSERT_EQ(aborted, 1, "activating an override aborts the old sequence once");
+        TEST_ASSERT_EQ(oldFinally, 1, "Finally runs once on an aborted sequence");
+
+        drawable.SetClock(70.0);
+        drawable.SetClock(90.0);
+        TEST_ASSERT_EQ(completed, 1, "OnComplete runs once after all transforms finish");
+    }
+
+    TEST_SECTION("infinite loop remains bounded over one hour");
+    {
+        LazerTransformable drawable;
+        auto pulse = drawable.ScaleTo(1.1, 250.0).Then(250.0).ScaleTo(1.0).Loop();
+        const std::size_t sequenceTransformCount = drawable.TransformCount();
+        TEST_ASSERT_NEAR(pulse.EndTime(), 500.0, 1e-12, "pulse loop has a 500 ms cycle");
+        for(int frame = 0; frame < 10000; ++frame) drawable.Advance(360.0);
+        TEST_ASSERT_EQ(drawable.Clock(), 3600000.0, "10,000 frames advance the explicit clock by one hour");
+        TEST_ASSERT(drawable.TransformCount() <= sequenceTransformCount,
+                    "looping transforms are reused instead of accumulated per iteration");
     }
 
     TEST_SECTION("finite loop, offset, finish, and clear");
