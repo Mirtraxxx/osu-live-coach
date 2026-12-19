@@ -215,8 +215,10 @@ class LazerTransformable {
     [[nodiscard]] LazerTransformValue Value(const std::string& member) const;
     void SetValue(const std::string& member, LazerTransformValue value);
 
-    // TransformStartTime is clock + this cumulative delay. Delayed/absolute scopes restore the previous delay.
-    void Delay(double delayMs);
+    // Mirrors osu.Framework/Graphics/Transforms/Transformable.cs:268. This cumulative delay affects future transforms.
+    void AddDelay(double delayMs);
+    // Mirrors osu.Framework/Graphics/TransformableExtensions.cs:202: delay only offsets this returned sequence.
+    LazerTransformSequence Delay(double delayMs);
     [[nodiscard]] LazerTransformScope BeginDelayedSequence(double delayMs);
     [[nodiscard]] LazerTransformScope BeginAbsoluteSequence(double startTimeMs);
 

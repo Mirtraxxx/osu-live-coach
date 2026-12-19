@@ -336,8 +336,14 @@ void LazerTransformable::SetValue(const std::string& member, LazerTransformValue
     writeValue(member, value);
 }
 
-void LazerTransformable::Delay(double delayMs) {
+void LazerTransformable::AddDelay(double delayMs) {
     if(std::isfinite(delayMs)) m_transformDelay += delayMs;
+}
+
+LazerTransformSequence LazerTransformable::Delay(double delayMs) {
+    LazerTransformSequence sequence(*this);
+    sequence.Delay(delayMs);
+    return sequence;
 }
 
 LazerTransformScope LazerTransformable::BeginDelayedSequence(double delayMs) {

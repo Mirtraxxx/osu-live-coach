@@ -147,6 +147,30 @@ void LazerTransformTest::update() {
         TEST_ASSERT_NEAR(delayed.Alpha(), 0.5, 1e-12, "delayed transform evaluates at its shifted time");
     }
 
+    TEST_SECTION("Delay returns a delayed sequence; AddDelay offsets later sequences");
+    {
+        LazerTransformable delayed;
+        delayed.Alpha(0.0);
+        delayed.Delay(100.0).FadeIn(100.0);
+        TEST_ASSERT_NEAR(delayed.TransformStartTime(), 0.0, 1e-12,
+                         "Delay does not permanently shift the drawable transform start time");
+        delayed.SetClock(50.0);
+        TEST_ASSERT_NEAR(delayed.Alpha(), 0.0, 1e-12, "Delay sequence does not start before its delay");
+        delayed.SetClock(150.0);
+        TEST_ASSERT_NEAR(delayed.Alpha(), 0.5, 1e-12, "Delay starts its transform after 100 ms");
+        delayed.SetClock(200.0);
+        TEST_ASSERT_NEAR(delayed.Alpha(), 1.0, 1e-12, "Delay sequence reaches its final value");
+
+        LazerTransformable addDelayed;
+        addDelayed.Alpha(0.0);
+        addDelayed.AddDelay(100.0);
+        addDelayed.FadeIn(100.0);
+        TEST_ASSERT_NEAR(addDelayed.TransformStartTime(), 100.0, 1e-12,
+                         "AddDelay permanently offsets later transform sequences");
+        addDelayed.SetClock(150.0);
+        TEST_ASSERT_NEAR(addDelayed.Alpha(), 0.5, 1e-12, "AddDelay offsets the later transform start");
+    }
+
     TEST_SECTION("override callbacks and sequence completion");
     {
         LazerTransformable drawable;
