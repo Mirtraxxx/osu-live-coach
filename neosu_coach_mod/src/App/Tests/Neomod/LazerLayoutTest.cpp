@@ -260,6 +260,40 @@ void LazerLayoutTest::update() {
         TEST_ASSERT_EQ(root.ChildCount(), beforeExpiry - 1, "container removes expired children at LifetimeEnd");
     }
 
+    TEST_SECTION("removal and expiry clear ancestor hover references without disturbing siblings");
+    for(const bool expire : {false, true}) {
+        LazerContainer root;
+        root.Size({200, 200});
+        auto parent = std::make_unique<LazerContainer>();
+        parent->Size({150, 150});
+        auto branch = std::make_unique<LazerContainer>();
+        branch->Size({80, 80});
+        auto leaf = std::make_unique<LazerDrawable>();
+        leaf->Size({40, 40});
+        auto* leafPtr = branch->AddChild(std::move(leaf));
+        auto* branchPtr = parent->AddChild(std::move(branch));
+        auto* parentPtr = parent.get();
+        auto sibling = std::make_unique<LazerDrawable>();
+        sibling->Size({80, 80});
+        auto* siblingPtr = parent->AddChild(std::move(sibling));
+        root.AddChild(std::move(parent));
+
+        root.RouteInput({.type = LazerInputEventType::MouseMove, .screenPosition = {10, 10}});
+        auto expected = root.HoveredDrawables();
+        TEST_ASSERT(std::find(expected.begin(), expected.end(), siblingPtr) != expected.end(),
+                    "unrelated sibling is hovered before removal");
+        TEST_ASSERT(std::erase(expected, leafPtr) != 0, "nested leaf is hovered before removal");
+        TEST_ASSERT(std::erase(expected, branchPtr) != 0, "nested container is hovered before removal");
+
+        if(expire) {
+            branchPtr->LifetimeEnd(50.0);
+            root.Update(50.0);
+        } else {
+            TEST_ASSERT(parentPtr->RemoveChild(branchPtr), "nested branch was explicitly removed");
+        }
+        TEST_ASSERT(root.HoveredDrawables() == expected, "only the removed subtree left the ancestor hover list");
+    }
+
     TEST_PRINT_RESULTS("LazerLayoutTest");
     logRaw("{}: LazerLayoutTest", m_failures == 0 ? "PASS" : "FAIL");
     engine->shutdown();

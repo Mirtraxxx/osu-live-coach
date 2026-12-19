@@ -6,6 +6,11 @@
 #include <cmath>
 
 namespace Lazer::UI {
+namespace {
+
+constexpr std::uint8_t dragPointerButton = 1u;  // MouseButtonFlags::MF_LEFT.
+
+}  // namespace
 
 LazerContainer::LazerContainer(LazerDrawableState initialState) : LazerDrawable(initialState) {}
 
@@ -22,13 +27,27 @@ bool LazerContainer::RemoveChild(LazerDrawable* child) {
                                     [child](const auto& owned) { return owned.get() == child; });
     if(found == m_children.end()) return false;
     if(std::find(m_hovered.begin(), m_hovered.end(), child) != m_hovered.end()) child->OnHoverLost();
-    for(auto* captured = m_pointerCapture; captured; captured = captured->Parent()) {
-        if(captured == child) { m_pointerCapture = nullptr; break; }
-    }
+    clearPointerCaptureFor(child);
     std::erase(m_hovered, child);
     (*found)->SetParent(nullptr);
     m_children.erase(found);
     return true;
+}
+
+void LazerContainer::clearPointerCaptureFor(const LazerDrawable* subtree) {
+    // RouteInput can be owned by an ancestor of the container removing this subtree.
+    const auto inSubtree = [subtree](const LazerDrawable* element) {
+        for(; element; element = element->Parent()) {
+            if(element == subtree) return true;
+        }
+        return false;
+    };
+    for(auto* owner = this; owner; owner = owner->Parent()) {
+        if(inSubtree(owner->m_pointerCapture)) owner->m_pointerCapture = nullptr;
+        // Hover is cached by the same owner. Drop references before the subtree is destroyed;
+        // the next pointer event must not notify an already-removed drawable.
+        std::erase_if(owner->m_hovered, inSubtree);
+    }
 }
 
 LazerVector2 LazerContainer::ChildSize() const { return DrawSize() - m_padding.Total(); }
@@ -66,8 +85,9 @@ void LazerContainer::Update(double timeMs) {
             std::erase(m_hovered, child.get());
         }
     }
-    std::erase_if(m_children, [timeMs](const auto& child) {
+    std::erase_if(m_children, [this, timeMs](const auto& child) {
         if(timeMs < child->LifetimeEnd()) return false;
+        clearPointerCaptureFor(child.get());
         child->SetParent(nullptr);
         return true;
     });
@@ -176,16 +196,17 @@ bool LazerContainer::RouteInput(const LazerInputEvent& event) {
 
     // ScrollContainer.cs:264-386 captures a left-button drag through movement and release.
     // Keep the consumer across pointer movement so release velocity is measured even outside its bounds.
-    if(m_pointerCapture && (event.type == LazerInputEventType::MouseMove || event.type == LazerInputEventType::MouseUp)) {
+    const bool dragReleased = event.type == LazerInputEventType::MouseUp && event.mouseButton == dragPointerButton;
+    if(m_pointerCapture && (event.type == LazerInputEventType::MouseMove || dragReleased)) {
         auto* captured = m_pointerCapture;
-        const bool handled = captured->HandlePositionalInput(event);
-        if(event.type == LazerInputEventType::MouseUp) m_pointerCapture = nullptr;
-        return handled;
+        if(dragReleased) m_pointerCapture = nullptr;
+        return captured->HandlePositionalInput(event);
     }
 
     for(auto* target : hits) {
         if(!target->HandlePositionalInput(event)) continue;
-        if(event.type == LazerInputEventType::MouseDown) m_pointerCapture = target;
+        if(event.type == LazerInputEventType::MouseDown && event.mouseButton == dragPointerButton && !m_pointerCapture)
+            m_pointerCapture = target;
         return true;
     }
     return false;

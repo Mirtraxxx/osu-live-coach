@@ -50,6 +50,7 @@ class LazerContainer : public LazerDrawable {
     [[nodiscard]] std::vector<LazerDrawable*> SortedChildren(bool frontToBack) const;
     void collectHitTargets(LazerVector2 screenPosition, std::vector<LazerDrawable*>& hits);
     void updateHovered(const std::vector<LazerDrawable*>& hits);
+    void clearPointerCaptureFor(const LazerDrawable* subtree);
     [[nodiscard]] LazerVector2 computeAutoSize() const;
     [[nodiscard]] LazerVector2 requiredParentSizeToFit(const LazerDrawable& child) const;
 
