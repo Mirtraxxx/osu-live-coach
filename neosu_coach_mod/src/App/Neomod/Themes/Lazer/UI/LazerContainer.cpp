@@ -22,6 +22,9 @@ bool LazerContainer::RemoveChild(LazerDrawable* child) {
                                     [child](const auto& owned) { return owned.get() == child; });
     if(found == m_children.end()) return false;
     if(std::find(m_hovered.begin(), m_hovered.end(), child) != m_hovered.end()) child->OnHoverLost();
+    for(auto* captured = m_pointerCapture; captured; captured = captured->Parent()) {
+        if(captured == child) { m_pointerCapture = nullptr; break; }
+    }
     std::erase(m_hovered, child);
     (*found)->SetParent(nullptr);
     m_children.erase(found);
@@ -170,9 +173,20 @@ bool LazerContainer::RouteInput(const LazerInputEvent& event) {
     std::vector<LazerDrawable*> hits;
     collectHitTargets(event.screenPosition, hits);
     updateHovered(hits);
-    if(event.type == LazerInputEventType::MouseMove) return false;
+
+    // ScrollContainer.cs:264-386 captures a left-button drag through movement and release.
+    // Keep the consumer across pointer movement so release velocity is measured even outside its bounds.
+    if(m_pointerCapture && (event.type == LazerInputEventType::MouseMove || event.type == LazerInputEventType::MouseUp)) {
+        auto* captured = m_pointerCapture;
+        const bool handled = captured->HandlePositionalInput(event);
+        if(event.type == LazerInputEventType::MouseUp) m_pointerCapture = nullptr;
+        return handled;
+    }
+
     for(auto* target : hits) {
-        if(target->HandlePositionalInput(event)) return true;
+        if(!target->HandlePositionalInput(event)) continue;
+        if(event.type == LazerInputEventType::MouseDown) m_pointerCapture = target;
+        return true;
     }
     return false;
 }

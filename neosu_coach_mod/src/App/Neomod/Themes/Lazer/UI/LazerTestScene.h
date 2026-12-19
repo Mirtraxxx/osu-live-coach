@@ -3,6 +3,7 @@
 #pragma once
 
 #include "LazerContainer.h"
+#include "LazerScrollContainer.h"
 
 #include "MouseListener.h"
 #include "UIScreen.h"
@@ -29,7 +30,11 @@ class LazerTestScene final : public UIOverlay, public MouseListener, public Laze
     void SetSyntheticHover(bool enabled) noexcept {
         m_syntheticCursor = true;
         m_syntheticHover = enabled;
+        m_syntheticScrollbarHover = false;
     }
+    void SetSyntheticScrollbarHover(bool enabled) noexcept { m_syntheticCursor = true; m_syntheticScrollbarHover = enabled; }
+    void SetSyntheticScroll(double value) noexcept { m_pendingSyntheticScroll = value; m_hasPendingSyntheticScroll = true; }
+    void SetPage(int page) noexcept { if(m_advancedPage) m_advancedPage->Alpha(page == 1 ? 1.0 : 0.0); }
     void ArmScreenshot(std::string path);
 
    protected:
@@ -42,6 +47,11 @@ class LazerTestScene final : public UIOverlay, public MouseListener, public Laze
     bool m_inputConsumed{false};
     bool m_autoSizeChildAdded{false};
     LazerContainer* m_autoSizeContainer{nullptr};
+    LazerContainer* m_advancedPage{nullptr};
+    LazerOsuScrollContainer* m_scrollDemo{nullptr};
+    bool m_syntheticScrollbarHover{false};
+    bool m_hasPendingSyntheticScroll{false};
+    double m_pendingSyntheticScroll{0.0};
     LazerDrawable* m_pressedDrawable{nullptr};
     LazerDrawable* m_hoverBox{nullptr};
     LazerVector2 m_cursor{};

@@ -162,6 +162,7 @@ struct LazerInputEvent {
     LazerVector2 scrollDelta{};
     std::uint32_t keyCode{0};
     std::uint8_t mouseButton{0};
+    bool preciseScroll{false};
 };
 
 }  // namespace Lazer::UI

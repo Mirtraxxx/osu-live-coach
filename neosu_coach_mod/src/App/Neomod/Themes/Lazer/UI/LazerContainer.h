@@ -55,6 +55,7 @@ class LazerContainer : public LazerDrawable {
 
     std::vector<std::unique_ptr<LazerDrawable>> m_children;
     std::vector<LazerDrawable*> m_hovered;
+    LazerDrawable* m_pointerCapture{nullptr};
     LazerMarginPadding m_padding{};
     LazerVector2 m_relativeChildSize{1.0, 1.0};
     LazerVector2 m_relativeChildOffset{};

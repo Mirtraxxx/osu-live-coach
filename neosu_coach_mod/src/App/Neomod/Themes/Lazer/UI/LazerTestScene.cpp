@@ -2,6 +2,8 @@
 #include "LazerTestScene.h"
 
 #include "LazerBox.h"
+#include "LazerFlowContainer.h"
+#include "LazerGridContainer.h"
 #include "LazerSpriteText.h"
 
 #include "ConVar.h"
@@ -14,6 +16,7 @@
 #include "UI.h"
 
 #include <algorithm>
+#include <charconv>
 #include <memory>
 
 namespace Lazer::UI {
@@ -88,6 +91,27 @@ ConVar ui_lazer_testscene_capture("ui_lazer_testscene_capture", cv::CLIENT | cv:
                                   [](std::string_view path) {
                                       if(activeTestScene && !path.empty()) activeTestScene->ArmScreenshot(std::string(path));
                                   });
+ConVar ui_lazer_testscene_page("ui_lazer_testscene_page", cv::CLIENT | cv::NOSAVE,
+                               "Select LazerUI test-scene page 0 (layout) or 1 (flow/grid/scroll).",
+                               [](std::string_view value) {
+                                   if(!activeTestScene) return;
+                                   int page = 0;
+                                   const auto parsed = std::from_chars(value.data(), value.data() + value.size(), page);
+                                   if(parsed.ec == std::errc{}) activeTestScene->SetPage(page);
+                               });
+ConVar ui_lazer_testscene_scroll("ui_lazer_testscene_scroll", cv::CLIENT | cv::NOSAVE,
+                                 "Set the flow/grid/scroll page scroll position for repeatable visual checks.",
+                                 [](std::string_view value) {
+                                     if(!activeTestScene) return;
+                                     double scroll = 0.0;
+                                     const auto parsed = std::from_chars(value.data(), value.data() + value.size(), scroll);
+                                     if(parsed.ec == std::errc{}) activeTestScene->SetSyntheticScroll(scroll);
+                                 });
+ConVar ui_lazer_testscene_scrollbar_hover("ui_lazer_testscene_scrollbar_hover", cv::CLIENT | cv::NOSAVE,
+                                         "Place the synthetic cursor over the scroll-page scrollbar.",
+                                         [](std::string_view value) {
+                                             if(activeTestScene) activeTestScene->SetSyntheticScrollbarHover(value == "1" || value == "true" || value == "on");
+                                         });
 
 }  // namespace
 
@@ -192,6 +216,117 @@ LazerTestScene::LazerTestScene() {
     // ScaleTo and Loop use the TransformSequence API (TransformableExtensions.cs:574-698,
     // TransformSequence.cs:357-393). The pulse timings are a test-scene sample.
     pulseRaw->ScaleTo(1.08, 250.0, LazerEasing::OutQuint).Then().ScaleTo(1.0, 250.0).Loop();
+
+    auto advanced = std::make_unique<LazerContainer>();
+    advanced->Depth(-1000.0);
+    advanced->RelativeSizeAxes(LazerAxes::Both);
+    advanced->Size({1.0, 1.0});
+    advanced->Alpha(0.0);
+    advanced->AddChild(makeFill({0.055, 0.065, 0.085, 1.0}));
+
+    addLabel(*advanced, "Flow / grid / scroll containers", {24.0, 18.0}, {560.0, 38.0},
+             {0.97, 0.98, 1.0, 1.0});
+    addLabel(*advanced, "FillFlowContainer",
+             {24.0, 62.0}, {700.0, 26.0}, {0.72, 0.80, 0.90, 1.0});
+
+    auto flowFrame = std::make_unique<LazerBox>();
+    flowFrame->Position({24.0, 96.0});
+    flowFrame->Size({390.0, 255.0});
+    flowFrame->Colour({0.10, 0.13, 0.18, 1.0});
+    advanced->AddChild(std::move(flowFrame));
+    auto flow = std::make_unique<LazerFillFlowContainer>();
+    flow->Position({40.0, 112.0});
+    flow->Size({360.0, 220.0});
+    flow->FlowDirection(LazerFillFlowContainer::Direction::Full);
+    flow->Spacing({12.0, 12.0});
+    flow->MaximumSize({340.0, 190.0});
+    flow->LayoutDuration(180.0);
+    flow->LayoutEasing(LazerEasing::OutQuint);
+    constexpr std::array<LazerColour, 6> flowColours{{
+        {0.86, 0.31, 0.36, 1.0}, {0.93, 0.53, 0.25, 1.0}, {0.78, 0.70, 0.22, 1.0},
+        {0.25, 0.64, 0.48, 1.0}, {0.25, 0.55, 0.82, 1.0}, {0.58, 0.40, 0.79, 1.0},
+    }};
+    for(std::size_t i = 0; i < flowColours.size(); ++i) {
+        auto item = std::make_unique<LazerBox>();
+        item->Size({96.0 + (i % 2) * 14.0, 48.0 + (i % 3) * 4.0});
+        item->Colour(flowColours[i]);
+        flow->AddChild(std::move(item));
+    }
+    advanced->AddChild(std::move(flow));
+    addLabel(*advanced, "wrap / max 340 x 190 / gap 12", {42.0, 318.0}, {310.0, 22.0},
+             {0.77, 0.83, 0.91, 1.0});
+
+    addLabel(*advanced, "GridContainer",
+             {448.0, 62.0}, {600.0, 26.0}, {0.72, 0.80, 0.90, 1.0});
+    auto gridFrame = std::make_unique<LazerBox>();
+    gridFrame->Position({448.0, 96.0});
+    gridFrame->Size({400.0, 255.0});
+    gridFrame->Colour({0.10, 0.13, 0.18, 1.0});
+    advanced->AddChild(std::move(gridFrame));
+    auto grid = std::make_unique<LazerGridContainer>();
+    grid->Position({464.0, 112.0});
+    grid->Size({368.0, 220.0});
+    grid->Padding({8.0, 8.0, 8.0, 8.0});
+    grid->ColumnDimensions({
+        {LazerGridSizeMode::Distributed, 0.0, 72.0, 160.0},
+        {LazerGridSizeMode::Absolute, 62.0, 42.0, 80.0},
+        {LazerGridSizeMode::AutoSize, 0.0, 58.0, 140.0},
+    });
+    grid->RowDimensions({
+        {LazerGridSizeMode::Absolute, 54.0, 40.0, 72.0},
+        {LazerGridSizeMode::Distributed, 0.0, 52.0, 130.0},
+        {LazerGridSizeMode::Relative, 0.32, 44.0, 90.0},
+    });
+    LazerGridContainer::OwnedContent cells(3);
+    constexpr std::array<LazerColour, 6> gridColours{{
+        {0.28, 0.54, 0.78, 1.0}, {0.24, 0.64, 0.67, 1.0}, {0.42, 0.67, 0.39, 1.0},
+        {0.68, 0.55, 0.26, 1.0}, {0.72, 0.39, 0.42, 1.0}, {0.49, 0.40, 0.70, 1.0},
+    }};
+    for(std::size_t row = 0; row < 3; ++row) {
+        for(std::size_t column = 0; column < 3; ++column) {
+            if(row == 1 && column == 1) {
+                cells[row].push_back(nullptr);
+                continue;
+            }
+            auto cell = std::make_unique<LazerBox>();
+            cell->Size({column == 2 ? 84.0 : 58.0, row == 2 ? 46.0 : 34.0});
+            cell->Colour(gridColours[(row * 3 + column) % gridColours.size()]);
+            cells[row].push_back(std::move(cell));
+        }
+    }
+    grid->SetContent(std::move(cells));
+    advanced->AddChild(std::move(grid));
+    addLabel(*advanced, "four dimension sizing modes",
+             {464.0, 318.0}, {390.0, 22.0}, {0.77, 0.83, 0.91, 1.0});
+
+    addLabel(*advanced, "OsuScrollContainer",
+             {880.0, 62.0}, {450.0, 26.0}, {0.72, 0.80, 0.90, 1.0});
+    auto scrollFrame = std::make_unique<LazerBox>();
+    scrollFrame->Position({880.0, 96.0});
+    scrollFrame->Size({455.0, 620.0});
+    scrollFrame->Colour({0.10, 0.13, 0.18, 1.0});
+    advanced->AddChild(std::move(scrollFrame));
+    auto scroll = std::make_unique<LazerOsuScrollContainer>();
+    scroll->Position({892.0, 108.0});
+    scroll->Size({430.0, 596.0});
+    scroll->Padding({6.0, 6.0, 6.0, 6.0});
+    m_scrollDemo = scroll.get();
+    for(int i = 0; i < 18; ++i) {
+        auto row = std::make_unique<LazerBox>();
+        row->Position({0.0, static_cast<double>(i) * 58.0});
+        row->Size({390.0, 48.0});
+        row->Colour(i % 2 == 0 ? LazerColour{0.16, 0.22, 0.30, 1.0} : LazerColour{0.13, 0.18, 0.25, 1.0});
+        scroll->ScrollContent()->AddChild(std::move(row));
+        addLabel(*scroll->ScrollContent(), "scroll row " + std::to_string(i + 1),
+                 {14.0, static_cast<double>(i) * 58.0 + 10.0}, {260.0, 26.0},
+                 {0.88, 0.91, 0.95, 1.0});
+    }
+    advanced->AddChild(std::move(scroll));
+    addLabel(*advanced, "partial scroll / hovered thumb",
+             {880.0, 724.0}, {450.0, 22.0}, {0.77, 0.83, 0.91, 1.0});
+
+    m_advancedPage = advanced.get();
+    AddChild(std::move(advanced));
 }
 
 LazerTestScene::~LazerTestScene() {
@@ -203,6 +338,10 @@ void LazerTestScene::tick() {
     UIScreen::tick();
     const double timeMs = engine ? engine->getTime() * 1000.0 : 0.0;
     LazerContainer::Update(timeMs);
+    if(m_hasPendingSyntheticScroll && m_scrollDemo) {
+        m_scrollDemo->ScrollTo(m_pendingSyntheticScroll, false);
+        m_hasPendingSyntheticScroll = false;
+    }
 
     ++m_frameCount;
     if(!m_screenshotPath.empty() && m_screenshotDelayFrames > 0 && --m_screenshotDelayFrames == 0 && g) {
@@ -218,7 +357,11 @@ void LazerTestScene::draw() { LazerContainer::Draw(g); }
 void LazerTestScene::updateInput(CBaseUIEventCtx& context) {
     UIOverlay::updateInput(context);
     if(mouse || m_syntheticCursor) {
-        if(m_syntheticCursor && m_syntheticHover && m_hoverBox) {
+        if(m_syntheticCursor && m_syntheticScrollbarHover && m_scrollDemo && m_advancedPage && m_advancedPage->Alpha() > 0.0) {
+            const auto& quad = m_scrollDemo->Scrollbar()->ScreenSpaceDrawQuad().points;
+            m_cursor = {(quad[0].x + quad[1].x + quad[2].x + quad[3].x) * 0.25,
+                        (quad[0].y + quad[1].y + quad[2].y + quad[3].y) * 0.25};
+        } else if(m_syntheticCursor && m_syntheticHover && m_hoverBox) {
             const auto& quad = m_hoverBox->ScreenSpaceDrawQuad().points;
             m_cursor = {(quad[0].x + quad[1].x + quad[2].x + quad[3].x) * 0.25,
                         (quad[0].y + quad[1].y + quad[2].y + quad[3].y) * 0.25};
@@ -293,8 +436,9 @@ bool LazerTestScene::onWheel(WheelDelta vertical, WheelDelta horizontal) {
     const auto position = mouse->getPos();
     LazerInputEvent event{.type = LazerInputEventType::Scroll,
                           .screenPosition = {position.x, position.y},
-                          .scrollDelta = {static_cast<double>(horizontal.delta),
-                                          static_cast<double>(vertical.delta)}};
+                          .scrollDelta = {static_cast<double>(horizontal.delta) / 120.0,
+                                          static_cast<double>(vertical.delta) / 120.0},
+                          .preciseScroll = horizontal.ticks == 0 && vertical.ticks == 0};
     return RouteInput(event);
 }
 
