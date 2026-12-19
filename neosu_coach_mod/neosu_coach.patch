@@ -5469,7 +5469,7 @@ index 6c4757aa42f589ab182f270792c3ae82063899ce..b87cb5f26553926d3554c959d53584c4
      UIScreen::draw();
  }
 diff --git a/src/App/Neomod/RankingScreen.cpp b/src/App/Neomod/RankingScreen.cpp
-index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..b9a9817ff7b2646c0fbea3e7dedd56871e387d69 100644
+index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..4f856b8a801bbc753b8dc439c4a870275835f0cd 100644
 --- a/src/App/Neomod/RankingScreen.cpp
 +++ b/src/App/Neomod/RankingScreen.cpp
 @@ -1,15 +1,21 @@
@@ -5964,12 +5964,13 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..b9a9817ff7b2646c0fbea3e7dedd5687
  
      UIRankingScreenInfoLabel *songInfo;
      UIRankingScreenRankingPanel *rankingPanel;
-@@ -268,6 +690,40 @@ struct RankingScreen::RankingScreenImpl {
+@@ -268,6 +690,41 @@ struct RankingScreen::RankingScreenImpl {
  
      UIButton *retry_btn;
      UIButton *watch_btn;
 +    RankingStudioMiniCard *studioMiniCard{nullptr};
 +    StudioLaunchButton *openStudioBtn{nullptr};
++    bool actionsInFooter{false};
 +    McFont *resultsDisplayFont{nullptr};
 +    struct LocalScoreRow {
 +        CBaseUIButton *button{nullptr};
@@ -6005,7 +6006,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..b9a9817ff7b2646c0fbea3e7dedd5687
  
      RankingScreenOnlinePanel *onlinePanel;
      UIButton *like_btn;
-@@ -287,6 +743,7 @@ struct RankingScreen::RankingScreenImpl {
+@@ -287,6 +744,7 @@ struct RankingScreen::RankingScreenImpl {
      float fHitErrorAvgMax;
  
      std::string sMods;
@@ -6013,7 +6014,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..b9a9817ff7b2646c0fbea3e7dedd5687
      std::vector<SkinImage Skin::*> modImages;
      std::vector<std::string> extraMods;
  
-@@ -302,6 +759,135 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
+@@ -302,6 +760,135 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
  void RankingScreen::draw() {
      if(!this->bVisible) return;
  
@@ -6149,7 +6150,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..b9a9817ff7b2646c0fbea3e7dedd5687
      // draw background image
      if(cv::draw_rankingscreen_background_image.getBool()) {
          osu->getBackgroundImageHandler()->draw(db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash));
-@@ -423,8 +1009,11 @@ void RankingScreen::updateInput(CBaseUIEventCtx &c) {
+@@ -423,8 +1010,11 @@ void RankingScreen::updateInput(CBaseUIEventCtx &c) {
  
      // tooltip (pp + accuracy + unstable rate), while the score is in view
      const bool scoreInView = m_impl->rankings->getRelPosY() > -m_impl->rankings->getSize().y * 0.25;
@@ -6163,7 +6164,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..b9a9817ff7b2646c0fbea3e7dedd5687
          auto *tto = ui->getTooltipOverlay();
          tto->begin();
          {
-@@ -478,6 +1067,7 @@ CBaseUIContainer *RankingScreen::setVisible(bool visible) {
+@@ -478,6 +1068,7 @@ CBaseUIContainer *RankingScreen::setVisible(bool visible) {
      if(this->bVisible) {
          this->backButton->resetAnimation();
          m_impl->rankings->scrollToY(0, false);
@@ -6171,7 +6172,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..b9a9817ff7b2646c0fbea3e7dedd5687
  
          this->updateLayout();
      } else {
-@@ -503,7 +1093,16 @@ void RankingScreen::onRetryClicked() {
+@@ -503,7 +1094,16 @@ void RankingScreen::onRetryClicked() {
  
  void RankingScreen::onWatchClicked() { Replay::load_and_watch(m_impl->storedScore); }
  
@@ -6188,7 +6189,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..b9a9817ff7b2646c0fbea3e7dedd5687
      m_impl->storedScore = newscore;
      auto &sc = m_impl->storedScore;
  
-@@ -547,11 +1146,50 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -547,11 +1147,50 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setGrade(sc.calculate_grade());
      this->setIndex(-1);
  
@@ -6239,7 +6240,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..b9a9817ff7b2646c0fbea3e7dedd5687
      if(modsString.length() > 0) {
          m_impl->sMods = _("Mods: ");
          m_impl->sMods.append(modsString);
-@@ -575,6 +1213,13 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -575,6 +1214,13 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setOnlinePanelText();
  }
  
@@ -6253,7 +6254,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..b9a9817ff7b2646c0fbea3e7dedd5687
  void RankingScreen::onScoreSubmitted(const FinishedScore &score, const BANCHO::Net::SubmissionResult &result) {
      if(m_impl->online != RankingScreenImpl::Online::SUBMITTING || !(m_impl->storedScore == score)) return;
  
-@@ -696,8 +1341,78 @@ void RankingScreen::updateLayout() {
+@@ -696,8 +1342,95 @@ void RankingScreen::updateLayout() {
      const float uiScale = Osu::getRawUIScale();
      const float dpiScale = Osu::getUIScale();
  
@@ -6274,13 +6275,30 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..b9a9817ff7b2646c0fbea3e7dedd5687
 +
      this->setSize(osu->getVirtScreenSize());
  
-+    if(ThemeManager::isLazer()) {
++    // The Lazer footer is fixed to the screen. Its buttons must not depend on
++    // the scrolling results panel's visible-child cache or clipping rectangle.
++    CBaseUIButton *btns[3] = {m_impl->retry_btn, m_impl->watch_btn, m_impl->openStudioBtn};
++    const bool fixedFooter = ThemeManager::isLazer();
++    if(m_impl->actionsInFooter != fixedFooter) {
++        auto &content = m_impl->rankings->container;
++        for(auto *button : btns) {
++            if(fixedFooter) {
++                content.removeBaseUIElement(button);
++                this->addBaseUIElement(button);
++            } else {
++                this->removeBaseUIElement(button);
++                content.addBaseUIElement(button);
++            }
++            button->setDrawsOnTop(fixedFooter);
++        }
++        m_impl->actionsInFooter = fixedFooter;
++    }
++    if(fixedFooter) {
 +        const LazerResultsPauseStyle::ResultsLayout r(m_impl->watch_btn->bVisible2);
 +        m_impl->rankings->setRelPos(0, 0);
 +        m_impl->rankings->setSize(osu->getVirtScreenSize());
 +        m_impl->rankings->setVerticalScrolling(false);
 +        // Upstream ResultsScreen.cs: centred button row inside the #333 bottom bar (50 high, 5 gap).
-+        CBaseUIButton *btns[3] = {m_impl->retry_btn, m_impl->watch_btn, m_impl->openStudioBtn};
 +        const float sw = osu->getVirtScreenWidth(), unit = r.uiScale;
 +        const float gap = 8.f * unit;
 +        const float buttonW = std::min(186.f * unit, std::max(1.f, (sw * .70f - gap * 2.f) / 3.f));
@@ -6332,7 +6350,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..b9a9817ff7b2646c0fbea3e7dedd5687
      m_impl->rankingTitle->setImage(osu->getSkin()->i_ranking_title);
      m_impl->rankingTitle->setScale(Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale,
                                     Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale);
-@@ -757,9 +1472,34 @@ void RankingScreen::updateLayout() {
+@@ -757,9 +1490,34 @@ void RankingScreen::updateLayout() {
  
      this->setGrade(m_impl->grade);
  
