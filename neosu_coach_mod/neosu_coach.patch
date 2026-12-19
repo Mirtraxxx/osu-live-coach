@@ -2,7 +2,7 @@ diff --git a/src/App/AppRegistry.cpp b/src/App/AppRegistry.cpp
 index 0260a76..6a5c445 100644
 --- a/src/App/AppRegistry.cpp
 +++ b/src/App/AppRegistry.cpp
-@@ -15,12 +15,17 @@
+@@ -15,12 +15,20 @@
  #include "AlgorithmsTest.h"
  #include "AsyncPoolTest.h"
  #include "BeatmapFileTest.h"
@@ -17,10 +17,13 @@ index 0260a76..6a5c445 100644
 +#include "BanchoAdminTest.h"
 +#include "BanchoReconnectTest.h"
 +#include "OsuLiveLeaderboardTest.h"
++#include "LazerTransformTest.h"
++#include "LazerLayoutTest.h"
++#include "LazerFlowGridScrollTest.h"
  #include "PacketTest.h"
  #include "PlayfieldTest.h"
  #include "SliderRenderTest.h"
-@@ -41,12 +46,17 @@ static constexpr std::array sDescriptors{
+@@ -41,12 +46,20 @@ static constexpr std::array sDescriptors{
      AppDescriptor{"AlgorithmsTest", [] -> App * { return new Mc::Tests::AlgorithmsTest(); }},
      AppDescriptor{"AsyncPoolTest", [] -> App * { return new Mc::Tests::AsyncPoolTest(); }},
      AppDescriptor{"BeatmapFileTest", [] -> App * { return new Mc::Tests::BeatmapFileTest(); }},
@@ -35,6 +38,9 @@ index 0260a76..6a5c445 100644
 +    AppDescriptor{"BanchoAdminTest", [] -> App * { return new Mc::Tests::BanchoAdminTest(); }},
 +    AppDescriptor{"BanchoReconnectTest", [] -> App * { return new Mc::Tests::BanchoReconnectTest(); }},
 +    AppDescriptor{"OsuLiveLeaderboardTest", [] -> App * { return new Mc::Tests::OsuLiveLeaderboardTest(); }},
++    AppDescriptor{"LazerTransformTest", [] -> App * { return new Mc::Tests::LazerTransformTest(); }},
++    AppDescriptor{"LazerLayoutTest", [] -> App * { return new Mc::Tests::LazerLayoutTest(); }},
++    AppDescriptor{"LazerFlowGridScrollTest", [] -> App * { return new Mc::Tests::LazerFlowGridScrollTest(); }},
      AppDescriptor{"PacketTest", [] -> App * { return new Mc::Tests::PacketTest(); }},
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
