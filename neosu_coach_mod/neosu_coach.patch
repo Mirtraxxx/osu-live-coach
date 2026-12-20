@@ -9592,7 +9592,7 @@ index 82a3c43..8f22fa6 100644
 +    bool is_self_score{false};
  };
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-index d6d1ea9..7792978 100644
+index d6d1ea9..38e576a 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
 +++ b/src/App/Neomod/SongBrowser/SongBrowser.cpp
 @@ -1,6 +1,8 @@
@@ -10906,7 +10906,7 @@ index d6d1ea9..7792978 100644
 +        // No leaderboard total is carried by OnlineLeaderboard, so only claim
 +        // a rank when one is known; never invent a "of N" denominator.
 +        this->personalBestLabel->setText(pending->lb.personal_best_rank > 0
-+                                             ? fmt::format(_("Personal Best (#{:d})"), pending->lb.personal_best_rank)
++                                             ? fmt::format("{} (#{:d})", _("Personal Best"), pending->lb.personal_best_rank)
 +                                             : std::string(_("Personal Best")));
          if(pending->lb.personal_best) {
              this->personalBestButton = new ScoreButton(this->contextMenu, 0, 0, 0, 0);
