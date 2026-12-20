@@ -5361,7 +5361,7 @@ index f9bd71d161feab87fb5d6eca8e63c4d7f77c2091..d573d2eb92903dca82a3791e67e84d55
      this->search_bar->setSize(Mc::max(results_width - 2.f * (button_width + BUTTONS_MARGIN), button_width),
                                40.0f * scale);
 diff --git a/src/App/Neomod/PauseOverlay.cpp b/src/App/Neomod/PauseOverlay.cpp
-index 1598f017aba9c7f78112e33d9c4e186f624820f7..400e27ea1a85f7dcb2a1bf1cfb0c148badbeec1d 100644
+index 1598f01..e080de8 100644
 --- a/src/App/Neomod/PauseOverlay.cpp
 +++ b/src/App/Neomod/PauseOverlay.cpp
 @@ -1,5 +1,8 @@
@@ -5410,9 +5410,9 @@ index 1598f017aba9c7f78112e33d9c4e186f624820f7..400e27ea1a85f7dcb2a1bf1cfb0c148b
  void PauseOverlay::updateLayout() {
 +    if(ThemeManager::isLazer()) {
 +        const float dpiScale = Osu::getUIScale();
-+        const float btnW = std::min(280.0f * dpiScale, osu->getVirtScreenWidth() * 0.82f);
-+        const float btnH = std::min(48.0f * dpiScale, osu->getVirtScreenHeight() * 0.13f);
-+        const float gap = std::min(14.0f * dpiScale, osu->getVirtScreenHeight() * 0.045f);
++        const float btnW = std::min(840.0f * dpiScale, osu->getVirtScreenWidth() * 0.82f);
++        const float btnH = std::min(86.0f * dpiScale, osu->getVirtScreenHeight() * 0.14f);
++        const float gap = std::min(18.0f * dpiScale, osu->getVirtScreenHeight() * 0.045f);
 +        const float startX = (osu->getVirtScreenWidth() - btnW) * 0.5f;
 +        float curY = osu->getVirtScreenHeight() * 0.40f;
 +        if(!this->bContinueEnabled) curY -= btnH + gap;
@@ -7852,7 +7852,7 @@ index 9fee510a34db0ec3dd39f8df3ffcb2f5d438aea5..d2e110d5e42e29bb5062f6c2648de4b3
      const std::string titleText{fmt::format("{:s} - {:s} [{:s}]", this->sArtist, this->sTitle, this->sDiff)};
      const std::string subTitleText{tformat("Mapped by {:s}", this->sMapper)};
 diff --git a/src/App/Neomod/SongBrowser/ScoreButton.cpp b/src/App/Neomod/SongBrowser/ScoreButton.cpp
-index 09473a6637e5fde226b86af028d97ab54de5b331..a7c4ba8c4254c55a12d3adc42f5d552a103364b7 100644
+index 09473a6..cff2206 100644
 --- a/src/App/Neomod/SongBrowser/ScoreButton.cpp
 +++ b/src/App/Neomod/SongBrowser/ScoreButton.cpp
 @@ -1,16 +1,21 @@
@@ -7877,7 +7877,7 @@ index 09473a6637e5fde226b86af028d97ab54de5b331..a7c4ba8c4254c55a12d3adc42f5d552a
  #include "OsuConVars.h"
  #include "Database.h"
  #include "DatabaseBeatmap.h"
-@@ -70,19 +75,210 @@ void ScoreButton::draw() {
+@@ -70,19 +75,232 @@ void ScoreButton::draw() {
  
      // background
      if(this->style == STYLE::SONG_BROWSER) {
@@ -7888,20 +7888,20 @@ index 09473a6637e5fde226b86af028d97ab54de5b331..a7c4ba8c4254c55a12d3adc42f5d552a
 +            const vec2 pos = getPos(), size = getSize();
 +            const float x = pos.x, y = pos.y, w = size.x, h = size.y;
 +            if(w <= 1.f || h <= 1.f) return;
-+            const float u = std::min(h / 50.f, w / 400.f);
-+            const float cy = y + h * .5f;
++            const float timeColW = std::min(w * .10f, 46.f * (h / 50.f));
++            const float cardW = std::max(1.f, w - timeColW - SHEAR_X * h);
++            const float u = std::min(h / 50.f, cardW / 400.f);
++            const float cardGap = 2.f * u;
++            const float cardY = y + cardGap * .5f;
++            const float cardH = std::max(1.f, h - cardGap);
++            const float cy = cardY + cardH * .5f;
++            const float midShift = SHEAR_X * cardH * .5f;
 +            const float pad = 7.f * u;
-+            const float radius = 7.f * u;
++            const float radius = std::min(8.f * u, cardH * .22f);
 +            auto *body = osu->getLazerFont() ? osu->getLazerFont() : osu->getSongBrowserFont();
 +            auto *semi = osu->getLazerFontSemi() ? osu->getLazerFontSemi() : body;
 +            auto *bold = osu->getLazerFontBold() ? osu->getLazerFontBold() : semi;
 +
-+            const auto rounded = [](float rx, float ry, float rw, float rh, float r, Color color) {
-+                if(rw <= 0.f || rh <= 0.f) return;
-+                g->setColor(color);
-+                g->fillRectf(Graphics::FillRectOptions{.x = rx, .y = ry, .width = rw, .height = rh,
-+                                                       .cornerRadius = std::min(r, std::min(rw, rh) * .5f)});
-+            };
 +            const auto centered = [&](McFont *font, std::string_view text, float rx, float ry, float rw,
 +                                      float textHeight, Color color) {
 +                if(!font || font->getHeight() <= 0.f) return;
@@ -7911,26 +7911,32 @@ index 09473a6637e5fde226b86af028d97ab54de5b331..a7c4ba8c4254c55a12d3adc42f5d552a
 +            };
 +
 +            const bool hovered = isMouseInside();
-+            rounded(x, y, w, h, radius, hovered ? rgba(0x303841, .71f) : rgba(0x171C24, .52f));
-+            if(is_external_server_highlight) {
-+                rounded(x, y, w, h, radius, is_self_score ? rgba(0xFBBF24, .20f) : rgba(0x22D3EE, .14f));
-+                rounded(x + 1.f, y + pad, 3.f * u, h - 2.f * pad, radius,
-+                        is_self_score ? rgb(0xFBBF24) : rgb(0x22D3EE));
-+            }
 +            const float rankW = 36.f * u;
-+            rounded(x + pad * .35f, y + pad * .35f, rankW, h - pad * .7f, radius, rgba(0x10151C, .22f));
-+            centered(semi, fmt::format("#{}", iScoreIndexNumber), x + pad * .35f, cy, rankW,
++            const float bodyX = x + rankW;
++            const float bodyW = std::max(1.f, cardW - rankW);
++            drawRoundedSheared(x, cardY, cardW, cardH, radius, SHEAR_X,
++                               hovered ? rgba(0x3A434D, .58f) : rgba(0x283038, .46f));
++            drawRoundedSheared(bodyX, cardY, bodyW, cardH, radius, SHEAR_X,
++                               hovered ? rgba(0x1E252D, .56f) : rgba(0x12161B, .48f));
++            if(is_external_server_highlight) {
++                drawRoundedSheared(x, cardY, cardW, cardH, radius, SHEAR_X,
++                                   is_self_score ? rgba(0xFBBF24, .20f) : rgba(0x22D3EE, .14f));
++                drawRoundedSheared(x + u, cardY, 3.f * u, cardH, 1.5f * u, SHEAR_X,
++                                   is_self_score ? rgb(0xFBBF24) : rgb(0x22D3EE));
++            }
++            centered(semi, fmt::format("#{}", iScoreIndexNumber), x + midShift, cy, rankW,
 +                     15.f * u, rgb(0xDBE4EB));
 +
-+            float nameX = x + rankW + pad;
-+            const float side = std::min(h - 2.f * pad, 39.f * u);
++            float nameX = bodyX + midShift + pad;
++            const float side = std::min(cardH - 2.f * pad, 39.f * u);
 +            if(avatar) {
 +                const float avatarY = cy - side * .5f;
 +                avatar->setPos(nameX, avatarY);
 +                avatar->setSize(side, side);
 +                const bool hasImage = avatar->image() != nullptr;
 +                if(!hasImage) {
-+                    rounded(nameX, avatarY, side, side, radius, rgba(0x758493, .20f));
++                    drawRoundedSheared(nameX - SHEAR_X * side * .5f, avatarY, side, side, radius, SHEAR_X,
++                                       rgba(0x758493, .20f));
 +                    const auto glyph = UniString::to_utf8(std::u32string_view{&Icons::USER, 1});
 +                    centered(osu->getFontIcons(), glyph, nameX, cy, side, 14.f * u, rgb(0x9BA8B6));
 +                }
@@ -7948,31 +7954,27 @@ index 09473a6637e5fde226b86af028d97ab54de5b331..a7c4ba8c4254c55a12d3adc42f5d552a
 -            g->translate(this->getPos().x + 2, (this->getPos().y + this->getSize().y / 2));
 -            g->drawImage(backgroundImage, AnchorPoint::LEFT);
 +            const float gradeW = 39.f * u;
-+            const float gradeX = x + w - gradeW - pad * .55f;
-+            const float baseScoreW = std::min(w * .28f, 165.f * u);
++            const float gradeX = x + midShift + cardW - gradeW - pad * .55f;
++            const float baseScoreW = std::min(cardW * .28f, 165.f * u);
 +            const float statGutter = std::min(8.f * u, baseScoreW * .10f);
 +            const float scoreW = baseScoreW - statGutter;
 +            const float scoreX = gradeX - pad * .55f - scoreW;
-+            const float statW = std::min(w * .28f, 162.f * u) * .5f;
++            const float statW = std::min(cardW * .28f, 162.f * u) * .5f;
 +            const float statsX = scoreX - 2.f * statW - statGutter - pad;
 +            const float nameW = std::max(0.f, statsX - nameX - pad);
 +            const Color muted = rgb(0xA6B4C0);
 +            const Color primary = rgb(0xE8EFF4);
-+            const std::string_view age = is_submitting ? std::string_view{_("Submitting...")}
-+                                                        : std::string_view{sScoreTime};
 +            const std::string_view serverTag = is_external_server_highlight ? std::string_view{sServerTag}
 +                                                                          : std::string_view{};
++            const std::string_view statusLine = is_submitting ? std::string_view{_("Submitting...")}
++                                                              : serverTag;
 +            const Color nameColor = is_external_server_highlight ? (is_self_score ? rgb(0xFDE047) : rgb(0x67E8F9))
 +                                                                 : (is_friend ? rgb(0xF2B2D5) : primary);
-+            if(!serverTag.empty() && !is_submitting) {
-+                const float tagW = std::min(nameW, body->getStringWidth(serverTag) * 10.f * u /
-+                                                      std::max(1.f, (float)body->getHeight()));
-+                drawCell(body, serverTag, nameX, cy - h * .18f, tagW, 10.f * u, nameColor);
-+                drawCell(body, age, nameX + tagW + 4.f * u, cy - h * .18f, nameW - tagW - 4.f * u, 10.f * u, muted);
-+            } else if(!age.empty()) {
-+                drawCell(body, age, nameX, cy - h * .18f, nameW, 10.f * u, muted);
++            if(!statusLine.empty()) {
++                drawCell(body, statusLine, nameX, cy - h * .18f, nameW, 10.f * u,
++                         is_submitting ? muted : nameColor);
 +            }
-+            drawCell(semi, sScoreUsername, nameX, age.empty() && serverTag.empty() ? cy : cy + h * .13f,
++            drawCell(semi, sScoreUsername, nameX, statusLine.empty() ? cy : cy + h * .13f,
 +                     nameW, 15.f * u, nameColor);
 +
 +            const auto stat = [&](std::string_view label, std::string_view value, float sx) {
@@ -7990,10 +7992,16 @@ index 09473a6637e5fde226b86af028d97ab54de5b331..a7c4ba8c4254c55a12d3adc42f5d552a
 +            const auto gradeTint = [&](float alpha) {
 +                return argb(alpha, gradeBg.Rf(), gradeBg.Gf(), gradeBg.Bf());
 +            };
-+            // One quiet band connects mods and grade; the right end is only slightly stronger.
++            // Convert the content midpoint back to the inset band's top edge.
++            const float bandH = cardH - 2.f * inset;
++            const float bandShift = SHEAR_X * bandH * .5f;
 +            const float bandW = gradeX + gradeW - scoreX;
-+            rounded(scoreX, y + inset, bandW, h - inset * 2.f, radius, gradeTint(hovered ? .15f : .10f));
-+            rounded(gradeX - 3.f * u, y + inset, gradeW + 3.f * u, h - inset * 2.f, radius, gradeTint(.04f));
++            drawRoundedSheared(scoreX - bandShift, cardY + inset, bandW, bandH, radius, SHEAR_X,
++                               gradeTint(hovered ? .24f : .18f));
++            const float capX = gradeX - 3.f * u;
++            const float capW = gradeW + 3.f * u;
++            drawRoundedSheared(capX - bandShift, cardY + inset, capW, bandH, radius, SHEAR_X,
++                               gradeTint(hovered ? .36f : .28f));
 +            // Use the compact row's comma-separated mods rather than treating all mods as one chip.
 +            std::string mods = sScoreMods;
 +            if(!sCustom.empty()) {
@@ -8062,11 +8070,25 @@ index 09473a6637e5fde226b86af028d97ab54de5b331..a7c4ba8c4254c55a12d3adc42f5d552a
 +            }
 +            if(const auto ink = bold->getStringInkBounds(grade); ink && bold->getHeight() > 0.f) {
 +                const float height = 23.f * u, scale = height / bold->getHeight();
-+                const float x = gradeX + gradeW * .5f - (ink->left + ink->right) * .5f * scale;
++                const float x = capX + capW * .5f - (ink->left + ink->right) * .5f * scale;
 +                const float baselineY = cy - (ink->top + ink->bottom) * .5f * scale;
 +                drawScaledText(bold, grade, x, baselineY - height, scale, gradeInk);
 +            } else {
-+                centered(bold, grade, gradeX, cy, gradeW, 23.f * u, gradeInk);
++                centered(bold, grade, capX, cy, capW, 23.f * u, gradeInk);
++            }
++            if(!sScoreTime.empty() && !is_submitting) {
++                const i64 ageHours = iScoreUnixTimestamp > 0
++                                         ? (Timing::getUnixTime() - (i64)iScoreUnixTimestamp) / 3600
++                                         : 0;
++                const Color timeColor = ageHours < 6 ? rgb(0x8CD8F8)
++                                        : ageHours < 24 ? rgb(0xDCE6EE)
++                                        : ageHours < 48 ? rgb(0xA4B2BE)
++                                                        : rgba(0x8594A1, .78f);
++                const float shadowAlpha = ageHours < 48 ? .65f : .48f;
++                const float timeX = x + cardW + 2.f * midShift + 8.f * u;
++                const float timeW = std::max(0.f, x + w - timeX);
++                drawCell(semi, sScoreTime, timeX + 1.f, cy + 1.f, timeW, 14.f * u, rgba(0x000000, shadowAlpha));
++                drawCell(semi, sScoreTime, timeX, cy, timeW, 14.f * u, timeColor);
 +            }
 +            return;
 +        } else {
@@ -8099,7 +8121,7 @@ index 09473a6637e5fde226b86af028d97ab54de5b331..a7c4ba8c4254c55a12d3adc42f5d552a
      } else if(this->style == STYLE::TOP_RANKS) {
          g->setColor(rgba(0x666666, 0.59f * (0.5f + 0.5f * this->fIndexNumberAnim)));  // from 33413c to 4e7466
  
-@@ -147,8 +343,9 @@ void ScoreButton::draw() {
+@@ -147,8 +365,9 @@ void ScoreButton::draw() {
      // username | (artist + songName + diffName)
      const float usernameScale = (this->style == STYLE::TOP_RANKS ? 0.6f : 0.7f);
      McFont *usernameFont = osu->getSongBrowserFont();
@@ -8111,7 +8133,7 @@ index 09473a6637e5fde226b86af028d97ab54de5b331..a7c4ba8c4254c55a12d3adc42f5d552a
      {
          const float height = this->getSize().y * 0.5f;
          const float paddingTopPercent = (1.0f - usernameScale) * (this->style == STYLE::TOP_RANKS ? 0.15f : 0.4f);
-@@ -156,20 +353,46 @@ void ScoreButton::draw() {
+@@ -156,20 +375,46 @@ void ScoreButton::draw() {
          const float scale = (height / usernameFont->getHeight()) * usernameScale;
  
          const std::string &string = (this->style == STYLE::TOP_RANKS ? this->sScoreTitle : this->sScoreUsername);
@@ -8169,7 +8191,7 @@ index 09473a6637e5fde226b86af028d97ab54de5b331..a7c4ba8c4254c55a12d3adc42f5d552a
      g->popClipRect();
  
      // score | pp | weighted 95% (pp)
-@@ -560,7 +783,9 @@ void ScoreButton::onRightMouseUpInside() {
+@@ -560,7 +805,9 @@ void ScoreButton::onRightMouseUpInside() {
              }
  
              this->contextMenu->addButton("Use Mods", 1);  // for scores without mods this will just nomod
@@ -8180,7 +8202,7 @@ index 09473a6637e5fde226b86af028d97ab54de5b331..a7c4ba8c4254c55a12d3adc42f5d552a
              if(!sc.has_possible_replay())  // e.g. mcosu scores will never have replays
              {
                  replayButton->setEnabled(false);
-@@ -686,14 +911,30 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
+@@ -686,14 +933,30 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
  
      this->is_friend = false;
      this->is_submitting = BANCHO::Net::is_score_pending(sc);
@@ -8214,7 +8236,7 @@ index 09473a6637e5fde226b86af028d97ab54de5b331..a7c4ba8c4254c55a12d3adc42f5d552a
      }
  
      // display
-@@ -701,6 +942,8 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
+@@ -701,6 +964,8 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
  
      this->scoreGrade = sc.calculate_grade();
      this->sScoreUsername = sc.playerName;
@@ -8223,7 +8245,7 @@ index 09473a6637e5fde226b86af028d97ab54de5b331..a7c4ba8c4254c55a12d3adc42f5d552a
      this->sFmtedScoreScoreWithCombo =
          fmt::format("Score: {} ({}x{:s})", SString::thousands(sc.score), SString::thousands(sc.comboMax), comboSuffix);
  
-@@ -710,6 +953,7 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
+@@ -710,6 +975,7 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
          // TODO: should PP use thousands separators?
          this->sFmtedScorePPWithCombo =
              fmt::format("PP: {}pp ({}x{:s})", (int)std::round(pp), SString::thousands(sc.comboMax), comboSuffix);
@@ -8231,7 +8253,7 @@ index 09473a6637e5fde226b86af028d97ab54de5b331..a7c4ba8c4254c55a12d3adc42f5d552a
      }
  
      this->sScoreAccuracy = fmt::format("{:.2f}%", accuracy);
-@@ -749,6 +993,10 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
+@@ -749,6 +1015,10 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
  
      // tooltip
      this->tooltipLines.clear();
@@ -8265,7 +8287,7 @@ index 82a3c43dce07e0c8603e0179df7c49ff76fd675e..01b2632fec87eb240428000e1fb53aad
 +    bool is_self_score{false};
  };
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13fb6061799 100644
+index d6d1ea9..515fb00 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
 +++ b/src/App/Neomod/SongBrowser/SongBrowser.cpp
 @@ -1,6 +1,8 @@
@@ -8693,7 +8715,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
          const Image *topbar = osu->getSkin()->i_songselect_top;
          const f32 scale = SongBrowser::getUIScale() * 1366.f / (f32)topbar->getWidth();
          g->pushTransform();
-@@ -1161,11 +1269,69 @@ void SongBrowserImpl::draw() {
+@@ -1161,11 +1269,68 @@ void SongBrowserImpl::draw() {
      // draw bottom bar
      this->bottombar->draw();
  
@@ -8738,24 +8760,23 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
 +            const f32 radius = std::min(6.f * unit, std::min(size.x, size.y) / 2.f);
 +            const bool active = type == this->curGroup;
 +            const bool hovered = tab->isMouseInside();
-+            const Color border = active ? rgb(0xA26789) : (hovered ? rgb(0x815770) : rgb(0x544250));
-+            const Color surface = active ? (hovered ? rgb(0x604257) : rgb(0x52364B))
-+                                         : (hovered ? rgb(0x443441) : rgb(0x302630));
-+            g->setColor(border);
-+            g->fillRectf(Graphics::FillRectOptions{.x = p.x, .y = p.y, .width = size.x, .height = size.y,
-+                                                    .cornerRadius = radius});
-+            g->setColor(surface);
-+            g->fillRectf(Graphics::FillRectOptions{.x = p.x + edge, .y = p.y + edge, .width = size.x - 2.f * edge,
-+                                                    .height = size.y - 2.f * edge,
-+                                                    .cornerRadius = std::max(0.f, radius - edge)});
++            const Color border = active ? (hovered ? rgb(0x78D5F0) : rgb(0x58BBD6))
++                                        : (hovered ? rgb(0x5E7278) : rgba(0x465458, .92f));
++            const Color surface = active ? (hovered ? rgb(0x3A545C) : rgba(0x30454C, .94f))
++                                         : (hovered ? rgb(0x313B3E) : rgba(0x232A2C, .90f));
++            constexpr f32 shear = Lazer::SongSelectStyle::SHEAR_X;
++            Lazer::SongSelectStyle::drawRoundedSheared(p.x, p.y, size.x, size.y, radius, shear, border);
++            Lazer::SongSelectStyle::drawRoundedSheared(
++                p.x + edge + shear * edge, p.y + edge, size.x - 2.f * edge, size.y - 2.f * edge,
++                std::max(0.f, radius - edge), shear, surface);
 +
 +            McFont *font = osu->getLazerFontSemi();
 +            const f32 textHeight = size.y * .44f;
 +            const f32 available = std::max(0.f, size.x - 10.f * unit);
 +            const f32 measured = font->getStringWidth(tab->getText()) * textHeight / std::max(1.f, (f32)font->getHeight());
 +            const f32 textWidth = std::min(available, measured);
-+            Lazer::SongSelectStyle::drawCell(font, tab->getText(), p.x + (size.x - textWidth) / 2.f,
-+                p.y + size.y / 2.f, textWidth, textHeight, active ? rgb(0xFFF2FA) : rgb(0xEEE8EF));
++            Lazer::SongSelectStyle::drawCell(font, tab->getText(), p.x + (size.x + shear * size.y - textWidth) / 2.f,
++                p.y + size.y / 2.f, textWidth, textHeight, active ? Colors::WHITE : (hovered ? rgb(0xF4F9FA) : rgb(0xDCE6E8)));
 +        }
 +    } else {
 +        this->topbarLeft->draw();
@@ -8768,7 +8789,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
  
      // draw search
      this->search->setHardcodedSearchString(cv::songbrowser_search_hardcoded_filter.getString());
-@@ -1256,7 +1422,7 @@ bool SongBrowserImpl::isSetSelected(u32 set) const {
+@@ -1256,7 +1421,7 @@ bool SongBrowserImpl::isSetSelected(u32 set) const {
      return this->selectedRow.isDiff() && this->data.diffSet[this->selectedRow.idx] == set;
  }
  
@@ -8777,7 +8798,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
  bool SongBrowserImpl::isSelected(CarouselNode node) const {
      return node && (node == this->selectedRow || node == this->openGroup);
  }
-@@ -1271,6 +1437,15 @@ bool SongBrowserImpl::isSearchMatch(CarouselNode node) const {
+@@ -1271,6 +1436,15 @@ bool SongBrowserImpl::isSearchMatch(CarouselNode node) const {
      return !node.isDiff() || this->data.diffMatch[node.idx];
  }
  
@@ -8793,7 +8814,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
  size_t SongBrowserImpl::findDiff(std::span<const u32> diffs, u32 diff) const {
      const auto it =
          Mc::ranges::lower_bound(diffs, this->diffRank[diff], {}, [this](u32 d) { return this->diffRank[d]; });
-@@ -1309,10 +1484,20 @@ ScoreGrade SongBrowserImpl::getGrade(CarouselNode node) const {
+@@ -1309,10 +1483,20 @@ ScoreGrade SongBrowserImpl::getGrade(CarouselNode node) const {
      return best;
  }
  
@@ -8814,7 +8835,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      // the only shown difficulty of the selected set
      u32 shown = 0;
      for(const u32 diff : this->data.setChildren(set)) {
-@@ -1362,6 +1547,8 @@ void SongBrowserImpl::select(CarouselNode node) { this->select(node, {}); }
+@@ -1362,6 +1546,8 @@ void SongBrowserImpl::select(CarouselNode node) { this->select(node, {}); }
  void SongBrowserImpl::select(CarouselNode node, SelOpts opts) {
      switch(node.kind) {
          case CarouselNode::Kind::SET: {
@@ -8823,7 +8844,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
              // the bottom one of its difficulties (the hardest, assuming default sorting), or the top one
              const std::span<const u32> diffs = this->getNeighbours(node.idx);
              return this->selectDiff(opts.topChild && !diffs.empty() ? diffs.front() : node.idx, opts);
-@@ -1595,6 +1782,7 @@ void SongBrowserImpl::tick() {
+@@ -1595,6 +1781,7 @@ void SongBrowserImpl::tick() {
      }
  
      if(this->pendingScores) this->buildScoreButtons();
@@ -8831,7 +8852,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
  
      // handle async random beatmap selection
      if(this->bRandomBeatmapScheduled) {
-@@ -1741,6 +1929,7 @@ void SongBrowserImpl::navigateCarousel(const KeyboardEvent &key) {
+@@ -1741,6 +1928,7 @@ void SongBrowserImpl::navigateCarousel(const KeyboardEvent &key) {
          for(sSz i = cursor == rows.size() ? (dir > 0 ? 0 : numRows - 1) : static_cast<sSz>(cursor) + dir;
              i >= 0 && i < numRows; i += dir) {
              const CarouselNode row = rows[i];
@@ -8839,7 +8860,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
              if(!row.isGroup()) {
                  if(!this->isSelected(row) && stops(row)) return this->select(row, opts);
                  continue;
-@@ -1750,6 +1939,7 @@ void SongBrowserImpl::navigateCarousel(const KeyboardEvent &key) {
+@@ -1750,6 +1938,7 @@ void SongBrowserImpl::navigateCarousel(const KeyboardEvent &key) {
              this->select(row);
              size_t child = this->carousel->findRow(row) + 1;
              while(dir < 0 && child + 1 < rows.size() && !rows[child + 1].isGroup()) child++;
@@ -8847,7 +8868,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
              if(child < rows.size() && !rows[child].isGroup() && !this->isSelected(rows[child]))
                  this->select(rows[child], opts);
              return;
-@@ -1792,7 +1982,12 @@ void SongBrowserImpl::onResolutionChange(vec2 newResolution) {
+@@ -1792,7 +1981,12 @@ void SongBrowserImpl::onResolutionChange(vec2 newResolution) {
      // (size delta * number of buttons above it), while the scroll position is an absolute offset into that content:
      // keep the button closest to the carousel's center at the same relative height instead
      const auto centerY = [this](size_t row) -> f64 {
@@ -8861,7 +8882,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      };
  
      std::optional<size_t> anchor;
-@@ -1812,9 +2007,21 @@ void SongBrowserImpl::onResolutionChange(vec2 newResolution) {
+@@ -1812,9 +2006,21 @@ void SongBrowserImpl::onResolutionChange(vec2 newResolution) {
          if(std::abs(anchorPct - 0.5) * this->carousel->getSize().y < 1.0) anchorPct = 0.5;
      }
  
@@ -8883,7 +8904,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      if(anchor) {
          this->carousel->scrollToY((i32)std::round(anchorPct * this->carousel->getSize().y - centerY(*anchor)), false);
      }
-@@ -1942,6 +2149,9 @@ void SongBrowserImpl::playPreviewMusic(DatabaseBeatmap *map) {
+@@ -1942,6 +2148,9 @@ void SongBrowserImpl::playPreviewMusic(DatabaseBeatmap *map) {
  }
  
  void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
@@ -8893,7 +8914,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      // deselect = unload
      osu->getMapInterface()->deselectBeatmap();
  
-@@ -1958,8 +2168,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
+@@ -1958,8 +2167,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
              // update last play time (TODO: should this only be stored if a certain amount of playtime is reached?)
              map->setLastPlayTime(Timing::getUnixTime());
              db->update_overrides(map);  // save peppy overrides
@@ -8904,7 +8925,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
                  // XXX: slow!
                  this->bSongButtonsNeedSorting = true;
              }
-@@ -2053,6 +2263,14 @@ class BeatmapLoadingOverlay final : public LoadingScreen {
+@@ -2053,6 +2262,14 @@ class BeatmapLoadingOverlay final : public LoadingScreen {
  };
  }  // namespace
  
@@ -8919,7 +8940,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
  void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      if(osu->isInPlayMode()) return;
  
-@@ -2107,6 +2325,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
+@@ -2107,6 +2324,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      this->creatorCollectionButtons.clear();
      this->dateaddedCollectionButtons.clear();
      this->lengthCollectionButtons.clear();
@@ -8927,7 +8948,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      this->titleCollectionButtons.clear();
  
      this->visibleGroups.clear();
-@@ -2120,6 +2339,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
+@@ -2120,6 +2338,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      this->scoreBrowser->container.addBaseUIElement(this->scoreBrowserNoRecordsSetElement);
      this->personalBestContainer->invalidate();
      this->personalBestContainer->setVisible(false);
@@ -8935,7 +8956,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      SAFE_DELETE(this->personalBestButton);
      this->pendingScores.reset();
  
-@@ -2311,6 +2531,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
+@@ -2311,6 +2530,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
              return &this->bpmCollectionButtons;
          case GroupType::DATEADDED:
              return &this->dateaddedCollectionButtons;
@@ -8944,7 +8965,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
          case GroupType::COLLECTIONS:
              return &this->collectionButtons;
          default:
-@@ -2363,17 +2585,18 @@ bool SongBrowserImpl::scrollToSongButton(CarouselNode songButton, bool alignOnTo
+@@ -2363,17 +2584,18 @@ bool SongBrowserImpl::scrollToSongButton(CarouselNode songButton, bool alignOnTo
      const std::optional<f32> y = this->getNodeY(songButton);
      if(!y) return false;
  
@@ -8966,7 +8987,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      const auto addShown = [&] {
          const std::vector<u32> &shown = this->shownDiffs;
          for(size_t i = 0; i < shown.size();) {
-@@ -2381,9 +2604,14 @@ bool SongBrowserImpl::rebuildSongButtons() {
+@@ -2381,9 +2603,14 @@ bool SongBrowserImpl::rebuildSongButtons() {
              size_t end = i + 1;
              while(end < shown.size() && this->data.diffSet[shown[end]] == set) end++;
  
@@ -8984,7 +9005,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
              }
              for(; i < end; i++) rows.push_back(CarouselNode::diff(shown[i]));
          }
-@@ -2410,12 +2638,25 @@ std::vector<f32> SongBrowserImpl::layoutRows(const std::vector<CarouselNode> &ro
+@@ -2410,12 +2637,25 @@ std::vector<f32> SongBrowserImpl::layoutRows(const std::vector<CarouselNode> &ro
      const f32 buttonHeight = CarouselButton::getScaledBaseSize().y;
      const f32 actualButtonHeight = CarouselButton::getScaledRowStep();
  
@@ -9013,7 +9034,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      bool isSelected = false;
      bool inOpenCollection = false;
      for(const CarouselNode carouselButton : rows) {
-@@ -2458,47 +2699,92 @@ void SongBrowserImpl::updateLayout() {
+@@ -2458,47 +2698,92 @@ void SongBrowserImpl::updateLayout() {
  
      const float dpiScale = Osu::getUIScale();
      const f32 margin = 5 * dpiScale;
@@ -9126,7 +9147,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      const f32 topbar_width = this->topbarRight->getSize().x;
      const f32 topbar_height = this->topbarRight->getSize().y;
  
-@@ -2525,16 +2811,14 @@ void SongBrowserImpl::updateLayout() {
+@@ -2525,16 +2810,14 @@ void SongBrowserImpl::updateLayout() {
      const bool labels_fit_inline = topbar_width - labelled_spacing >= 2 * dropdown_min_width;
  
      // group buttons below that row need room for their text
@@ -9145,7 +9166,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      const f32 widest_label = Mc::max(this->groupLabel->getSize().x, this->sortLabel->getSize().x);
      const f32 dropdown_width =
          Mc::clamp<f32>(show_group_btns ? (topbar_width - labelled_spacing) / 2
-@@ -2544,14 +2828,25 @@ void SongBrowserImpl::updateLayout() {
+@@ -2544,14 +2827,25 @@ void SongBrowserImpl::updateLayout() {
      const f32 bottom_row_y = topbar_height - topbar_button_height;
  
      this->sortButton->setSize(dropdown_width, topbar_button_height);
@@ -9178,7 +9199,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
  
      for(auto [label, dropdown] :
          {std::pair{this->groupLabel, this->groupButton}, {this->sortLabel, this->sortButton}}) {
-@@ -2563,12 +2858,25 @@ void SongBrowserImpl::updateLayout() {
+@@ -2563,12 +2857,26 @@ void SongBrowserImpl::updateLayout() {
                           dropdown->getRelPos().y + dropdownBaseline + xHeightOffset - label->getSize().y);
      }
  
@@ -9191,7 +9212,8 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
 +    // Reuse the five Classic grouping actions and make every tab reachable at any width.
 +    if(isLazer) {
 +        const f32 gap = std::min(3.f * unit, topbar_width * .018f);
-+        const f32 width = std::max(1.f, (topbar_width - gap * 4.f) / 5.f);
++        const f32 slant = Lazer::SongSelectStyle::SHEAR_X * topbar_button_height;
++        const f32 width = std::max(1.f, (topbar_width - slant - gap * 4.f) / 5.f);
 +        f32 x = 0.f;
 +        for(auto *btn : group_btns) {
 +            btn->setVisible(true);
@@ -9244,7 +9266,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      this->search->setSize((f32)osu->getVirtScreenWidth() / 2, 20 * dpiScale);
  }
  
-@@ -2622,21 +2940,64 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
+@@ -2622,21 +2940,63 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
      if(shouldScoreBrowserBeVisible != this->scoreBrowser->isVisible())
          this->scoreBrowser->setVisible(shouldScoreBrowserBeVisible);
  
@@ -9256,9 +9278,8 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
 +        label->setDrawBackground(!lazer);
 +    }
 +    const f32 unit = lazerSongSelectScale();
-+    const f32 baseScoreX = osu->getVirtScreenWidth() * .039f;
-+    const f32 scoreX = lazer ? baseScoreX - 16.f * unit : this->topbarLeft->getPos().x + 2.f * dpiScale;
-+    const f32 scoreButtonWidthMax = lazer ? osu->getVirtScreenWidth() * .374f - baseScoreX
++    const f32 scoreX = lazer ? 4.f * unit : this->topbarLeft->getPos().x + 2.f * dpiScale;
++    const f32 scoreButtonWidthMax = lazer ? osu->getVirtScreenWidth() * .374f - scoreX
 +                                        : this->topbarLeft->getSize().x;
  
 +    f32 browserY = this->topbarLeft->getPos().y + this->topbarLeft->getSize().y + (lazer ? 5.f * unit : 4.f * dpiScale);
@@ -9315,7 +9336,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
  
      if(this->personalBestContainer->isVisible()) {
          this->personalBestContainer->setPos(this->scoreBrowser->getPos().x,
-@@ -2646,7 +3007,7 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
+@@ -2646,7 +3006,7 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
          this->personalBestLabel->setSize(this->scoreBrowser->getSize().x, 40);
          if(this->personalBestButton) {
              this->personalBestButton->setRelPos(0, 40);
@@ -9324,7 +9345,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
          }
      }
  
-@@ -2654,18 +3015,18 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
+@@ -2654,18 +3014,18 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
      for(size_t i = 0; i < elements.size(); i++) {
          CBaseUIElement *scoreButton = elements[i];
          scoreButton->setSize(this->scoreBrowser->getSize().x, (f32)scoreHeight);
@@ -9349,7 +9370,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      } else {
          this->scoreBrowserNoRecordsSetElement->setRelPos(
              this->scoreBrowser->getSize().x / 2 - this->scoreBrowserScoresStillLoadingElement->getSize().x / 2, 45);
-@@ -2707,6 +3068,7 @@ void SongBrowserImpl::rebuildScoreButtons() {
+@@ -2707,6 +3067,7 @@ void SongBrowserImpl::rebuildScoreButtons() {
      this->scoreBrowser->invalidate();
      this->personalBestContainer->invalidate();
      this->personalBestContainer->setVisible(false);
@@ -9357,7 +9378,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      SAFE_DELETE(this->personalBestButton);
      // (a menu opened from a score button would act on a deleted button, or one that shows another score below)
      this->contextMenu->setVisible2(false);
-@@ -2720,14 +3082,30 @@ void SongBrowserImpl::rebuildScoreButtons() {
+@@ -2720,14 +3081,30 @@ void SongBrowserImpl::rebuildScoreButtons() {
      pending->map = osu->getMapInterface()->getBeatmap();
      if(const auto *map = pending->map) {
          const MD5Hash &mapHash = map->getMD5();
@@ -9391,7 +9412,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
                  return;
              }
              pending->lb = search->second;
-@@ -2735,15 +3113,19 @@ void SongBrowserImpl::rebuildScoreButtons() {
+@@ -2735,15 +3112,19 @@ void SongBrowserImpl::rebuildScoreButtons() {
              auto &scores = pending->lb.scores;
  
              // show passes that are still being submitted where the server will list them
@@ -9414,7 +9435,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
                      continue;
                  }
                  scores.push_back(std::move(sc));
-@@ -2808,13 +3190,91 @@ void SongBrowserImpl::buildScoreButtons() {
+@@ -2808,13 +3189,91 @@ void SongBrowserImpl::buildScoreButtons() {
          }
      }
  
@@ -9506,7 +9527,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
          for(int i = 0; i < numScores; i++) {
              ScoreButton *button = this->scoreButtonCache[i];
              button->setScore(scores[i], map, i + 1);
-@@ -2936,6 +3396,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
+@@ -2936,6 +3395,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
          datebtns[4] = mkcbtn(_("Over 6 months ago"));
      }
  
@@ -9525,7 +9546,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      // length
      if(auto &lenbtns = this->lengthCollectionButtons; lenbtns.size() != 7) {
          lenbtns.resize(7);
-@@ -3134,7 +3606,7 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
+@@ -3134,7 +3605,7 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
      // use flagged search matches to rebuild what the carousel shows
      const auto show = [this](const std::vector<u32> &diffs) {
          for(const u32 diff : diffs) {
@@ -9534,7 +9555,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
          }
      };
  
-@@ -3148,10 +3620,12 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
+@@ -3148,10 +3619,12 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
      for(const u32 groupButton : *groups) {
          CarouselGroup &group = this->data.groups[groupButton];
          group.numVisibleChildren =
@@ -9548,7 +9569,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
          }
          this->visibleGroups.push_back(groupButton);
          if(this->openGroup == CarouselNode::group(groupButton)) show(group.diffs);
-@@ -3177,22 +3651,39 @@ void SongBrowserImpl::rebuildSearchResults(bool scrollToTop) {
+@@ -3177,22 +3650,39 @@ void SongBrowserImpl::rebuildSearchResults(bool scrollToTop) {
  }
  
  void SongBrowserImpl::onFilterScoresClicked(CBaseUIButton *button) {
@@ -9595,7 +9616,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
          }
      }
      this->contextMenu->end(false, false);
-@@ -3235,6 +3726,7 @@ void SongBrowserImpl::onFilterScoresChange(std::string_view text, int id) {
+@@ -3235,6 +3725,7 @@ void SongBrowserImpl::onFilterScoresChange(std::string_view text, int id) {
      if(id == SongBrowser::LOGIN_STATE_FILTER_ID) this->refreshGrades();
  
      this->filterScoresDropdown->setText(text_to_set);
@@ -9603,7 +9624,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      db->getOnlineLeaderboards().clear();
      this->rebuildScoreButtons();
      this->scoreBrowser->scrollToTop();
-@@ -3298,33 +3790,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
+@@ -3298,33 +3789,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
      this->contextMenu->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onGroupChange>(this));
  }
  
@@ -9681,7 +9702,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      }
  
      rebuildAfterGroupOrSortChange(group_id);
-@@ -3425,6 +3941,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3425,6 +3940,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
          }
      }
  
@@ -9693,7 +9714,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
      // the shown difficulties follow the new order at once, a running search only holds back the rows
      this->rebuildVisibleSongButtons();
  
-@@ -3437,7 +3958,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3437,7 +3957,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
  
      if(!rowsMoved) return;
  
@@ -9704,7 +9725,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
          this->scrollToBestButton(false);
      } else {
          // (can't call it right here because we maybe have async)
-@@ -3534,6 +4057,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+@@ -3534,6 +4056,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
  
          cmenu->addButtonJustified("[+Set] Add to Collection", TEXT_JUSTIFICATION::LEFT, 2);
  
@@ -9715,7 +9736,7 @@ index d6d1ea916a434d41f79de32fe21f31bdfe35c7c2..241857dd5c6eb723daaa413b1696f13f
          if(this->curGroup == GroupType::COLLECTIONS) {
              CBaseUIButton *spacer = cmenu->addButtonJustified("---", TEXT_JUSTIFICATION::CENTERED);
              spacer->setEnabled(false);
-@@ -3587,6 +4114,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+@@ -3587,6 +4113,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
  void SongBrowserImpl::onSongContextMenu(std::string_view text, int id) {
      auto *cmenu{this->contextMenu};
  
@@ -10461,7 +10482,7 @@ index ee8253ec3c23a108bf695f546b28a209f8f7bae6..ae72f71c97d5d34603db30d2097cc7c4
      }
      g->popTransform();
 diff --git a/src/App/Neomod/UISearchOverlay.cpp b/src/App/Neomod/UISearchOverlay.cpp
-index c5f76e92b9305ce10fb87c4e89025a78ec5742b2..b6141dd196fb332e40267265704ded490d99e150 100644
+index c5f76e9..90f19a2 100644
 --- a/src/App/Neomod/UISearchOverlay.cpp
 +++ b/src/App/Neomod/UISearchOverlay.cpp
 @@ -1,5 +1,7 @@
@@ -10472,7 +10493,7 @@ index c5f76e92b9305ce10fb87c4e89025a78ec5742b2..b6141dd196fb332e40267265704ded49
  #include "Algorithms.h"
  
  #include <cmath>
-@@ -58,9 +60,52 @@ void UISearchOverlay::draw() {
+@@ -58,9 +60,49 @@ void UISearchOverlay::draw() {
      const bool hasHardcodedSearch = !this->sHardcodedSearchString.empty();
      const bool hasSearchSubTextVisible = !this->sSearchString.empty() && this->bDrawNumResults;
  
@@ -10492,13 +10513,10 @@ index c5f76e92b9305ce10fb87c4e89025a78ec5742b2..b6141dd196fb332e40267265704ded49
 +        drawRoundedSheared(iconX, p.y, iconW, size.y, size.y * .13f, SHEAR_X, rgb(0x394347));
 +        const float cx = iconX + (iconW + size.y * .20f) * .5f, iy = p.y + size.y * .46f;
 +        const float radius = std::min(iconW, size.y) * .093f;
-+        g->setColor(Colors::WHITE);
-+        for(int i = 0; i < 16; ++i) {
-+            const float from = i * .3926991f, to = (i + 1) * .3926991f;
-+            g->drawLine(cx + std::cos(from) * radius, iy + std::sin(from) * radius,
-+                        cx + std::cos(to) * radius, iy + std::sin(to) * radius);
-+        }
-+        g->drawLine(cx + radius * .72f, iy + radius * .72f, cx + radius * 1.74f, iy + radius * 1.74f);
++        const float stroke = std::max(1.25f, std::min(iconW, size.y) * .026f);
++        drawAARing(vec2{cx, iy}, radius, stroke, Colors::WHITE, 40, .8f);
++        drawAALine(vec2{cx + radius * .72f, iy + radius * .72f}, vec2{cx + radius * 1.74f, iy + radius * 1.74f},
++                   stroke, Colors::WHITE, .8f);
 +        const float fontHeight = std::max(1.f, lazerFont->getHeight());
 +        const float scale = size.y * .285f / fontHeight;
 +        const float rawWidth = lazerFont->getStringWidth(this->sSearchString);

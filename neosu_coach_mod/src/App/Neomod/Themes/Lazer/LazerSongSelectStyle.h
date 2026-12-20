@@ -187,23 +187,72 @@ inline void drawTitleWedge(McFont* font, std::string_view title, std::string_vie
     stat(6, "HP Drain", hp, hp / 10.f);
 }
 
+inline void drawAALine(vec2 a, vec2 b, float thickness, Color color, float aa = 1.f) {
+    const vec2 d = b - a;
+    const float len = std::hypot(d.x, d.y);
+    if(len <= 0.001f || thickness <= 0.f) return;
+    const vec2 n{-d.y / len, d.x / len};
+    const float half = thickness * .5f;
+    const Color clear = argb(0.f, color.Rf(), color.Gf(), color.Bf());
+    auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
+    auto strip = [&](vec2 o0, Color c0, vec2 o1, Color c1) {
+        vao->addVertex(a.x + o0.x, a.y + o0.y, 0.f); vao->addColor(c0);
+        vao->addVertex(b.x + o0.x, b.y + o0.y, 0.f); vao->addColor(c0);
+        vao->addVertex(b.x + o1.x, b.y + o1.y, 0.f); vao->addColor(c1);
+        vao->addVertex(a.x + o0.x, a.y + o0.y, 0.f); vao->addColor(c0);
+        vao->addVertex(b.x + o1.x, b.y + o1.y, 0.f); vao->addColor(c1);
+        vao->addVertex(a.x + o1.x, a.y + o1.y, 0.f); vao->addColor(c1);
+    };
+    strip(n * -(half + aa), clear, n * -half, color);
+    strip(n * -half, color, n * half, color);
+    strip(n * half, color, n * (half + aa), clear);
+    g->drawVAO(vao.get());
+}
+
+inline void drawAARing(vec2 center, float radius, float thickness, Color color, int segs = 48, float aa = 1.f) {
+    if(radius <= 0.f || thickness <= 0.f || segs < 8) return;
+    const float rIn = std::max(0.f, radius - thickness * .5f);
+    const float rOut = radius + thickness * .5f;
+    const Color clear = argb(0.f, color.Rf(), color.Gf(), color.Bf());
+    auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
+    auto band = [&](float r0, Color c0, float r1, Color c1, float cs0, float sn0, float cs1, float sn1) {
+        vao->addVertex(center.x + cs0 * r0, center.y + sn0 * r0, 0.f); vao->addColor(c0);
+        vao->addVertex(center.x + cs0 * r1, center.y + sn0 * r1, 0.f); vao->addColor(c1);
+        vao->addVertex(center.x + cs1 * r1, center.y + sn1 * r1, 0.f); vao->addColor(c1);
+        vao->addVertex(center.x + cs0 * r0, center.y + sn0 * r0, 0.f); vao->addColor(c0);
+        vao->addVertex(center.x + cs1 * r1, center.y + sn1 * r1, 0.f); vao->addColor(c1);
+        vao->addVertex(center.x + cs1 * r0, center.y + sn1 * r0, 0.f); vao->addColor(c0);
+    };
+    for(int i = 0; i < segs; ++i) {
+        const float a0 = static_cast<float>(i) * 6.28318530718f / segs;
+        const float a1 = static_cast<float>(i + 1) * 6.28318530718f / segs;
+        const float cs0 = std::cos(a0), sn0 = std::sin(a0);
+        const float cs1 = std::cos(a1), sn1 = std::sin(a1);
+        if(rIn > aa) band(rIn - aa, clear, rIn, color, cs0, sn0, cs1, sn1);
+        band(rIn, color, rOut, color, cs0, sn0, cs1, sn1);
+        band(rOut, color, rOut + aa, clear, cs0, sn0, cs1, sn1);
+    }
+    g->drawVAO(vao.get());
+}
+
 inline void drawCarouselArtwork(float x, float y, float w, float h, float radius, float shear,
                                 const Image *art, bool selected, bool hovered, const Color *outline = nullptr) {
     // Native textured geometry keeps artwork independent of the optional SDF shader and its sampler binding.
     const float ratio = (w / h) / (static_cast<float>(art->getWidth()) / art->getHeight());
     const float cropU = std::min(1.f, ratio), cropV = std::min(1.f, 1.f / ratio);
     const float r = std::min(radius, std::min(w, h) * .5f);
-    constexpr int segments = 4;
+    constexpr int segments = 8;
     constexpr float quarterTurn = 1.57079632679f;
+    constexpr float aa = 1.25f;
     auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
-    const auto vertex = [&](vec2 p) {
-        const float u = p.x / w;
-        const float v = p.y / h;
+    const auto vertex = [&](vec2 p, float alpha = 1.f) {
+        const float u = std::clamp(p.x / w, 0.f, 1.f);
+        const float v = std::clamp(p.y / h, 0.f, 1.f);
         const float dark = selected ? .51f : .40f;
         const float light = selected ? .97f : (hovered ? .90f : .79f);
         const float luma = dark + (light - dark) * u;
         vao->addVertex(x + p.x + shear * p.y, y + p.y, 0.f);
-        vao->addColor(rgb(luma, luma, luma));
+        vao->addColor(argb(alpha, luma, luma, luma));
         vao->addTexcoord(.5f + (u - .5f) * cropU, .5f + (v - .5f) * cropV);
     };
     const auto edge = [&](int i, float expansion = 0.f) {
@@ -215,27 +264,44 @@ inline void drawCarouselArtwork(float x, float y, float w, float h, float radius
     };
     constexpr int count = 4 * (segments + 1);
     for(int i = 0; i < count; ++i) {
+        const int next = (i + 1) % count;
+        const vec2 p0 = edge(i), p1 = edge(next);
         vertex(vec2(w * .5f, h * .5f));
-        vertex(edge(i));
-        vertex(edge((i + 1) % count));
+        vertex(p0);
+        vertex(p1);
+        // 1.25px outward vertex-alpha feather removes staircase aliasing on slanted card edges and corners.
+        const vec2 o0 = edge(i, aa), o1 = edge(next, aa);
+        vertex(p0, 1.f);
+        vertex(o0, 0.f);
+        vertex(o1, 0.f);
+        vertex(p0, 1.f);
+        vertex(o1, 0.f);
+        vertex(p1, 1.f);
     }
     art->bind();
     g->drawVAO(vao.get());
     art->unbind();
     if(outline) {
         auto ring = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
-        const auto ringVertex = [&](vec2 p) {
+        const Color solid = *outline;
+        const Color clear = argb(0.f, solid.Rf(), solid.Gf(), solid.Bf());
+        const auto ringVertex = [&](vec2 p, Color c) {
             ring->addVertex(x + p.x + shear * p.y, y + p.y, 0.f);
-            ring->addColor(*outline);
+            ring->addColor(c);
+        };
+        auto addBand = [&](int i, int next, float r0, Color c0, float r1, Color c1) {
+            ringVertex(edge(i, r0), c0);
+            ringVertex(edge(i, r1), c1);
+            ringVertex(edge(next, r1), c1);
+            ringVertex(edge(i, r0), c0);
+            ringVertex(edge(next, r1), c1);
+            ringVertex(edge(next, r0), c0);
         };
         for(int i = 0; i < count; ++i) {
             const int next = (i + 1) % count;
-            ringVertex(edge(i));
-            ringVertex(edge(i, 1.f));
-            ringVertex(edge(next, 1.f));
-            ringVertex(edge(i));
-            ringVertex(edge(next, 1.f));
-            ringVertex(edge(next));
+            addBand(i, next, -aa, clear, 0.f, solid);
+            addBand(i, next, 0.f, solid, 1.f, solid);
+            addBand(i, next, 1.f, solid, 1.f + aa, clear);
         }
         g->drawVAO(ring.get());
     }
@@ -265,14 +331,16 @@ inline void drawCarouselCard(float x, float y, float w, float h, bool hovered, b
     }
     if(isDifficulty && w > 4.f * h) {
         // Small outline triangles stay inside the text-free right edge and never compete with the star badge.
-        g->setColor(rgba(0xD9BDF9, selected ? 0x2B : 0x21));
+        const Color triColor = rgba(0xD9BDF9, selected ? 0x2B : 0x21);
+        const float stroke = std::max(1.f, dpi);
         for(int i = 0; i < 3; ++i) {
             const float cx = std::min(x + w, static_cast<float>(osu->getVirtScreenWidth())) - h * (.50f + i * .66f);
             const float cy = y + h * (.40f + .16f * (i % 2));
             const float a = h * (.18f + .035f * i);
-            g->drawLine(cx, cy - a, cx + a, cy + a);
-            g->drawLine(cx + a, cy + a, cx - a, cy + a);
-            g->drawLine(cx - a, cy + a, cx, cy - a);
+            const vec2 p0{cx, cy - a}, p1{cx + a, cy + a}, p2{cx - a, cy + a};
+            drawAALine(p0, p1, stroke, triColor, .85f);
+            drawAALine(p1, p2, stroke, triColor, .85f);
+            drawAALine(p2, p0, stroke, triColor, .85f);
         }
     }
     if(isDifficulty) {
@@ -282,9 +350,9 @@ inline void drawCarouselCard(float x, float y, float w, float h, bool hovered, b
                           cardShear, accent);
         if(selected && h >= 35.f) {
             const float cx = x + .17f * h, cy = y + .5f * h, a = std::min(.045f * h, 4.f * dpi);
-            g->setColor(Colors::WHITE);
-            g->drawLine(cx - a, cy - a, cx + a, cy);
-            g->drawLine(cx + a, cy, cx - a, cy + a);
+            const float stroke = std::max(1.25f, 1.35f * dpi);
+            drawAALine(vec2{cx - a, cy - a}, vec2{cx + a, cy}, stroke, Colors::WHITE, .85f);
+            drawAALine(vec2{cx + a, cy}, vec2{cx - a, cy + a}, stroke, Colors::WHITE, .85f);
         }
     }
 }
@@ -549,9 +617,29 @@ inline void drawGroupHeader(float x, float y, float w, float h, std::string_view
             const float py = y + h * (i % 2 == 0 ? .23f : .39f);
             const float s = h * .37f;
             const Color c = rgba(0x89BCBC, i == 1 ? .11f : .07f);
-            for(const vec2 point : {vec2{px, py + s}, vec2{px + s * .53f, py}, vec2{px + s, py + s}}) {
+            const Color clear = argb(0.f, c.Rf(), c.Gf(), c.Bf());
+            const vec2 p0{px, py + s}, p1{px + s * .53f, py}, p2{px + s, py + s};
+            const vec2 center{(p0.x + p1.x + p2.x) / 3.f, (p0.y + p1.y + p2.y) / 3.f};
+            const auto pushOut = [&](vec2 p, float aa = 1.f) {
+                const vec2 d = p - center;
+                const float len = std::max(1.f, std::hypot(d.x, d.y));
+                return p + d * (aa / len);
+            };
+            const vec2 q0 = pushOut(p0), q1 = pushOut(p1), q2 = pushOut(p2);
+            for(const vec2 point : {p0, p1, p2}) {
                 triangles->addVertex(point.x, point.y, 0.f);
                 triangles->addColor(c);
+            }
+            const std::array<std::pair<std::pair<vec2, vec2>, std::pair<vec2, vec2>>, 3> edges{{
+                {{p0, p1}, {q0, q1}}, {{p1, p2}, {q1, q2}}, {{p2, p0}, {q2, q0}},
+            }};
+            for(const auto &[inner, outer] : edges) {
+                triangles->addVertex(inner.first.x, inner.first.y, 0.f); triangles->addColor(c);
+                triangles->addVertex(outer.first.x, outer.first.y, 0.f); triangles->addColor(clear);
+                triangles->addVertex(outer.second.x, outer.second.y, 0.f); triangles->addColor(clear);
+                triangles->addVertex(inner.first.x, inner.first.y, 0.f); triangles->addColor(c);
+                triangles->addVertex(outer.second.x, outer.second.y, 0.f); triangles->addColor(clear);
+                triangles->addVertex(inner.second.x, inner.second.y, 0.f); triangles->addColor(c);
             }
         }
         g->drawVAO(triangles.get());
@@ -583,12 +671,9 @@ inline void drawSearchIconBox(float x, float y, float h) {
     g->setColor(rgba(0x3A464E, 0.9f));
     g->fillRectf(Graphics::FillRectOptions{.x=x, .y=y, .width=h, .height=h, .cornerRadius=7.f});
     const float cx = x + h*.42f, cy = y + h*.42f, r = h*.17f;
-    g->setColor(Colors::WHITE);
-    for(int i = 0; i < 12; ++i) {
-        const float a0 = i * 0.5235988f, a1 = (i + 1) * 0.5235988f;
-        g->drawLine(cx + std::cos(a0)*r, cy + std::sin(a0)*r, cx + std::cos(a1)*r, cy + std::sin(a1)*r);
-    }
-    g->drawLine(cx + r*.72f, cy + r*.72f, cx + r*1.45f, cy + r*1.45f);
+    const float stroke = std::max(1.25f, h * .045f);
+    drawAARing(vec2{cx, cy}, r, stroke, Colors::WHITE, 40, .8f);
+    drawAALine(vec2{cx + r*.72f, cy + r*.72f}, vec2{cx + r*1.45f, cy + r*1.45f}, stroke, Colors::WHITE, .8f);
 }
 
 }  // namespace Lazer::SongSelectStyle

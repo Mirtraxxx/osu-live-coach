@@ -337,20 +337,33 @@ void LazerButtonSystem::update(CBaseUIEventCtx &c, float dt, vec2 logoCenter, fl
 }
 
 void LazerButtonSystem::drawParallelogram(float x, float y, float w, float h, Color col) {
-    auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
-    vao->addVertex(x + WEDGE_WIDTH, y, 0.0f);
-    vao->addColor(col);
-    vao->addVertex(x + w + WEDGE_WIDTH, y, 0.0f);
-    vao->addColor(col);
-    vao->addVertex(x, y + h, 0.0f);
-    vao->addColor(col);
+    // 1.25px horizontal vertex-alpha feather along both slanted edges keeps diagonals smooth without MSAA.
+    const float slopeLen = std::hypot(WEDGE_WIDTH, h);
+    const float aa = (h > 0.0f && slopeLen > 0.0f) ? 1.25f * (slopeLen / h) : 1.25f;
+    const Color clear = rgba(col.r, col.g, col.b, 0.0f);
 
-    vao->addVertex(x, y + h, 0.0f);
-    vao->addColor(col);
-    vao->addVertex(x + w + WEDGE_WIDTH, y, 0.0f);
-    vao->addColor(col);
-    vao->addVertex(x + w, y + h, 0.0f);
-    vao->addColor(col);
+    const float tl = x + WEDGE_WIDTH;
+    const float tr = x + w + WEDGE_WIDTH;
+    const float bl = x;
+    const float br = x + w;
+
+    auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
+    auto addQuad = [&](float x0, float y0, Color c0, float x1, float y1, Color c1,
+                       float x2, float y2, Color c2, float x3, float y3, Color c3) {
+        vao->addVertex(x0, y0, 0.0f); vao->addColor(c0);
+        vao->addVertex(x1, y1, 0.0f); vao->addColor(c1);
+        vao->addVertex(x2, y2, 0.0f); vao->addColor(c2);
+        vao->addVertex(x2, y2, 0.0f); vao->addColor(c2);
+        vao->addVertex(x1, y1, 0.0f); vao->addColor(c1);
+        vao->addVertex(x3, y3, 0.0f); vao->addColor(c3);
+    };
+
+    // Main solid body
+    addQuad(tl, y, col, tr, y, col, bl, y + h, col, br, y + h, col);
+    // Feathered left slanted edge
+    addQuad(tl - aa, y, clear, tl, y, col, bl - aa, y + h, clear, bl, y + h, col);
+    // Feathered right slanted edge
+    addQuad(tr, y, col, tr + aa, y, clear, br, y + h, col, br + aa, y + h, clear);
     g->drawVAO(vao.get());
 }
 

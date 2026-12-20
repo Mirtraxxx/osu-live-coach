@@ -321,7 +321,7 @@ inline void drawPauseHeader(McFont *titleFont, McFont *subFont, bool isFail, int
 
 inline void drawPauseButton(McFont *font, std::string_view label, float x, float y, float w, float h,
                             Color accent, bool hovered, float alpha, float dpiScale) {
-    const float radius = std::min(8.0f * dpiScale, h * 0.25f);
+    const float radius = std::min(14.0f * dpiScale, h * 0.22f);
     g->setColor(rgba(0x000000, 0.40f * alpha));
     g->fillRectf(Graphics::FillRectOptions{.x = x, .y = y + 4.0f * dpiScale, .width = w, .height = h,
                                           .cornerRadius = radius});
@@ -332,7 +332,7 @@ inline void drawPauseButton(McFont *font, std::string_view label, float x, float
     g->setColor(body);
     g->fillRectf(Graphics::FillRectOptions{.x = x, .y = y, .width = w, .height = h, .cornerRadius = radius});
 
-    const float markerW = std::min((hovered ? 6.0f : 4.0f) * dpiScale, w * 0.08f);
+    const float markerW = std::min((hovered ? 8.0f : 6.0f) * dpiScale, w * 0.08f);
     Color bar = accent;
     bar.setA(alpha);
     g->setColor(bar);
@@ -340,7 +340,7 @@ inline void drawPauseButton(McFont *font, std::string_view label, float x, float
                                           .height = h * 0.60f, .cornerRadius = markerW * 0.5f});
 
     if(font) {
-        const float scale = std::min(0.85f * dpiScale, h * 0.46f / std::max(1.0f, font->getHeight()));
+        const float scale = std::min(1.25f * dpiScale, h * 0.42f / std::max(1.0f, font->getHeight()));
         const float tw = font->getStringWidth(label) * scale;
         const float baseline = y + (h + font->getHeight() * scale) * 0.5f;
         drawScaledText(font, label, x + (w - tw) * 0.5f, baseline, scale, rgba(0xFFFFFF, alpha));
