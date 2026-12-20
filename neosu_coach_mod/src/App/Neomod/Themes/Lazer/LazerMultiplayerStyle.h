@@ -17,7 +17,7 @@
 
 namespace Lazer::MultiplayerStyle {
 
-inline constexpr float LOUNGE_HEADER_HEIGHT = 68.0f;
+inline constexpr float LOUNGE_HEADER_HEIGHT = 50.0f;
 inline constexpr float MATCH_HEADER_HEIGHT = 64.0f;
 inline constexpr float CARD_ACCENT_WIDTH = 4.0f;
 inline constexpr float SLOT_CARD_HEIGHT = 48.0f;
@@ -27,9 +27,24 @@ inline constexpr int SLOT_STATE_NOT_READY = 0;
 inline constexpr int SLOT_STATE_READY = 1;
 inline constexpr int SLOT_STATE_PLAYING = 2;
 
-// Reuse the same cool charcoal-slate + cyan tokens as Song Select.
-inline Color loungeHeaderBg() { return rgba(0x14191E, 0.96f); }
-inline Color loungeListBg() { return rgba(0x171C24, 0.92f); }
+namespace Plum {
+inline const Color background3 = rgb(0x463941);
+inline const Color background4 = rgb(0x382E35);
+inline const Color background5 = rgb(0x2A2227);
+inline const Color background6 = rgb(0x1C171A);
+inline const Color filter = rgb(0x332A30);
+inline const Color action = rgb(0x593790);
+inline const Color open = rgb(0xB3D944);
+inline const Color locked = rgb(0x668800);
+inline const Color playing = rgb(0x8866EE);
+inline const Color ready = rgb(0x88B300);
+inline const Color spectate = rgb(0x44AADD);
+inline const Color yellow = rgb(0xFFCC22);
+inline const Color pink = rgb(0xFF66AA);
+}  // namespace Plum
+
+inline Color loungeHeaderBg() { return rgb(0x090608); }
+inline Color loungeListBg() { return Plum::background6; }
 inline Color matchHeaderBg() { return rgba(0x14191E, 0.96f); }
 inline Color matchPanelBg() { return rgba(0x171C24, 0.94f); }
 inline Color cardBg(bool hovered) { return hovered ? rgba(0x30454C, 0.90f) : rgba(0x232A2C, 0.86f); }
@@ -100,43 +115,91 @@ inline void tintButton(UIButton *button, Color color) {
     if(auto *match = dynamic_cast<MatchButton *>(button)) match->tint = color;
 }
 
-inline void drawLoungeHeader(float w, float /*h*/, float dpiScale) {
+inline float loungeUnit(vec2 size) {
+    return std::min(size.x / 1000.f, size.y / 768.f);
+}
+
+inline McFont *regular() { return osu->getLazerFont() ? osu->getLazerFont() : engine->getDefaultFont(); }
+inline McFont *semi() { return osu->getLazerFontSemi() ? osu->getLazerFontSemi() : regular(); }
+inline McFont *bold() { return osu->getLazerFontBold() ? osu->getLazerFontBold() : semi(); }
+
+inline float textWidth(McFont *font, std::string_view text, float height) {
+    return font->getStringWidth(text) * height / std::max(1.f, (float)font->getHeight());
+}
+
+inline void centered(McFont *font, std::string_view text, float cx, float cy, float w, float h, Color color) {
+    const float width = std::min(w, textWidth(font, text, h));
+    SongSelectStyle::drawCell(font, text, cx - width * .5f, cy, width + .5f, h, color);
+}
+
+inline void stroke(float x, float y, float length, float thickness, float angle, Color color) {
+    g->pushTransform();
+    g->rotate(angle);
+    g->translate(x, y);
+    rounded(-length / 2, -thickness / 2, length, thickness, color, thickness / 2);
+    g->popTransform();
+}
+
+inline void loungeRect(float x, float y, float w, float h, Color color, float radius) {
+    SongSelectStyle::drawRoundedSheared(x, y, w, h, radius, 0.f, color);
+}
+
+struct RoomLayout {
+    float u, banner, panel, bottom, content, width, height;
+    explicit RoomLayout(vec2 size) : u(loungeUnit(size)), banner(LazerToolbar::HEIGHT + 50*u),
+        panel(banner + 90*u), bottom(size.y - 80*u), content(panel + 50*u),
+        width((size.x - 120*u)/3), height(std::max(1.f, bottom - content - 20*u)) {}
+    float x(int column) const { return 50*u + column*(width + 10*u); }
+};
+
+class RoomButton final : public MatchButton {
+   public:
+    using MatchButton::MatchButton;
+    void draw() override {
+        if(!ThemeManager::isLazer()) return UIButton::draw();
+        if(!bVisible || !bVisible2) return;
+        const auto p = getPos(), s = getSize();
+        const float u = loungeUnit(osu->getVirtScreenSize());
+        const auto fill = Colors::scale(tint, !bEnabled || is_loading ? .65f : isMouseInside() ? 1.18f : 1.f);
+        loungeRect(p.x,p.y,s.x,s.y,fill,5*u);
+        if(s.x > 100*u) {
+            for(float dx : {.15f, .79f}) {
+                const auto c = rgba(0xFFFFFF,.09f);
+                stroke(p.x+s.x*dx,p.y+s.y*.5f,s.y*.94f,1.5f*u,-60,c);
+                stroke(p.x+s.x*dx+s.y*.47f,p.y+s.y*.5f,s.y*.94f,1.5f*u,60,c);
+            }
+        }
+        centered(bold(), is_loading ? "Loading..." : std::string_view(sText), p.x+s.x*.5f,p.y+s.y*.5f,
+                 s.x-10*u, std::min(13*u,s.y*.4f), Colors::WHITE);
+    }
+};
+
+inline void drawLoungeHeader(float w, float h, float u, std::string_view page = "Lounge") {
     const float top = LazerToolbar::HEIGHT;
-    const float headerH = LOUNGE_HEADER_HEIGHT * dpiScale;
-
+    const float cy = top + LOUNGE_HEADER_HEIGHT * .5f * u;
+    g->fillGradient(0, 0, (int)w, (int)h, rgb(0x040305), rgb(0x100804), rgb(0x182C2B), rgb(0x422C25));
     g->setColor(loungeHeaderBg());
-    g->fillRectf(0.0f, top, w, headerH);
-
-    g->setColor(dividerColor());
-    g->fillRectf(0.0f, top + headerH - 1.0f, w, 1.0f);
-
-    const float padX = 28.0f * dpiScale;
-    McFont *title = osu->getLazerFontBold() ? osu->getLazerFontBold() : osu->getTitleFont();
-    McFont *sub = osu->getLazerFontSemi() ? osu->getLazerFontSemi() : osu->getSubTitleFont();
-    const float titleH = 26.f * dpiScale;
-    const float subH = 14.f * dpiScale;
-    Lazer::SongSelectStyle::drawCell(title, "Multiplayer", padX, top + 27.f * dpiScale,
-                                     w * 0.5f, titleH, rgb(0xE8EFF4));
-    Lazer::SongSelectStyle::drawCell(sub, "lounge", padX + 1.f * dpiScale, top + 49.f * dpiScale,
-                                     w * 0.3f, subH, accentBlue());
-    g->setColor(accentCyanBorder());
-    g->fillRectf(padX, top + headerH - 2.f * dpiScale, 76.f * dpiScale, 2.f * dpiScale);
+    g->fillRectf(0, 0, w, top + 110*u);
+    const float x = 30*u, height = 17*u;
+    const float end = x + textWidth(regular(), "Multiplayer", height);
+    SongSelectStyle::drawCell(regular(), "Multiplayer", x, cy, w/3, height, Colors::WHITE);
+    loungeRect(end + 8*u, cy - u, 2*u, 2*u, Plum::yellow, u);
+    SongSelectStyle::drawCell(regular(), page, end + 18*u, cy, w/3, height, Plum::yellow);
 }
 
 inline void drawRoomCard(float x, float y, float w, float h, bool hasPassword, bool hovered) {
-    const float unit = Osu::getUIScale();
-    constexpr float cardShear = 0.075f;
-    const float radius = std::min(9.f * unit, h * 0.16f);
-    const float bodyW = std::max(1.f, w - cardShear * h);
-    const float stripW = 14.f * unit;
-    // Two-layer cool slate glass echoing Song Select's scoreboard.
-    Lazer::SongSelectStyle::drawRoundedSheared(x, y, bodyW, h, radius, cardShear,
-                                               hovered ? rgba(0x3A4E56, 0.72f) : rgba(0x283238, 0.62f));
-    Lazer::SongSelectStyle::drawRoundedSheared(x + stripW, y, std::max(1.f, bodyW - stripW), h, radius, cardShear,
-                                               hovered ? rgba(0x202A30, 0.74f) : rgba(0x161B22, 0.68f));
-    Lazer::SongSelectStyle::drawRoundedSheared(x + 5.f * unit + cardShear * 9.f * unit, y + 9.f * unit,
-                                               CARD_ACCENT_WIDTH * unit, std::max(1.f, h - 18.f * unit),
-                                               2.f * unit, cardShear, hasPassword ? accentPink() : accentBlue());
+    const float u = h / 80.f;
+    loungeRect(x, y, w, h, hovered ? Plum::background4 : Plum::background5, 10*u);
+    if(!hasPassword) return;
+    const float r = x + w;
+    const Color ribbon = rgb(0xA59BA1);
+    // Keep the ribbon inside the rounded outer corner.
+    loungeRect(r - 20*u, y, 20*u, 20*u, ribbon, 10*u);
+    g->drawQuad({r-44*u,y}, {r-10*u,y}, {r,y+10*u}, {r,y+44*u}, ribbon,ribbon,ribbon,ribbon);
+    const float cx = r - 13*u;
+    loungeRect(cx-4*u,y+5*u,8*u,10*u,Plum::background5,4*u);
+    loungeRect(cx-2*u,y+7*u,4*u,7*u,ribbon,2*u);
+    loungeRect(cx-6*u,y+10*u,12*u,8*u,Plum::background5,1.5f*u);
 }
 
 inline void drawMatchHeader(float w, float /*h*/, float dpiScale, std::string_view roomName,

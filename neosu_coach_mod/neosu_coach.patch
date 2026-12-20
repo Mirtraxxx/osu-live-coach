@@ -128,7 +128,7 @@ index 0260a76042d773c6acf7dea8900211b011b7103c..2fad38e449fe85b852586e83622ffe57
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
 diff --git a/src/App/Neomod/AboutScreen.cpp b/src/App/Neomod/AboutScreen.cpp
-index 7fbf2c8..ed73e9a 100644
+index 7fbf2c8..405c38f 100644
 --- a/src/App/Neomod/AboutScreen.cpp
 +++ b/src/App/Neomod/AboutScreen.cpp
 @@ -1,5 +1,8 @@
@@ -174,10 +174,14 @@ index 7fbf2c8..ed73e9a 100644
  
              const int margin = 0;
              const int marginX = margin + 10;
-@@ -83,6 +104,30 @@ class ChangelogTitleLabel final : public CBaseUILabel {
+@@ -83,6 +104,34 @@ class ChangelogTitleLabel final : public CBaseUILabel {
          : CBaseUILabel(0, 0, 0, 0, "", std::string{text}) {
          if(text.empty()) return;
  
++        if(text.starts_with("DesgracadaoOsu! 0.0.7 beta")) {
++            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.0.7-beta";
++            return;
++        }
 +        if(text.starts_with("DesgracadaoOsu! 0.0.6 beta")) {
 +            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.0.6-beta";
 +            return;
@@ -205,7 +209,7 @@ index 7fbf2c8..ed73e9a 100644
          const auto [curVerStr, curVerNum] = parseVerFromText(text);
  
          // NOTE: PACKAGE_URL should point to https://github.com/neomodnet/neomod
-@@ -104,7 +149,7 @@ class ChangelogTitleLabel final : public CBaseUILabel {
+@@ -104,7 +153,7 @@ class ChangelogTitleLabel final : public CBaseUILabel {
      void draw() override {
          if(this->bVisible && this->isMouseInside() && !this->clickableURL.empty()) {
              // highlight if we have a clickable url
@@ -214,7 +218,7 @@ index 7fbf2c8..ed73e9a 100644
  
              const int marginY = 10;
              const int marginX = 10;
-@@ -131,6 +176,8 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
+@@ -131,6 +180,8 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
      const float dpiScale = Osu::getUIScale();
  
      for(CBaseUIButton *line : lines) {
@@ -223,7 +227,7 @@ index 7fbf2c8..ed73e9a 100644
          line->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
          line->setSizeToContent();
          line->setSizeY(line->getSize().y * 2.0f);
-@@ -143,6 +190,7 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
+@@ -143,6 +194,7 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
  
  AboutScreen::AboutScreen() : ScreenBackable() {
      this->setPos(-1, -1);
@@ -231,7 +235,7 @@ index 7fbf2c8..ed73e9a 100644
  
      // the pages themselves are filled in lazily, on first selection of their tab
      const auto makeTab = [this](Tab tab, const std::string &name, std::string text) {
-@@ -203,7 +251,6 @@ void AboutScreen::setActiveTab(Tab tab) {
+@@ -203,7 +255,6 @@ void AboutScreen::setActiveTab(Tab tab) {
  
      for(size_t i = 0; i < NUM_TABS; i++) {
          const bool active = (i == static_cast<size_t>(tab));
@@ -239,7 +243,7 @@ index 7fbf2c8..ed73e9a 100644
          this->tabs[i].view->setVisible(active);
      }
  }
-@@ -304,13 +351,17 @@ void AboutScreen::updateLayout() {
+@@ -304,13 +355,17 @@ void AboutScreen::updateLayout() {
      const float dpiScale = Osu::getUIScale();
      const float margin = TAB_MARGIN * dpiScale;
      const float stripHeight = TAB_HEIGHT * dpiScale;
@@ -258,7 +262,7 @@ index 7fbf2c8..ed73e9a 100644
          page.button->onResized();  // HACKHACK: framework, setWidthToContent() does not update string metrics
          page.button->setWidthToContent(static_cast<int>(20 * dpiScale));
          tabWidth = Mc::max(tabWidth, page.button->getSize().x);
-@@ -318,9 +369,16 @@ void AboutScreen::updateLayout() {
+@@ -318,9 +373,16 @@ void AboutScreen::updateLayout() {
      tabWidth = Mc::min(tabWidth, (this->getSize().x - 2 * margin) / static_cast<f32>(NUM_TABS));
  
      for(size_t i = 0; i < NUM_TABS; i++) {
@@ -277,7 +281,7 @@ index 7fbf2c8..ed73e9a 100644
  
          // the pages start below the strip, so scrolled content gets clipped by it instead of
          // drawn underneath it
-@@ -342,13 +400,27 @@ void AboutScreen::layoutTab(Tab tab) {
+@@ -342,13 +404,27 @@ void AboutScreen::layoutTab(Tab tab) {
  
      float yCounter = 20 * dpiScale;
  
@@ -305,12 +309,21 @@ index 7fbf2c8..ed73e9a 100644
              changelog.title->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
              changelog.title->setSizeToContent();
  
-@@ -395,6 +467,81 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
+@@ -395,6 +471,90 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
  void AboutScreen::buildChangelog() {
      std::vector<CHANGELOG> changelogs;
  
++    CHANGELOG desgracadao_0_0_7_beta;
++    desgracadao_0_0_7_beta.title = "DesgracadaoOsu! 0.0.7 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_0_7_beta.changes = {
++        "- Redesigned Lazer Multiplayer Lounge and Room screens to match official osu!lazer (Plum palette, rounded cards, search and filters, collapsible #lobby chat, 3-column Room layout with embedded real chat).",
++        "- Added toggleable host Room settings (rounded Room name input, Change password, Win condition, pink Freemod switch) and proportional 1080p/720p scaling.",
++        "- Fixed the Lazer Room middle column so it stays locked when content fits and keeps the beatmap card attached if a small window scrolls.",
++    };
++    changelogs.push_back(std::move(desgracadao_0_0_7_beta));
++
 +    CHANGELOG desgracadao_0_0_6_beta;
-+    desgracadao_0_0_6_beta.title = "DesgracadaoOsu! 0.0.6 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_0_6_beta.title = "DesgracadaoOsu! 0.0.6 beta (2026-12-19)";
 +    desgracadao_0_0_6_beta.changes = {
 +        "- Polished the Lazer Song Select: left-aligned 3-layer sheared scoreboard with subtle fade-out age tags, sheared group tabs matching the theme palette, and smoother anti-aliasing.",
 +        "- Enlarged the Lazer pause menu buttons (~3x wider) for easier clicking.",
@@ -1949,7 +1962,7 @@ index 126038be8bc7cd453f009f7539118ca0b9b163de..bad451434b56f431affcb342450533c7
      // playfield
      f32 fScaleFactor;
 diff --git a/src/App/Neomod/Chat.cpp b/src/App/Neomod/Chat.cpp
-index 78712b0ceb9dac3c0cdc968e73b377823190d79d..5449ace15da697aed7491c733b481d81fc7cc7f4 100644
+index 78712b0..24665be 100644
 --- a/src/App/Neomod/Chat.cpp
 +++ b/src/App/Neomod/Chat.cpp
 @@ -1,5 +1,8 @@
@@ -1961,7 +1974,30 @@ index 78712b0ceb9dac3c0cdc968e73b377823190d79d..5449ace15da697aed7491c733b481d81
  
  #include "AnimationHandler.h"
  #include "Bancho.h"
-@@ -134,9 +137,9 @@ ChatLogView::TextRun ChatLogView::getRun(size_t index) const {
+@@ -69,6 +72,7 @@ class ChatLogView final : public CBaseUISelectableTextView {
+         this->setDrawBackground(false);
+     }
+     ~ChatLogView() override = default;
++    float messageScale{1.f};
+ 
+     void draw() override;
+     void freeElements() override;
+@@ -117,6 +121,7 @@ bool ChatLogView::onWheel(WheelDelta vertical, WheelDelta horizontal) {
+ }
+ 
+ void ChatLogView::addRun(CBaseUILabel *label, std::string_view separator) {
++    if(messageScale != 1.f) label->setScale(messageScale);
+     this->container.addBaseUIElement(label);
+     this->runs.push_back({.label = label, .separator = separator});
+ }
+@@ -128,15 +133,15 @@ ChatLogView::TextRun ChatLogView::getRun(size_t index) const {
+             .pos = label->getRelPos(),
+             .height = label->getSize().y,
+             .width = label->getStringWidth(),
+-            .scale = 1.f,
++            .scale = label->getScale(),
+             .separator = separator};
+ }
  
  namespace {
  // a channel's tab: a middle press on it leaves the channel
@@ -1973,7 +2009,68 @@ index 78712b0ceb9dac3c0cdc968e73b377823190d79d..5449ace15da697aed7491c733b481d81
  
      void onMouseDownInside(MouseButtonFlags buttons) override {
          if(!flags::has<MouseButtonFlags::MF_MIDDLE>(buttons)) return UIButton::onMouseDownInside(buttons);
-@@ -404,14 +407,14 @@ Chat::Chat() : UIScreen() {
+@@ -181,10 +186,11 @@ void ChatChannel::onChannelButtonClick(CBaseUIButton * /*btn*/) {
+ }
+ 
+ void ChatChannel::add_message(ChatMessage msg) {
+-    const float line_height = 20.f * ((f32)chat_font->getDPI() / 96.f);
++    const float scale = this->ui->messageScale;
++    const float line_height = 20.f * scale * ((f32)chat_font->getDPI() / 96.f);
+     const Color system_color = rgb(0xffff00);
+ 
+-    float x = 10;
++    float x = 10*scale;
+ 
+     const bool is_action = msg.text.starts_with("\001ACTION");
+     if(is_action) {
+@@ -198,7 +204,7 @@ void ChatChannel::add_message(ChatMessage msg) {
+     localtime_x(&msg.tms, &tm);
+     std::string timestamp_str = fmt::format("{:02d}:{:02d} ", tm.tm_hour, tm.tm_min);
+     if(is_action) timestamp_str.push_back('*');
+-    float time_width = chat_font->getStringWidth(timestamp_str);
++    float time_width = chat_font->getStringWidth(timestamp_str) * scale;
+     auto *timestamp = new CBaseUILabel(x, this->y_total, time_width, line_height, "", timestamp_str);
+     timestamp->setDrawFrame(false);
+     timestamp->setDrawBackground(false);
+@@ -208,7 +214,7 @@ void ChatChannel::add_message(ChatMessage msg) {
+ 
+     bool is_system_message = msg.author_name.length() == 0;
+     if(!is_system_message) {
+-        float name_width = chat_font->getStringWidth(msg.author_name);
++        float name_width = chat_font->getStringWidth(msg.author_name) * scale;
+         auto user_box = new UIUserLabel(msg.author_id, msg.author_name);
+         user_box->setTextColor(rgb(0x2596be));
+         user_box->setPos(x, this->y_total);
+@@ -329,8 +335,8 @@ void ChatChannel::add_message(ChatMessage msg) {
+ 
+         const auto codepoints = UniString::codepoints(fragment_text);
+         for(auto it = codepoints.begin(); it != codepoints.end(); ++it) {
+-            float char_width = chat_font->getGlyphWidth(*it);
+-            if(line_width + char_width + 20 >= this->ui->getSize().x) {
++            float char_width = chat_font->getGlyphWidth(*it) * scale;
++            if(line_width + char_width + 20*scale >= this->ui->getSize().x) {
+                 auto *link_fragment = dynamic_cast<ChatLink *>(fragment);
+                 if(link_fragment == nullptr) {
+                     auto *text = new CBaseUILabel(x, this->y_total, line_width - x, line_height, "", text_str);
+@@ -347,7 +353,7 @@ void ChatChannel::add_message(ChatMessage msg) {
+                     this->ui->addRun(link, "");
+                 }
+ 
+-                x = 10;
++                x = 10*scale;
+                 this->y_total += line_height;
+                 line_width = x;
+                 text_str.clear();
+@@ -388,7 +394,7 @@ void ChatChannel::updateLayout(vec2 pos, vec2 size) {
+     this->ui->freeElements();
+     this->ui->setPos(pos);
+     this->ui->setSize(size);
+-    this->y_total = 7;
++    this->y_total = 7 * this->ui->messageScale;
+ 
+     for(const auto &msg : this->messages) {
+         this->add_message(msg);
+@@ -404,14 +410,14 @@ Chat::Chat() : UIScreen() {
  
      this->button_container = new CBaseUIContainer(0, 0, 0, 0, "");
  
@@ -1990,7 +2087,25 @@ index 78712b0ceb9dac3c0cdc968e73b377823190d79d..5449ace15da697aed7491c733b481d81
      this->user_sort_btn->setUseDefaultSkin();
      this->user_sort_btn->setColor(rgb(0x2a8a8a));
      this->user_sort_btn->setVisible(false);
-@@ -459,16 +462,30 @@ void Chat::draw() {
+@@ -447,10 +453,16 @@ Chat::~Chat() {
+     SAFE_DELETE(this->ticker);
+ }
+ 
++static bool inLazerRoom() {
++    return ThemeManager::isLazer() && ui->getRoomScreen() && ui->getRoomScreen()->isVisible() &&
++           ui->getSongBrowser() && !ui->getSongBrowser()->isVisible() && !BanchoState::is_playing_a_multi_map();
++}
++
+ void Chat::draw() {
+     this->drawTicker();
+ 
+-    const bool isAnimating = this->fAnimation.animating();
++    const bool embedded = inLazerRoom();
++    const bool isAnimating = !embedded && this->fAnimation.animating();
+     if(!this->bVisible && !isAnimating) return;
+ 
+     if(isAnimating) {
+@@ -459,16 +471,36 @@ void Chat::draw() {
          g->setBlendMode(DrawBlendMode::PREMUL_ALPHA);
      }
  
@@ -2000,7 +2115,13 @@ index 78712b0ceb9dac3c0cdc968e73b377823190d79d..5449ace15da697aed7491c733b481d81
 -    this->button_container->draw();
 -
 -    if(this->selected_channel == nullptr) {
-+    if(ThemeManager::isLazer()) {
++    if(embedded) {
++        using namespace Lazer::MultiplayerStyle;
++        const RoomLayout l(osu->getVirtScreenSize());
++        loungeRect(l.x(2),l.content,l.width,l.height,rgb(0x0B090B),8*l.u);
++        g->pushClipRect(McRect(l.x(2)+5*l.u,l.content+4*l.u,l.width-10*l.u,l.height-8*l.u));
++        button_container->draw();
++    } else if(ThemeManager::isLazer()) {
          const f32 chat_h = std::round(this->getSize().y * 0.3f);
          const f32 chat_y = this->getSize().y - chat_h;
 -        g->setColor(argb(150, 0, 0, 0));
@@ -2029,21 +2150,55 @@ index 78712b0ceb9dac3c0cdc968e73b377823190d79d..5449ace15da697aed7491c733b481d81
      } else {
          UIScreen::draw();
          this->selected_channel->ui->draw();
-@@ -1179,7 +1196,9 @@ void Chat::updateLayout(vec2 newResolution) {
+@@ -490,6 +522,16 @@ void Chat::draw() {
+         }
+     }
+ 
++    if(embedded) {
++        if(selected_channel && input_box->getText().empty() && !input_box->isActive() &&
++           BanchoState::get_silence_seconds_left() <= 0) {
++            const auto p = input_box->getPos();
++            const float u = Lazer::MultiplayerStyle::loungeUnit(osu->getVirtScreenSize());
++            Lazer::SongSelectStyle::drawCell(Lazer::MultiplayerStyle::regular(),"type message...",p.x+6*u,
++                p.y+input_box_height/2,input_box->getSize().x-12*u,11*u,rgb(0xA993A0));
++        }
++        g->popClipRect();
++    }
+     if(isAnimating) {
+         osu->getSliderFrameBuffer()->disable();
+ 
+@@ -1179,19 +1221,41 @@ void Chat::updateLayout(vec2 newResolution) {
      }
  
      // In the lobby and in multi rooms don't take the full horizontal width to allow for cleaner UI designs.
 -    if(this->isSmallChat()) {
 +    const bool lazer = ThemeManager::isLazer();
 +    const bool multiplayer = lazer && this->isSmallChat();
-+    if(this->isSmallChat() && !(multiplayer && ui->getLobby()->isVisible())) {
++    if(!inLazerRoom() && this->isSmallChat() && !(multiplayer && ui->getLobby()->isVisible())) {
          newResolution.x = Chat::getSmallChatWidth(newResolution);
      }
  
-@@ -1189,9 +1208,14 @@ void Chat::updateLayout(vec2 newResolution) {
+     this->setSize(newResolution);
+ 
++    if(inLazerRoom()) {
++        const float u = Lazer::MultiplayerStyle::loungeUnit(newResolution);
++        input_box_height = 30*u;
++        button_height = 24*u;
++        input_box->setBackgroundColor(rgb(0x0B090B));
++        if(!selected_channel && !channels.empty()) {
++            selected_channel = channels.front();
++            selected_channel->read = true;
++        }
++        updateButtonLayout(newResolution);
++        layout_update_scheduled = false;
++        return;
++    }
++
+     const float chat_w = newResolution.x;
      const float chat_h = std::round(newResolution.y * 0.3f) - this->input_box_height;
      const float chat_y = newResolution.y - (chat_h + this->input_box_height);
      for(auto chan : this->channels) {
++        chan->ui->messageScale = 1.f;
 +        chan->ui->setBackgroundColor(lazer ? rgb(0x171B26) : rgba(0x000000, 0xdd));
          chan->updateLayout(vec2{0.f, chat_y}, vec2{chat_w, chat_h});
      }
@@ -2055,7 +2210,59 @@ index 78712b0ceb9dac3c0cdc968e73b377823190d79d..5449ace15da697aed7491c733b481d81
      this->input_box->setPos(vec2{0.f, chat_y + chat_h});
      this->input_box->setSize(vec2{chat_w, this->input_box_height});
  
-@@ -1254,7 +1278,10 @@ void Chat::updateButtonLayout(vec2 screen) {
+@@ -1214,6 +1278,51 @@ void Chat::updateButtonLayout(vec2 screen) {
+ 
+     Mc::ranges::sort(this->channels, [](ChatChannel *a, ChatChannel *b) { return a->name < b->name; });
+ 
++    if(inLazerRoom()) {
++        using namespace Lazer::MultiplayerStyle;
++        const RoomLayout l(osu->getVirtScreenSize());
++        const float u = l.u, x = l.x(2)+6*u, y = l.content+5*u, w = l.width-12*u;
++        const float bottom = l.content+l.height-5*u;
++        const bool users = user_list->isVisible();
++        button_container->setPos(x,y);
++        user_sort_btn->setText(cv::chat_userlist_sort.getInt()==1 ? _("Users by rank") : _("Users by name"));
++        const float sortWidth = users ? std::min(w*.42f,110*u) : 0.f;
++        const float rowWidth = w-sortWidth;
++        float cursor = 0, row = 0;
++        const float pitch = std::min(26*u, l.height*.4f/std::max(1.f,std::ceil((channels.size()+1)/2.f)));
++        const auto tab = [&](UIButton *btn,float width,Color color) {
++            width = std::min(width,(rowWidth-4*u)/2);
++            if(cursor+width > rowWidth) { cursor = 0; row += pitch; }
++            btn->setRelPos(cursor,row);
++            btn->setPos(x+cursor,y+row);
++            btn->setSize(width,pitch-2*u);
++            tintButton(btn,color);
++            cursor += width+2*u;
++        };
++        for(auto *chan : channels) {
++            tab(chan->btn,textWidth(semi(),chan->btn->getText(),11*u)+28*u,
++                chan==selected_channel ? Plum::action : chan->read ? Plum::background4 : rgb(0x923B69));
++        }
++        tab(join_channel_btn,38*u,Plum::background3);
++        user_sort_btn->setRelPos(w-sortWidth,0);
++        user_sort_btn->setPos(x+w-sortWidth,y);
++        user_sort_btn->setSize(sortWidth,pitch-2*u);
++        tintButton(user_sort_btn,Plum::background3);
++        button_container->setSize(w,row+pitch);
++        const float top = y+row+pitch;
++        input_box->setPos(x,bottom-input_box_height);
++        input_box->setSize(w,input_box_height);
++        const float userHeight = users ? (bottom-input_box_height-top)*.46f : 0.f;
++        const vec2 pos{x,top+userHeight}, size{w,bottom-input_box_height-top-userHeight};
++        for(auto *chan : channels) {
++            chan->ui->messageScale = u * (768.f / 1080.f) * (96.f / chat_font->getDPI());
++            chan->ui->setBackgroundColor(rgb(0x0B090B));
++            if(chan->ui->getPos()!=pos || chan->ui->getSize()!=size) chan->updateLayout(pos,size);
++        }
++        updateUserList();
++        return;
++    }
++
+     // the sort button keeps the right end of the first row: the channels (and the join button) wrap before it
+     this->user_sort_btn->setText(cv::chat_userlist_sort.getInt() == 1 ? _("Users by rank") : _("Users by name"));
+     const f32 sort_width = chat_font->getStringWidth(this->user_sort_btn->getText()) + space + border;
+@@ -1254,7 +1363,10 @@ void Chat::updateButtonLayout(vec2 screen) {
          // Buttons are drawn a bit smaller than they should, so we up the size here
          btn->setSize(button_width + border, this->button_height + border);
  
@@ -2067,6 +2274,29 @@ index 78712b0ceb9dac3c0cdc968e73b377823190d79d..5449ace15da697aed7491c733b481d81
              btn->setColor(rgb(0xc9c9c9));
          } else {
              if(chan->read) {
+@@ -1306,6 +1418,13 @@ void Chat::updateUserList() {
+ 
+     auto size = this->getSize();
+     size.y = this->button_container->getPos().y;
++    if(inLazerRoom()) {
++        const auto p = button_container->getPos();
++        const float top = p.y+button_container->getSize().y;
++        user_list->setPos(p.x,top);
++        size = {button_container->getSize().x,(input_box->getPos().y-top)*.46f};
++        card_size.x = std::min(card_size.x,size.x-32.f);
++    } else user_list->setPos(0,0);
+     this->user_list->setSize(size);
+ 
+     const f32 MARGIN = 10.f;
+@@ -1463,6 +1582,8 @@ f32 Chat::getSmallChatWidth(vec2 resolution) {
+ 
+ bool Chat::isVisibilityForced() {
+     bool is_forced = this->isSmallChat();
++    if(is_forced && ThemeManager::isLazer() && bVisible &&
++       (inLazerRoom() != (input_box->getPos().x > 0))) updateLayout(osu->getVirtScreenSize());
+     if(is_forced != this->visibility_was_forced) {
+         // Chat width changed: update the layout now
+         this->visibility_was_forced = is_forced;
 diff --git a/src/App/Neomod/Collections.cpp b/src/App/Neomod/Collections.cpp
 index 121790565519a9725bcbf557cdb19b42491d4110..314348b14afae7376e5f8581cd791485ebf669fb 100644
 --- a/src/App/Neomod/Collections.cpp
@@ -2943,19 +3173,41 @@ index 35beded530885166f35fbbfd1b5a630f83341d0d..cdc83f263bc54d937660c1c54db8c4f8
  
  };  // namespace Icons
 diff --git a/src/App/Neomod/Lobby.cpp b/src/App/Neomod/Lobby.cpp
-index 7a8ac2d798589d461d3ceefe42f8751e20e08b53..9f230030253a499432cbc366d3fff6cdbbfeccf2 100644
+index 7a8ac2d..af242b4 100644
 --- a/src/App/Neomod/Lobby.cpp
 +++ b/src/App/Neomod/Lobby.cpp
-@@ -31,6 +31,8 @@
+@@ -1,5 +1,7 @@
+ // Copyright (c) 2024, kiwec, All rights reserved.
+ #include "Lobby.h"
++#include "CBaseUITextbox.h"
++#include "SString.h"
+ 
+ #include <cmath>
+ #include <utility>
+@@ -31,6 +33,22 @@
  #include "Environment.h"
  #include "MakeDelegateWrapper.h"
  #include "DatabaseBeatmap.h"
 +#include "Themes/ThemeManager.h"
 +#include "Themes/Lazer/LazerMultiplayerStyle.h"
++
++namespace {
++// Let the normal button capture, drag cancellation and click dispatcher handle the entire painted surface.
++class LoungeButton final : public UIButton {
++   public:
++    using UIButton::UIButton;
++    void draw() override {
++        if(!ThemeManager::isLazer()) UIButton::draw();
++    }
++};
++
++constexpr const char *privacyNames[] = {"All", "Public", "Private"};
++constexpr const char *stateNames[] = {"All", "Open", "Playing"};
++}  // namespace
  
  RoomUIElement::RoomUIElement(Lobby* multi, const Room& room, float x, float y, float width)
      : CBaseUIScrollView(x, y, width, 0.f, {}) {
-@@ -40,9 +42,37 @@ RoomUIElement::RoomUIElement(Lobby* multi, const Room& room, float x, float y, f
+@@ -40,9 +58,23 @@ RoomUIElement::RoomUIElement(Lobby* multi, const Room& room, float x, float y, f
      this->has_password = room.has_password;
  
      this->setBlockScrolling(true);
@@ -2965,28 +3217,14 @@ index 7a8ac2d798589d461d3ceefe42f8751e20e08b53..9f230030253a499432cbc366d3fff6cd
  
      const f32 margin = 10.f * Osu::getUIScale();
 +    if(ThemeManager::isLazer()) {
-+        using namespace Lazer::MultiplayerStyle;
-+        const float u = Osu::getUIScale();
-+        this->setSizeY(114.f * u);
-+        const float actionW = 112.f * u;
-+        const auto line = [&](std::string text, float y, float available, float height, Color color) {
-+            auto *font = engine->getDefaultFont();
-+            const float scale = height * u / font->getHeight();
-+            auto *label = new CBaseUILabel(20.f*u, y*u, available, 24.f*u, {},
-+                                           font->ellipsize(text, std::max(1.f, available) / scale));
-+            label->setDrawFrame(false);
-+            label->setDrawBackground(false);
-+            label->setTextColor(color);
-+            label->setScale(scale);
-+            this->container.addBaseUIElement(label);
-+        };
-+        line(room.name, 12, width - 40.f*u, 20, Colors::WHITE);
-+        line(room.map_name.empty() ? std::string(_("Selecting beatmap")) : room.map_name,
-+             42, width - 40.f*u, 15, rgb(0xC8D0DF));
-+        line(fmt::format("{} players   /   {}{}", room.nb_players, room.in_progress ? "Playing" : "Waiting",
-+                         room.has_password ? "   /   Private" : ""), 77, width - actionW - 46.f*u, 14, accentBlue());
-+        this->join_btn = new MatchButton(width - actionW - 14.f*u, 71.f*u, actionW, 34.f*u, "", _("Join room"));
-+        tintButton(this->join_btn, room.has_password ? accentPink() : accentGreen());
++        this->playing = room.in_progress;
++        this->title = room.name;
++        this->subtitle = room.map_name.empty() ? std::string(_("Selecting beatmap"))
++                                               : fmt::format("Currently playing {}", room.map_name);
++        this->players = fmt::format("{} player{}", room.nb_players, room.nb_players == 1 ? "" : "s");
++        this->setSizeY(80.f * Lazer::MultiplayerStyle::loungeUnit(multi->getSize()));
++        this->join_btn = new LoungeButton(0.f, 0.f, width, getSize().y, "", "");
++        this->join_btn->is_loading = multi->joining == room.id;
 +        this->join_btn->setClickCallback(SA::MakeDelegate<&RoomUIElement::onRoomJoinButtonClick>(this));
 +        this->container.addBaseUIElement(this->join_btn);
 +        return;
@@ -2994,7 +3232,7 @@ index 7a8ac2d798589d461d3ceefe42f8751e20e08b53..9f230030253a499432cbc366d3fff6cd
      const f32 line_padding = 6.f * Osu::getUIScale();
      f32 line_y = margin - line_padding;
  
-@@ -63,10 +93,13 @@ RoomUIElement::RoomUIElement(Lobby* multi, const Room& room, float x, float y, f
+@@ -63,10 +95,13 @@ RoomUIElement::RoomUIElement(Lobby* multi, const Room& room, float x, float y, f
      this->container.addBaseUIElement(slots_ui);
      line_y += slots_ui->getSize().y + line_padding;
  
@@ -3010,22 +3248,49 @@ index 7a8ac2d798589d461d3ceefe42f8751e20e08b53..9f230030253a499432cbc366d3fff6cd
      this->join_btn->setClickCallback(SA::MakeDelegate<&RoomUIElement::onRoomJoinButtonClick>(this));
      this->container.addBaseUIElement(this->join_btn);
  
-@@ -82,6 +115,14 @@ RoomUIElement::RoomUIElement(Lobby* multi, const Room& room, float x, float y, f
+@@ -82,7 +117,41 @@ RoomUIElement::RoomUIElement(Lobby* multi, const Room& room, float x, float y, f
      this->setSizeY(line_y + this->join_btn->getSize().y + margin);
  }
  
 +void RoomUIElement::draw() {
 +    if(ThemeManager::isLazer()) {
-+        Lazer::MultiplayerStyle::drawRoomCard(this->getPos().x, this->getPos().y, this->getSize().x, this->getSize().y,
-+                                              this->has_password, this->isMouseInside());
++        if(!bVisible) return;
++        using namespace Lazer::MultiplayerStyle;
++        using Lazer::SongSelectStyle::drawCell;
++        const auto [x, y] = getPos();
++        const auto [w, h] = getSize();
++        const float u = h / 80.f;
++        const float left = x + 20*u, right = x + w - 20*u;
++        const bool hover = join_btn->isMouseInside();
++        drawRoomCard(x, y, w, h, has_password, hover);
++        const char *status = playing ? "Playing" : has_password ? "Open (Private)" : "Open";
++        const float pw = std::max(80*u, textWidth(bold(), status, 9*u) + 16*u);
++        loungeRect(left, y+5*u, pw, 16*u, playing ? Plum::playing : has_password ? Plum::locked : Plum::open, 8*u);
++        centered(bold(), status, left+pw/2, y+13*u, pw-8*u, 9*u, playing ? Colors::WHITE : rgb(0x090609));
++        drawCell(bold(), title, left, y+34*u, w-190*u, 14.5f*u, Colors::WHITE);
++        drawCell(regular(), subtitle, left, y+49*u, w-190*u, 10*u, Plum::open);
++        const float countW = textWidth(bold(), players, 10*u) + 38*u;
++        loungeRect(right-countW, y+26*u, countW, 30*u, Plum::background3, 10*u);
++        loungeRect(right-countW+12*u, y+35*u, 6*u, 6*u, Colors::WHITE, 3*u);
++        loungeRect(right-countW+10*u, y+42*u, 10*u, 5*u, Colors::WHITE, 2*u);
++        drawCell(bold(), players, right-countW+26*u, y+41*u, countW-30*u, 10*u, Colors::WHITE);
++        const char *access = has_password ? "Password required" : "Public";
++        const float aw = textWidth(regular(), access, 9*u) + 16*u;
++        loungeRect(left, y+60*u, aw, 15*u, rgb(0x42363E), 7.5f*u);
++        centered(regular(), access, left+aw/2, y+67.5f*u, aw, 9*u, Colors::WHITE);
++        if(hover || join_btn->is_loading)
++            drawCell(semi(), join_btn->is_loading ? "Joining..." : "Join room", right-120*u, y+67*u,
++                     120*u, 10*u, Plum::open, true);
 +    }
 +    CBaseUIScrollView::draw();
 +}
 +
  void RoomUIElement::onRoomJoinButtonClick(CBaseUIButton* /*btn*/) {
++    if(ThemeManager::isLazer() && multi->joining) return;
      if(this->has_password) {
          this->multi->room_to_join = this->room_id;
-@@ -93,14 +134,14 @@ void RoomUIElement::onRoomJoinButtonClick(CBaseUIButton* /*btn*/) {
+         this->multi->passwordPrompt = ui->getPromptOverlay()->prompt(
+@@ -93,19 +162,28 @@ void RoomUIElement::onRoomJoinButtonClick(CBaseUIButton* /*btn*/) {
  }
  
  Lobby::Lobby() : UIScreen() {
@@ -3044,20 +3309,75 @@ index 7a8ac2d798589d461d3ceefe42f8751e20e08b53..9f230030253a499432cbc366d3fff6cd
 +    this->heading->setDrawBackground(false);
 +    this->addBaseUIElement(this->heading);
 +
-+    this->create_room_btn = new Lazer::MultiplayerStyle::MatchButton(0.f, 0.f, 200.f, 50.f, {}, _("Create new room"));
++    this->create_room_btn = new LoungeButton(0.f, 0.f, 200.f, 50.f, {}, _("Create new room"));
      this->create_room_btn->setUseDefaultSkin();
      this->create_room_btn->setColor(rgb(0x00d900));
      this->create_room_btn->setClickCallback(SA::MakeDelegate<&Lobby::on_create_room_clicked>(this));
-@@ -116,6 +157,16 @@ Lobby::Lobby() : UIScreen() {
+     this->addBaseUIElement(this->create_room_btn);
+ 
++    search = new CBaseUITextbox();
++    search->setDrawFrame(false)->setDrawBackground(false);
++    addBaseUIElement(search);
++    for(auto **control : {&progress, &privacy, &state, &chatToggle}) {
++        *control = new LoungeButton(0.f, 0.f, 0.f, 0.f, "", "");
++        (*control)->setClickCallback(SA::MakeDelegate<&Lobby::onFilterClick>(this));
++        addBaseUIElement(*control);
++    }
++
+     this->list = new CBaseUIScrollView(0.f, 0.f, 0.f, 0.f, {});
+     this->list->setDrawFrame(false);
+     this->list->setDrawBackground(true);
+@@ -116,6 +194,57 @@ Lobby::Lobby() : UIScreen() {
      this->updateLayout(osu->getVirtScreenSize());
  }
  
 +void Lobby::draw() {
 +    if(!this->bVisible) return;
 +    if(ThemeManager::isLazer()) {
-+        g->setColor(rgb(0x141820));
-+        g->fillRectf(0, 0, getSize().x, getSize().y);
-+        Lazer::MultiplayerStyle::drawLoungeHeader(this->getSize().x, this->getSize().y, Osu::getUIScale());
++        using namespace Lazer::MultiplayerStyle;
++        using Lazer::SongSelectStyle::drawCell;
++        const float u = loungeUnit(getSize());
++        drawLoungeHeader(getSize().x, getSize().y, u);
++        auto panel = [u](CBaseUIButton *button, Color color) {
++            const auto p = button->getPos(), size = button->getSize();
++            loungeRect(p.x, p.y, size.x, size.y, button->isMouseInside() ? Colors::scale(color, 1.2f) : color, 5*u);
++        };
++        panel(create_room_btn, Plum::action);
++        const auto p = create_room_btn->getPos();
++        const Color motif = rgba(0xFFFFFF, .08f);
++        stroke(p.x+149*u, p.y+28*u, 43*u, 2*u, -60, motif);
++        stroke(p.x+170*u, p.y+24*u, 34*u, 2*u, 60, motif);
++        centered(bold(), _("Create room"), p.x+90*u, p.y+27*u, 156*u, 11*u, Colors::WHITE);
++        if(chatToggle->isVisible()) {
++            panel(chatToggle, Plum::filter);
++            centered(semi(), chatExpanded ? "Hide #lobby" : "#lobby", chatToggle->getPos().x+47*u,
++                     chatToggle->getPos().y+14*u, 85*u, 10*u, chatExpanded ? Plum::pink : Colors::WHITE);
++        }
++        const auto sp = search->getPos();
++        const float sw = search->getSize().x, cy = sp.y+17*u;
++        loungeRect(sp.x-10*u, sp.y, sw+46*u, 34*u, Plum::background5, 5*u);
++        if(search->getText().empty() && !search->isActive())
++            drawCell(regular(), "type to search", sp.x+2*u, cy, sw, 15*u, rgb(0xAC98A4));
++        const float cx = sp.x+sw+15*u;
++        stroke(cx+7*u, cy+6*u, 10*u, 3*u, 45, Colors::WHITE);
++        loungeRect(cx-8*u, cy-9*u, 16*u, 16*u, Colors::WHITE, 8*u);
++        loungeRect(cx-5*u, cy-6*u, 10*u, 10*u, Plum::background5, 5*u);
++
++        panel(progress, Plum::filter);
++        const auto pp = progress->getPos();
++        drawCell(regular(), "Show in-progress rooms", pp.x+10*u, pp.y+26*u, 166*u, 11*u, Colors::WHITE);
++        loungeRect(pp.x+182*u, pp.y+18*u, 48*u, 16*u, showPlaying ? Plum::pink : Plum::background3, 8*u);
++        loungeRect(pp.x+(showPlaying ? 216 : 184)*u, pp.y+20*u, 12*u, 12*u, Colors::WHITE, 6*u);
++        auto dropdown = [&](CBaseUIButton *button, const char *label, const char *value) {
++            panel(button, Plum::filter);
++            const auto pos = button->getPos();
++            drawCell(regular(), label, pos.x+10*u, pos.y+16*u, 140*u, 10.5f*u, rgb(0xE5D8DF));
++            drawCell(regular(), value, pos.x+10*u, pos.y+35*u, 110*u, 12*u, Colors::WHITE);
++            stroke(pos.x+135*u, pos.y+35*u, 10*u, 3*u, 45, Colors::WHITE);
++            stroke(pos.x+141*u, pos.y+35*u, 10*u, 3*u, -45, Colors::WHITE);
++        };
++        dropdown(privacy, "Privacy setting", privacyNames[privacyIndex]);
++        dropdown(state, "State", stateNames[stateIndex]);
 +    }
 +    UIScreen::draw();
 +}
@@ -3065,25 +3385,130 @@ index 7a8ac2d798589d461d3ceefe42f8751e20e08b53..9f230030253a499432cbc366d3fff6cd
  void Lobby::onKeyDown(KeyboardEvent& key) {
      if(!this->bVisible) return;
  
-@@ -181,13 +232,23 @@ void Lobby::updateLayout(vec2 newResolution) {
+@@ -126,13 +255,54 @@ void Lobby::onKeyDown(KeyboardEvent& key) {
+         return;
+     }
  
+-    // XXX: search bar
++    if(ThemeManager::isLazer() && search->isActive()) search->onKeyDown(key);
+ }
+ 
+-void Lobby::onKeyUp(KeyboardEvent& /*key*/) {
+-    if(!this->bVisible) return;
++void Lobby::onKeyUp(KeyboardEvent &key) {
++    if(bVisible && ThemeManager::isLazer() && search->isActive()) search->onKeyUp(key);
++}
++
++void Lobby::tick() {
++    UIScreen::tick();
++    if(!bVisible || !ThemeManager::isLazer()) return;
++    auto *chat = ui->getChat();
++    // Global chat normally forces itself open in multiplayer, including after an overlay closes.
++    if(!chat->user_wants_chat && chat->isVisible()) chat->setVisible(false);
++    if(search->getText() != query || chatExpanded != chat->isVisible()) {
++        query = search->getText();
++        chatExpanded = chat->isVisible();
++        updateLayout(getSize());
++    }
++}
++
++void Lobby::onFilterClick(CBaseUIButton *button) {
++    if(button == progress) {
++        showPlaying = !showPlaying;
++        if(!showPlaying && stateIndex == 2) stateIndex = 0;
++    } else if(button == privacy) {
++        privacyIndex = (privacyIndex + 1) % 3;
++    } else if(button == state) {
++        stateIndex = (stateIndex + 1) % 3;
++        if(stateIndex == 2) showPlaying = true;
++    } else if(button == chatToggle) {
++        auto *chat = ui->getChat();
++        chat->user_wants_chat = !chatExpanded;
++        if(chatExpanded) chat->setVisible(false);
++        else chat->updateVisibility();
++        return;
++    }
++    updateLayout(getSize());
++}
+ 
+-    // XXX: search bar
++bool Lobby::matches(const Room &room) const {
++    if(!ThemeManager::isLazer()) return true;
++    if(room.in_progress && !showPlaying) return false;
++    if(privacyIndex && room.has_password != (privacyIndex == 2)) return false;
++    if(stateIndex && bool(room.in_progress) != (stateIndex == 2)) return false;
++    if(query.empty()) return true;
++    const auto needle = SString::to_lower(query);
++    return SString::to_lower(room.name).find(needle) != std::string::npos ||
++           SString::to_lower(room.map_name).find(needle) != std::string::npos;
+ }
+ 
+ void Lobby::onResolutionChange(vec2 newResolution) { this->updateLayout(newResolution); }
+@@ -170,24 +340,67 @@ CBaseUIContainer* Lobby::setVisible(bool visible) {
+         packet.write_string("#lobby");
+         BANCHO::Net::send_packet(packet);
+         this->rooms.clear();
++        joining.reset();
+     }
+ 
+-    ui->getChat()->updateVisibility();
++    if(visible && ThemeManager::isLazer()) {
++        auto *chat = ui->getChat();
++        chat->isVisibilityForced();
++        if(!chat->user_wants_chat) chat->setVisible(false);
++        else chat->updateVisibility();
++        chatExpanded = chat->isVisible();
++        updateLayout(getSize());
++    } else {
++        ui->getChat()->updateVisibility();
++    }
+     return this;
+ }
+ 
+ void Lobby::updateLayout(vec2 newResolution) {
+     this->setSize(newResolution);
+ 
++    const double previousScroll = list->getRelPosY();
      this->list->freeElements();
      const f32 chat_width = Chat::getSmallChatWidth(newResolution);
 -    this->list->setPos(chat_width, 0);
 -    this->list->setSize(newResolution.x - chat_width, newResolution.y);
 +    const bool isLazer = ThemeManager::isLazer();
-+    const f32 top_offset =
-+        isLazer ? (LazerToolbar::HEIGHT + Lazer::MultiplayerStyle::LOUNGE_HEADER_HEIGHT * Osu::getUIScale()) : 0.f;
-+    const float unit = Osu::getUIScale();
-+    const float bottom = isLazer && !Osu::isDiscordActivity() ? newResolution.y * .7f - 64.f * unit : newResolution.y;
-+    this->list->setPos(isLazer ? 0.f : chat_width, top_offset);
-+    this->list->setSize(isLazer ? newResolution.x : newResolution.x - chat_width, std::max(1.f, bottom - top_offset));
-+    this->list->setBackgroundColor(isLazer ? Lazer::MultiplayerStyle::loungeListBg() : rgba(0x000000, 0xdd));
-+    this->heading->setVisible(!isLazer);
++    const float u = Lazer::MultiplayerStyle::loungeUnit(newResolution);
++    const float top = LazerToolbar::HEIGHT;
++    const float listTop = isLazer ? top + 114*u : 0.f;
++    const float bottom = isLazer && chatExpanded ? newResolution.y * .7f - 64.f * Osu::getUIScale() : newResolution.y;
++    list->setPos(isLazer ? 0.f : chat_width, listTop);
++    list->setSize(isLazer ? newResolution.x : newResolution.x - chat_width, std::max(1.f, bottom - listTop));
++    list->setDrawBackground(!isLazer);
++    heading->setVisible(!isLazer);
++    search->setVisible(isLazer);
++    progress->setVisible(isLazer);
++    privacy->setVisible(isLazer);
++    state->setVisible(isLazer);
++    chatToggle->setVisible(isLazer && !Osu::isDiscordActivity());
++    if(isLazer) {
++        const float right = newResolution.x - 30*u;
++        const float sw = std::min(784*u, newResolution.x - 370*u);
++        search->setFont(Lazer::MultiplayerStyle::regular());
++        search->setPos(right - sw + 10*u, top + 8*u);
++        search->setSize(sw - 46*u, 34*u);
++        create_room_btn->setPos(30*u, top + 45*u);
++        create_room_btn->setSize(180*u, 53*u);
++        chatToggle->setPos(220*u, top + 58*u);
++        chatToggle->setSize(94*u, 28*u);
++        progress->setPos(right - 580*u, top + 50*u);
++        progress->setSize(240*u, 52*u);
++        privacy->setPos(right - 330*u, top + 50*u);
++        privacy->setSize(160*u, 52*u);
++        state->setPos(right - 160*u, top + 50*u);
++        state->setSize(160*u, 52*u);
++    }
  
      const i32 padding = static_cast<int>(20.f * Osu::getUIScale());
  
-     if(this->rooms.empty()) {
+-    if(this->rooms.empty()) {
++    if(std::none_of(rooms.begin(), rooms.end(), [this](const auto &room) { return matches(*room); })) {
          auto* noRoomsOpenElement = new CBaseUILabel(0.f, 0.f, 0.f, 0.f, {}, _("There are no matches available."));
 +        noRoomsOpenElement->setDrawFrame(!isLazer);
 +        noRoomsOpenElement->setDrawBackground(!isLazer);
@@ -3091,53 +3516,80 @@ index 7a8ac2d798589d461d3ceefe42f8751e20e08b53..9f230030253a499432cbc366d3fff6cd
          noRoomsOpenElement->setTextJustification(TEXT_JUSTIFICATION::CENTERED);
          noRoomsOpenElement->setSizeToContent(padding, padding);
          noRoomsOpenElement->setPos(this->list->getSize().x / 2 - noRoomsOpenElement->getSize().x / 2,
-@@ -200,10 +261,30 @@ void Lobby::updateLayout(vec2 newResolution) {
-     float free_ratio = 1.f - (heading_ratio + chat_ratio);
-     this->create_room_btn->onResized();
-     this->create_room_btn->setSizeToContent(padding, padding);
-+    this->create_room_btn->setColor(isLazer ? Lazer::MultiplayerStyle::accentGreen() : rgb(0x00d900));
-     this->create_room_btn->setPos(
-         std::round(chat_width / 2.f - this->create_room_btn->getSize().x / 2),
+@@ -195,15 +408,27 @@ void Lobby::updateLayout(vec2 newResolution) {
+         this->list->container.addBaseUIElement(noRoomsOpenElement);
+     }
+ 
+-    float heading_ratio = 70 / newResolution.y;
+-    float chat_ratio = 0.3;
+-    float free_ratio = 1.f - (heading_ratio + chat_ratio);
+-    this->create_room_btn->onResized();
+-    this->create_room_btn->setSizeToContent(padding, padding);
+-    this->create_room_btn->setPos(
+-        std::round(chat_width / 2.f - this->create_room_btn->getSize().x / 2),
 -        70 + std::round(newResolution.y * free_ratio / 2) - this->create_room_btn->getSize().y / 2);
--
-+        isLazer ? (top_offset + 20.f * Osu::getUIScale())
-+                : (70 + std::round(newResolution.y * free_ratio / 2) - this->create_room_btn->getSize().y / 2));
-+
 +    if(isLazer) {
-+        Lazer::MultiplayerStyle::tintButton(this->create_room_btn, Lazer::MultiplayerStyle::accentGreen());
-+        const auto size = this->create_room_btn->getSize();
-+        this->create_room_btn->setPos(newResolution.x - size.x - 24.f * unit,
-+                                     LazerToolbar::HEIGHT + (top_offset - LazerToolbar::HEIGHT - size.y) * .5f);
-+        const int columns = std::clamp(int(newResolution.x / (520.f * unit)), 1, 3);
-+        const float gap = 16.f * unit;
-+        const float width = (newResolution.x - gap * (columns + 1)) / columns;
-+        int index = 0;
-+        for(const auto &room : this->rooms) {
-+            auto *card = new RoomUIElement(this, *room, gap + (index % columns) * (width + gap),
-+                                            gap + (index / columns) * (114.f * unit + gap), width);
-+            this->list->container.addBaseUIElement(card);
-+            ++index;
++        const float width = newResolution.x * .765f;
++        float y = 5*u;
++        for(const auto &room : rooms) {
++            if(!matches(*room)) continue;
++            auto *card = new RoomUIElement(this, *room, (newResolution.x-width)/2, y, width);
++            list->container.addBaseUIElement(card);
++            y += 85*u;
 +        }
-+        this->list->setScrollSizeToContent();
++        list->setScrollSizeToContent();
++        const double limit = std::min(0., list->getSize().y - list->getScrollSize().y);
++        list->scrollToY((int)std::clamp(previousScroll, limit, 0.), false);
 +        return;
 +    }
+ 
++    const float free_ratio = 1.f - (70 / newResolution.y + 0.3f);
++    create_room_btn->onResized();
++    create_room_btn->setSizeToContent(padding, padding);
++    create_room_btn->setColor(rgb(0x00d900));
++    create_room_btn->setPos(std::round(chat_width / 2.f - create_room_btn->getSize().x / 2),
++                            70 + std::round(newResolution.y * free_ratio / 2) - create_room_btn->getSize().y / 2);
      const f32 room_margin = 20.f * Osu::getUIScale();
      f32 y = room_margin / 2.f;
      for(const auto& room : this->rooms) {
+@@ -219,6 +444,7 @@ void Lobby::updateLayout(vec2 newResolution) {
+ 
+ void Lobby::joinRoom(u32 id, std::string_view password) {
+     Packet packet;
++    if(ThemeManager::isLazer()) joining = id;
+     packet.id = OUTP_JOIN_ROOM;
+     packet.write<u32>(id);
+     packet.write_string(password);
+@@ -280,6 +506,6 @@ void Lobby::on_create_room_clicked() {
+ void Lobby::on_room_join_with_password(std::string_view password) { this->joinRoom(this->room_to_join, password); }
+ 
+ void Lobby::on_room_join_failed() {
+-    // Updating layout will reset is_loading to false
++    joining.reset();
+     this->updateLayout(this->getSize());
+ }
 diff --git a/src/App/Neomod/Lobby.h b/src/App/Neomod/Lobby.h
-index af56e20b15d91a22fb9409cb4a74e4105f465db5..07b5dedc3fd6fcec464f4e0e70db332034fc6950 100644
+index af56e20b15d91a22fb9409cb4a74e4105f465db5..29dd444f6a3264717fd19edcc91a1d21cdfd8fa3 100644
 --- a/src/App/Neomod/Lobby.h
 +++ b/src/App/Neomod/Lobby.h
-@@ -14,6 +14,7 @@
+@@ -12,8 +12,11 @@
+ #include "UIScreen.h"
+ 
  #include <memory>
++#include <optional>
  
  class CBaseUIButton;
 +class CBaseUILabel;
++class CBaseUITextbox;
  class Lobby;
  class UIButton;
  class Room;
-@@ -29,12 +30,14 @@ struct RoomUIElement : CBaseUIScrollView {
+@@ -27,14 +30,28 @@ struct RoomUIElement : CBaseUIScrollView {
+     Lobby* multi;
+     i32 room_id;
      bool has_password;
++    bool playing{};
++    std::string title, subtitle, players;
  
      void onRoomJoinButtonClick(CBaseUIButton* btn);
 +    void draw() override;
@@ -3146,12 +3598,22 @@ index af56e20b15d91a22fb9409cb4a74e4105f465db5..07b5dedc3fd6fcec464f4e0e70db3320
  class Lobby final : public UIScreen {
     public:
      Lobby();
++    void tick() override;
++    void onFilterClick(CBaseUIButton *button);
++    bool matches(const Room &room) const;
  
++    CBaseUITextbox *search{};
++    CBaseUIButton *progress{}, *privacy{}, *state{}, *chatToggle{};
++    std::string query;
++    bool showPlaying{true}, chatExpanded{};
++    int privacyIndex{}, stateIndex{};
++    std::optional<u32> joining;
++
 +    void draw() override;
      void onKeyDown(KeyboardEvent& e) override;
      void onKeyUp(KeyboardEvent& e) override;
      void onResolutionChange(vec2 newResolution) override;
-@@ -53,6 +56,7 @@ class Lobby final : public UIScreen {
+@@ -53,6 +70,7 @@ class Lobby final : public UIScreen {
      void on_room_join_failed();
  
      std::vector<std::unique_ptr<Room>> rooms;
@@ -3160,7 +3622,7 @@ index af56e20b15d91a22fb9409cb4a74e4105f465db5..07b5dedc3fd6fcec464f4e0e70db3320
      CBaseUIScrollView* list;
      i32 room_to_join{0};
 diff --git a/src/App/Neomod/MainMenu.cpp b/src/App/Neomod/MainMenu.cpp
-index 6a65d7d..e1f8573 100644
+index 6a65d7d..57fd5ab 100644
 --- a/src/App/Neomod/MainMenu.cpp
 +++ b/src/App/Neomod/MainMenu.cpp
 @@ -1,5 +1,6 @@
@@ -3262,7 +3724,7 @@ index 6a65d7d..e1f8573 100644
 -        this->versionButton->setTextColor(rgb(255, 220, 220))->setText(versionString);
 -    } else {
 -        static std::string versionString = tformat("Version {:.2f}", cv::version.getFloat());
-+            tformat("DesgracadaoOsu! 0.0.6 beta ({:s})", cv::build_timestamp.getString());
++            tformat("DesgracadaoOsu! 0.0.7 beta ({:s})", cv::build_timestamp.getString());
          this->versionButton->setTextColor(rgb(255, 255, 255))->setText(versionString);
      }
  
@@ -6569,7 +7031,7 @@ index 366240168ff26c5abf9c821ae39e4684b70bfe86..f18aa8ad3c3aaf4a7b34e9bd68972421
          }
  
 diff --git a/src/App/Neomod/RoomScreen.cpp b/src/App/Neomod/RoomScreen.cpp
-index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290c3e59027 100644
+index f9aa6c9..fa22457 100644
 --- a/src/App/Neomod/RoomScreen.cpp
 +++ b/src/App/Neomod/RoomScreen.cpp
 @@ -1,5 +1,7 @@
@@ -6580,7 +7042,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
  #include "Algorithms.h"
  
  #include <cmath>
-@@ -61,6 +63,7 @@
+@@ -61,9 +63,74 @@
  #include "UIIconButton.h"
  #include "UIUserContextMenu.h"
  #include "DatabaseBeatmap.h"
@@ -6588,7 +7050,74 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
  
  using namespace flags::operators;
  
-@@ -120,6 +123,7 @@ void UIModList::draw() {
++namespace {
++class RoomFreemod final : public UICheckbox {
++   public:
++    using UICheckbox::UICheckbox;
++    void draw() override {
++        if(!ThemeManager::isLazer()) return UICheckbox::draw();
++        if(!isVisible() || !isVisibleOnScreen()) return;
++        using namespace Lazer::MultiplayerStyle;
++        const auto p = getPos(), s = getSize();
++        const float u = s.y / 32.f, x = p.x + s.x - 52*u;
++        Lazer::SongSelectStyle::drawCell(semi(),sText,p.x+4*u,p.y+16*u,s.x-62*u,12*u,Colors::WHITE);
++        loungeRect(x,p.y+8*u,48*u,16*u,isChecked() ? Plum::pink : rgb(0xAA98A3),8*u);
++        if(!isChecked()) loungeRect(x+u,p.y+9*u,46*u,14*u,Plum::background4,7*u);
++        loungeRect(x+(isChecked() ? 34 : 2)*u,p.y+10*u,12*u,12*u,Colors::WHITE,6*u);
++    }
++};
++
++class RoomNameInput final : public CBaseUITextbox {
++   public:
++    using CBaseUITextbox::CBaseUITextbox;
++    void draw() override {
++        if(!isVisible() || !isVisibleOnScreen()) return;
++        using namespace Lazer::MultiplayerStyle;
++        const bool lazer = ThemeManager::isLazer();
++        setDrawFrame(!lazer);
++        setDrawBackground(!lazer);
++        iTextOffsetX = -1;
++        if(lazer) {
++            const auto p = getPos(), s = getSize();
++            const float u = s.y / 36.f, edge = isActive() ? u : 0.f;
++            iTextOffsetX = (int)std::round(10*u);
++            if(isActive()) loungeRect(p.x,p.y,s.x,s.y,rgb(0xAD7894),5*u);
++            loungeRect(p.x+edge,p.y+edge,s.x-2*edge,s.y-2*edge,Plum::background6,5*u-edge);
++            if(!isActive()) {
++                Lazer::SongSelectStyle::drawCell(regular(), getText(), p.x + 10*u, p.y + s.y * 0.5f,
++                                                 std::max(1.f, s.x - 20*u), 13.f * u, Colors::WHITE);
++                return;
++            }
++        }
++        CBaseUITextbox::draw();
++    }
++};
++
++class RoomPauseButton final : public PauseButton {
++   public:
++    using PauseButton::PauseButton;
++    void draw() override {
++        if(!ThemeManager::isLazer()) return PauseButton::draw();
++        if(!isVisible() || !isVisibleOnScreen()) return;
++        using namespace Lazer::MultiplayerStyle;
++        const auto p = getPos(), s = getSize();
++        const float u = s.y / 40.f;
++        loungeRect(p.x,p.y,s.x,s.y,isMouseInside() ? rgb(0x3F5220) : Plum::background4,5*u);
++        if(!isPlaying()) {
++            setIconHeight(.4f);
++            PauseButton::draw();
++            setIconHeight(.8f);
++            return;
++        }
++        for(float dx : {13.f,22.f}) loungeRect(p.x+dx*u,p.y+12*u,5*u,16*u,Colors::WHITE,2*u);
++    }
++};
++}  // namespace
++
+ // pointers-to-members MSVC shenanigans
+ // see https://learn.microsoft.com/en-us/cpp/preprocessor/pointers-to-members?view=msvc-170
+ 
+@@ -120,6 +187,7 @@ void UIModList::draw() {
          float scaling_factor = target_height / mod_icon.getSize().y;
          float target_width = mod_icon.getSize().x * scaling_factor;
  
@@ -6596,7 +7125,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
          vec2 fixed_pos = mod_pos;
          fixed_pos.x += (target_width / 2);
          fixed_pos.y += (target_height / 2);
-@@ -173,7 +177,7 @@ bool UIModList::isVisible() { return this->bVisible && this->mods != Replay::Mod
+@@ -173,7 +241,7 @@ bool UIModList::isVisible() { return this->bVisible && this->mods != Replay::Mod
      do {                                                         \
          (element)->onResized();                                  \
          (element)->setSizeToContent(x_padding, y_padding);       \
@@ -6605,57 +7134,74 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
          this->settings->container.addBaseUIElement(element);     \
          settings_y += (element)->getSize().y;                    \
      } while(0)
-@@ -207,23 +211,23 @@ RoomScreen::RoomScreen() : UIScreen() {
-     this->room_name_ipt = new CBaseUITextbox(0, 0, this->settings->getSize().x, 40, "");
+@@ -189,7 +257,7 @@ RoomScreen::RoomScreen() : UIScreen() {
+     this->font = engine->getDefaultFont();
+     this->lfont = osu->getSubTitleFont();
+ 
+-    this->pauseButton = new PauseButton("pause_btn");
++    this->pauseButton = new RoomPauseButton("pause_btn");
+     this->pauseButton->setIconHeight(0.8f);
+     this->addBaseUIElement(this->pauseButton);
+ 
+@@ -204,26 +272,26 @@ RoomScreen::RoomScreen() : UIScreen() {
+     INIT_LABEL(this->host, _("Host: None"), false);  // XXX: make it an UIUserLabel
+ 
+     INIT_LABEL(this->room_name_iptl, _("Room name"), false);
+-    this->room_name_ipt = new CBaseUITextbox(0, 0, this->settings->getSize().x, 40, "");
++    this->room_name_ipt = new RoomNameInput(0, 0, this->settings->getSize().x, 40, "");
      this->room_name_ipt->setText(_("Multiplayer room"));
  
 -    this->change_password_btn = new UIButton(0, 0, 0, 0, "change_password_btn", _("Change password"));
-+    this->change_password_btn = new Lazer::MultiplayerStyle::MatchButton(0, 0, 0, 0, "change_password_btn", _("Change password"));
++    this->change_password_btn = new Lazer::MultiplayerStyle::RoomButton(0, 0, 0, 0, "change_password_btn", _("Change password"));
      this->change_password_btn->setColor(rgb(0x0c7c99));
      this->change_password_btn->setUseDefaultSkin();
      this->change_password_btn->setClickCallback(SA::MakeDelegate<&RoomScreen::onChangePasswordClicked>(this));
  
      INIT_LABEL(this->win_condition, _("Win condition: Score"), false);
 -    this->change_win_condition_btn = new UIButton(0, 0, 0, 0, "change_win_condition_btn", _("Win condition: Score"));
-+    this->change_win_condition_btn = new Lazer::MultiplayerStyle::MatchButton(0, 0, 0, 0, "change_win_condition_btn", _("Win condition: Score"));
++    this->change_win_condition_btn = new Lazer::MultiplayerStyle::RoomButton(0, 0, 0, 0, "change_win_condition_btn", _("Win condition: Score"));
      this->change_win_condition_btn->setColor(rgb(0x00d900));
      this->change_win_condition_btn->setUseDefaultSkin();
      this->change_win_condition_btn->setClickCallback(SA::MakeDelegate<&RoomScreen::onChangeWinConditionClicked>(this));
  
      INIT_LABEL(map_label, _("Beatmap"), true);
 -    this->select_map_btn = new UIButton(0, 0, 0, 0, "select_map_btn", _("Select map"));
-+    this->select_map_btn = new Lazer::MultiplayerStyle::MatchButton(0, 0, 0, 0, "select_map_btn", _("Select map"));
++    this->select_map_btn = new Lazer::MultiplayerStyle::RoomButton(0, 0, 0, 0, "select_map_btn", _("Select map"));
      this->select_map_btn->setColor(rgb(0x0c7c99));
      this->select_map_btn->setUseDefaultSkin();
      this->select_map_btn->setClickCallback(SA::MakeDelegate<&RoomScreen::onSelectMapClicked>(this));
 -    this->online_maps_btn = new UIButton(0, 0, 0, 0, "online_maps_btn", _("Download maps"));
-+    this->online_maps_btn = new Lazer::MultiplayerStyle::MatchButton(0, 0, 0, 0, "online_maps_btn", _("Download maps"));
++    this->online_maps_btn = new Lazer::MultiplayerStyle::RoomButton(0, 0, 0, 0, "online_maps_btn", _("Download maps"));
      this->online_maps_btn->setColor(rgb(0x0c7c99));
      this->online_maps_btn->setUseDefaultSkin();
      this->online_maps_btn->setClickCallback(SA::MakeDelegate<&RoomScreen::onDownloadMapsClicked>(this));
-@@ -233,7 +237,7 @@ RoomScreen::RoomScreen() : UIScreen() {
+@@ -233,18 +301,18 @@ RoomScreen::RoomScreen() : UIScreen() {
      INIT_LABEL(this->map_diff_info, "", false);
  
      INIT_LABEL(mods_label, _("Mods"), true);
 -    this->select_mods_btn = new UIButton(0, 0, 0, 0, "select_mods_btn", _("Select mods [F1]"));
-+    this->select_mods_btn = new Lazer::MultiplayerStyle::MatchButton(0, 0, 0, 0, "select_mods_btn", _("Select mods [F1]"));
++    this->select_mods_btn = new Lazer::MultiplayerStyle::RoomButton(0, 0, 0, 0, "select_mods_btn", _("Select mods [F1]"));
      this->select_mods_btn->setColor(rgb(0x0c7c99));
      this->select_mods_btn->setUseDefaultSkin();
      this->select_mods_btn->setClickCallback(SA::MakeDelegate<&RoomScreen::onSelectModsClicked>(this));
-@@ -244,7 +248,7 @@ RoomScreen::RoomScreen() : UIScreen() {
+-    this->freemod = new UICheckbox(0, 0, 0, 0, "allow_freemod", _("Freemod"));
++    this->freemod = new RoomFreemod(0, 0, 0, 0, "allow_freemod", _("Freemod"));
+     this->freemod->setDrawFrame(false);
+     this->freemod->setDrawBackground(false);
+     this->freemod->setChangeCallback(SA::MakeDelegate<&RoomScreen::onFreemodCheckboxChanged>(this));
      this->mods = new UIModList();
      INIT_LABEL(this->no_mods_selected, _("No mods selected."), false);
  
 -    this->ready_btn = new UIButton(0, 0, 0, 0, "start_game_btn", _("Start game"));
-+    this->ready_btn = new Lazer::MultiplayerStyle::MatchButton(0, 0, 0, 0, "start_game_btn", _("Start game"));
++    this->ready_btn = new Lazer::MultiplayerStyle::RoomButton(0, 0, 0, 0, "start_game_btn", _("Start game"));
      this->ready_btn->setColor(rgb(0x00d900));
      this->ready_btn->setUseDefaultSkin();
      this->ready_btn->setClickCallback(SA::MakeDelegate<&RoomScreen::onReadyButtonClick>(this));
-@@ -264,6 +268,12 @@ RoomScreen::RoomScreen() : UIScreen() {
+@@ -264,8 +332,18 @@ RoomScreen::RoomScreen() : UIScreen() {
      this->slotlist->setHorizontalScrolling(false);
      this->addBaseUIElement(this->slotlist);
  
-+    this->invite_players_btn = new UIButton(0, 0, 0, 0, "invite_players_btn", _("Invite players"));
++    this->invite_players_btn = new Lazer::MultiplayerStyle::RoomButton(0, 0, 0, 0, "invite_players_btn", _("Invite players"));
 +    this->invite_players_btn->setColor(rgb(0x0c7c99));
 +    this->invite_players_btn->setUseDefaultSkin();
 +    this->invite_players_btn->setClickCallback(SA::MakeDelegate<&RoomScreen::onInvitePlayersClicked>(this));
@@ -6663,82 +7209,238 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
 +
      this->addBaseUIElement(this->ready_btn);
  
++    roomSettingsButton = new Lazer::MultiplayerStyle::RoomButton(0, 0, 0, 0, "room_settings_toggle", "");
++    roomSettingsButton->setClickCallback(SA::MakeDelegate<&RoomScreen::toggleRoomSettings>(this));
++    addBaseUIElement(roomSettingsButton);
++
      this->contextMenu = new UIContextMenu(50, 50, 150, 0, "", this->settings);
-@@ -317,9 +327,31 @@ void RoomScreen::draw() {
+     this->addBaseUIElement(this->contextMenu);
+ 
+@@ -317,6 +395,12 @@ void RoomScreen::draw() {
          this->updateMapInfo();
      }
  
 +    if(ThemeManager::isLazer()) {
-+        // The selected map and star calculation can change between layout passes.
-+        const float width = std::max(1.f, this->settings->getSize().x - 48.f * Osu::getUIScale());
-+        if(!this->ready_btn->is_loading) this->map_title->setText(BanchoState::room.map_name);
-+        for(auto *line : {this->map_title, this->map_song_info, this->map_diff_info}) {
-+            const float natural = line->getFont()->getStringWidth(line->getText());
-+            const float scale = std::min(line == this->map_title ? 1.f : .9f, width / std::max(1.f, natural));
-+            if(scale < .72f) line->setText(line->getFont()->ellipsize(std::string(line->getText()), width / .72f));
-+            line->setScale(std::max(.72f, scale));
-+            line->setSizeX(width);
-+        }
++        drawLazerRoom();
++        UIScreen::draw();
++        return;
 +    }
 +
      // XXX: Add convar for toggling room backgrounds
      osu->getBackgroundImageHandler()->draw(osu->getMapInterface()->getBeatmap());
  
-+    if(ThemeManager::isLazer()) {
-+        g->setColor(rgba(0x10131D, .74f));
-+        g->fillRectf(0, 0, this->getSize().x, this->getSize().y);
-+        const auto playerListPos = this->slotlist->getPos();
-+        const float unit = Osu::getUIScale();
-+        g->setColor(Lazer::MultiplayerStyle::dividerColor());
-+        g->fillRectf(playerListPos.x, playerListPos.y - 5.f * unit, this->slotlist->getSize().x, unit);
-+    }
-+
-     // the panel background goes on under the ready button
-     const f32 settings_bottom = this->settings->getPos().y + this->settings->getSize().y;
-     g->setColor(this->settings->getBackgroundColor());
-@@ -327,6 +359,13 @@ void RoomScreen::draw() {
-                 this->getSize().y - settings_bottom);
- 
+@@ -329,6 +413,79 @@ void RoomScreen::draw() {
      UIScreen::draw();
-+
-+    if(ThemeManager::isLazer()) {
-+        Lazer::MultiplayerStyle::drawMatchHeader(
-+            this->getSize().x, this->getSize().y, Osu::getUIScale(), BanchoState::room.name,
-+            fmt::format("{}    /    {} of {} ready", BanchoState::room.is_host() ? "Host" : "Participant",
-+                        BanchoState::room.nb_ready(), BanchoState::room.nb_players));
-+    }
  }
  
++void RoomScreen::toggleRoomSettings() {
++    if(!ThemeManager::isLazer() || !BanchoState::room.is_host()) return;
++    roomSettingsOpen = !roomSettingsOpen;
++    contextMenu->setVisible2(false);
++    updateSettingsLayout(getSize());
++}
++
++void RoomScreen::drawLazerRoom() {
++    using namespace Lazer::MultiplayerStyle;
++    using Lazer::SongSelectStyle::drawCell;
++    const auto size = getSize();
++    const RoomLayout l(size);
++    const float u = l.u, w = size.x, h = size.y;
++    const auto &room = BanchoState::room;
++    // The legacy protocol counts all unlocked slots, including occupied ones.
++    // The extended protocol reports the player count here when capacity is unknown.
++    const auto count = room.nb_open_slots > room.nb_players ? fmt::format("{} / {}", room.nb_players, room.nb_open_slots)
++                                          : fmt::format("{}", room.nb_players);
++    drawLoungeHeader(w,h,u,"Room");
++    const auto *selected = osu->getMapInterface()->getBeatmap();
++    const auto *art = selected && !room.map_md5.empty() && selected->getMD5() == room.map_md5
++                          ? osu->getBackgroundImageHandler()->getLoadBackgroundImage(selected,false,false) : nullptr;
++    const auto artwork = [&](float x, float y, float width, float height) {
++        loungeRect(x,y,width,height,Plum::background4,10*u);
++        if(art && art->isReady() && art->getWidth() && art->getHeight()) {
++            Lazer::SongSelectStyle::drawCarouselArtwork(x,y,width,height,10*u,0.f,art,false,false);
++            loungeRect(x,y,width,height,rgba(0x150F14,.46f),10*u);
++        }
++    };
++    artwork(30*u,l.banner,w-60*u,80*u);
++    const auto pill = [&](float x,float y,std::string_view text,Color bg,Color fg) {
++        const float width = textWidth(semi(),text,9*u)+20*u;
++        loungeRect(x,y,width,15*u,bg,8*u);
++        centered(semi(),text,x+width/2,y+7.5f*u,width,9*u,fg);
++        return x+width+5*u;
++    };
++    const float x = 50*u, y = l.banner;
++    pill(x,y+5*u,room.in_progress ? "Playing" : room.has_password ? "Open (Private)" : "Open",
++         room.in_progress ? Plum::playing : room.has_password ? Plum::locked : Plum::open,
++         room.in_progress || room.has_password ? Colors::WHITE : Colors::BLACK);
++    drawCell(bold(),room.name,x,y+32*u,w-370*u,14*u,Colors::WHITE);
++    const auto title = ready_btn->is_loading ? std::string(map_title->getText()) : room.map_name;
++    drawCell(regular(),ready_btn->is_loading ? title : "Currently playing " + title,x,y+48*u,w-370*u,10*u,Plum::open);
++    float next = pill(x,y+60*u,win_condition->getText(),Plum::background6,Colors::WHITE);
++    if(room.freemods) next = pill(next,y+60*u,"Freemod",Plum::background6,Colors::WHITE);
++    if(room.has_password) pill(next,y+60*u,"Password protected",Plum::background6,Colors::WHITE);
++    pill(w-(room.is_host()? 285 : 135)*u,y+32*u,count+" players",Plum::background5,Colors::WHITE);
++    loungeRect(30*u,l.panel,w-60*u,l.bottom-l.panel,Plum::background5,10*u);
++    for(int i=0;i<3;++i) {
++        if(i==2 && Osu::isDiscordActivity()) continue;
++        const float left = l.x(i)+5*u;
++        const auto label = i==0 ? "Participants" : i==1 ? (roomSettingsOpen ? "Room settings" : "Beatmap") : "Chat";
++        drawCell(semi(),label,left,l.panel+28*u,l.width-10*u,12*u,Colors::WHITE);
++        if(i==0) drawCell(semi(),"("+count+")",left+textWidth(semi(),label,12*u)+5*u,l.panel+28*u,l.width/2,12*u,Plum::pink);
++        loungeRect(left,l.panel+38*u,28*u,1.5f*u,Plum::pink,u*.75f);
++    }
++    if(!roomSettingsOpen) {
++        const float left = l.x(1), top = l.content+(room.is_host()? 40 : 0)*u+(float)settings->getRelPosY();
++        g->pushClipRect(McRect(l.x(1),l.content,l.width,l.height));
++        artwork(left,top,l.width,88*u);
++        const auto line = [&](std::string_view text,float dy,float height,Color color) {
++            drawCell(semi(),text,left+10*u,top+dy*u,l.width-20*u,height*u,color);
++        };
++        line(title,20,13,Colors::WHITE);
++        if(!ready_btn->is_loading) {
++            line(map_song_info->getText(),45,10,Plum::open);
++            line(map_diff_info->getText(),66,10,Colors::WHITE);
++        } else if(!room.map_name.empty()) line(room.map_name,48,11,Colors::WHITE);
++        g->popClipRect();
++    }
++    loungeRect(0,h-62*u,w,62*u,rgb(0x28242E),0);
++}
++
  void RoomScreen::tick() {
-@@ -424,12 +463,24 @@ CBaseUIContainer *RoomScreen::setVisible(bool visible) {
+     UIScreen::tick();
+ 
+@@ -424,12 +581,127 @@ CBaseUIContainer *RoomScreen::setVisible(bool visible) {
  void RoomScreen::updateSettingsLayout(vec2 newResolution) {
      const f32 button_padding = 10.f * Osu::getUIScale();
      const bool is_host = BanchoState::room.is_host();
 -    int settings_y = 10.f * Osu::getUIScale();
-+    const float inset = (ThemeManager::isLazer() ? 24.f : 10.f) * Osu::getUIScale();
++    const float inset = 10.f * Osu::getUIScale();
 +    for(auto *line : {this->map_title, this->map_song_info, this->map_diff_info}) line->setScale(1.f);
 +    float settings_y = inset;
  
      const f32 chat_width = Chat::getSmallChatWidth(newResolution);
 +    const bool isLazer = ThemeManager::isLazer();
-+    const f32 top_offset =
-+        isLazer ? (LazerToolbar::HEIGHT + Lazer::MultiplayerStyle::MATCH_HEADER_HEIGHT * Osu::getUIScale()) : 0.f;
++    constexpr float top_offset = 0.f;
      this->settings->invalidate();
 -    this->settings->setPos(chat_width, 0);
 -    this->settings->setSize(newResolution.x - chat_width, newResolution.y);
++    // Win condition
++    if(BanchoState::room.win_condition == WinCondition::SCOREV1) {
++        this->win_condition->setText(_("Win condition: Score"));
++    } else if(BanchoState::room.win_condition == WinCondition::ACCURACY) {
++        this->win_condition->setText(_("Win condition: Accuracy"));
++    } else if(BanchoState::room.win_condition == WinCondition::CURRENT_COMBO) {
++        this->win_condition->setText(_("Win condition: Combo"));
++    } else if(BanchoState::room.win_condition == WinCondition::SCOREV2) {
++        this->win_condition->setText(_("Win condition: ScoreV2"));
++    } else if(BanchoState::room.win_condition == WinCondition::PP) {
++        this->win_condition->setText(_("Win condition: pp"));
++    } else {
++        this->win_condition->setText(_("Win condition: ???"));
++    }
++    // Ready button
++    const u32 nb_ready = BanchoState::room.nb_ready();
++    bool is_ready = false;
++    for(auto &slot : BanchoState::room.slots) {
++        if(slot.has_player() && slot.is_ready() && slot.player_id == BanchoState::get_uid()) {
++            is_ready = true;
++        }
++    }
++    if(is_host && is_ready) {
++        const std::string force_start_str =
++            BanchoState::room.all_players_ready()
++                ? std::string{_("Start game")}
++                : tformat("Force start ({:d}/{:d})", nb_ready, BanchoState::room.nb_players);
++        this->ready_btn->setText(force_start_str);
++        this->ready_btn->setColor(rgb(0x00d900));
++    } else {
++        this->ready_btn->setText(is_ready ? _("Not ready") : _("Ready!"));
++        this->ready_btn->setColor(is_ready ? rgb(0xd90000) : rgb(0x00d900));
++    }
++
++    roomSettingsButton->setVisible(isLazer && is_host);
++    player_list_label->setVisible(!isLazer);
++    settings->setDrawBackground(!isLazer);
++    if(!is_host || !isLazer) roomSettingsOpen = false;
++    if(isLazer) {
++        using namespace Lazer::MultiplayerStyle;
++        const RoomLayout l(newResolution);
++        const float u = l.u, w = l.width, cy = newResolution.y-51*u;
++        settings->setDrawFrame(false);
++        settings->setPos(l.x(1),l.content);
++        settings->setSize(w,l.height);
++        const auto place = [](CBaseUIElement *item,float x,float y,float width,float height) {
++            item->setPos(x,y);
++            item->setSize(width,height);
++        };
++        const auto add = [&](CBaseUIElement *item,float y,float height) {
++            place(item,0,y*u,w,height*u);
++            settings->container.addBaseUIElement(item);
++        };
++        roomSettingsButton->setText(roomSettingsOpen ? _("Done") : _("Change settings"));
++        place(roomSettingsButton,newResolution.x-184*u,l.banner+20*u,142*u,40*u);
++        tintButton(roomSettingsButton,Plum::action);
++        if(roomSettingsOpen) {
++            room_name_iptl->setScale(10.5f*u/std::max(1.f,(float)room_name_iptl->getFont()->getHeight()));
++            add(room_name_iptl,0,25);
++            add(room_name_ipt,30,36);
++            add(change_password_btn,78,34);
++            change_win_condition_btn->setText(std::string(win_condition->getText()));
++            add(change_win_condition_btn,122,34);
++            freemod->setChecked(BanchoState::room.freemods);
++            add(freemod,170,32);
++            tintButton(change_password_btn,Plum::action);
++            tintButton(change_win_condition_btn,Plum::action);
++        } else {
++            float row = 98;
++            if(is_host) {
++                add(select_map_btn,0,30);
++                tintButton(select_map_btn,Plum::action);
++                add(online_maps_btn,138,32);
++                tintButton(online_maps_btn,Plum::background3);
++                row = 180;
++            }
++            if(is_host || BanchoState::room.freemods) {
++                add(select_mods_btn,row,32);
++                tintButton(select_mods_btn,Plum::action);
++                row += 42;
++            }
++            if(BanchoState::room.mods != Replay::Mods{}) {
++                mods->setMods(BanchoState::room.mods);
++                add(mods,row,42);
++            } else {
++                no_mods_selected->setScale(11*u/no_mods_selected->getFont()->getHeight());
++                add(no_mods_selected,row,30);
++            }
++        }
++        settings->setScrollSizeToContent();
++        const bool needsScroll = settings->getScrollSize().y > l.height + 1.0;
++        if(!needsScroll) {
++            settings->setVerticalScrolling(true);
++            settings->scrollToY(1, false);
++        }
++        settings->setVerticalScrolling(needsScroll);
++        settings->setBlockScrolling(!needsScroll);
++        const float left = newResolution.x/2-311*u;
++        place(invite_players_btn,left,cy,200*u,40*u);
++        place(ready_btn,left+206*u,cy,370*u,40*u);
++        place(pauseButton,left+582*u,cy,40*u,40*u);
++        tintButton(invite_players_btn,Plum::spectate);
++        tintButton(ready_btn,is_ready && !is_host ? rgb(0xA33E59) : Plum::ready);
++        return;
++    }
++    no_mods_selected->setScale(1.f);
++    room_name_iptl->setScale(1.f);
++    settings->setVerticalScrolling(true);
++    settings->setBlockScrolling(false);
 +    this->settings->setPos(chat_width, top_offset);
 +    this->settings->setSize(newResolution.x - chat_width, newResolution.y - top_offset);
-+    this->settings->setDrawFrame(!isLazer);
-+    if(isLazer) {
-+        this->settings->setBackgroundColor(Lazer::MultiplayerStyle::matchPanelBg());
-+        this->ready_btn->setColor(Lazer::MultiplayerStyle::accentGreen());
-+    } else {
-+        this->settings->setBackgroundColor(rgba(0x000000, 0xdd));
-+    }
++    this->settings->setDrawFrame(true);
++    this->settings->setBackgroundColor(rgba(0x000000, 0xdd));
  
      // buttons go right of their label and wrap below it when the panel is too narrow
      const auto add_buttons = [&](CBaseUILabel *label, std::initializer_list<UIButton *> buttons) {
-@@ -442,8 +493,8 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
+@@ -442,8 +714,8 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
          for(auto *button : buttons) {
              button->onResized();
              button->setSizeToContent(button_padding, button_padding);
@@ -6749,24 +7451,22 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
                  row_y = settings_y;
                  row_height = button->getSize().y;
                  settings_y += row_height + button_padding / 2.f;
-@@ -455,7 +506,15 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
-     };
+@@ -456,6 +728,14 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
  
      // Room name (title)
--    this->room_name->setText(BanchoState::room.name);
-+    this->room_name->setText(isLazer ? std::string(_("Match settings")) : BanchoState::room.name);
+     this->room_name->setText(BanchoState::room.name);
 +    for(auto *section : {this->room_name, map_label, mods_label}) {
-+        section->setTextColor(isLazer ? Lazer::MultiplayerStyle::accentBlue() : Colors::WHITE);
-+        section->setScale(isLazer ? .85f : 1.f);
++        section->setTextColor(Colors::WHITE);
++        section->setScale(1.f);
 +    }
 +    for(auto *detail : {this->map_song_info, this->map_diff_info, this->win_condition, this->host}) {
-+        detail->setTextColor(isLazer ? rgb(0xBDC6D9) : Colors::WHITE);
-+        detail->setScale(isLazer ? .9f : 1.f);
++        detail->setTextColor(Colors::WHITE);
++        detail->setScale(1.f);
 +    }
      this->room_name->setSizeToContent();
      ADD_ELEMENT(this->room_name);
      if(is_host) {
-@@ -463,20 +522,24 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
+@@ -463,38 +743,28 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
      }
  
      // Host name
@@ -6799,16 +7499,53 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
          ADD_ELEMENT(this->room_name_ipt);
          PAD(10.f);
      }
-@@ -529,7 +592,7 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
+ 
+-    // Win condition
+-    if(BanchoState::room.win_condition == WinCondition::SCOREV1) {
+-        this->win_condition->setText(_("Win condition: Score"));
+-    } else if(BanchoState::room.win_condition == WinCondition::ACCURACY) {
+-        this->win_condition->setText(_("Win condition: Accuracy"));
+-    } else if(BanchoState::room.win_condition == WinCondition::CURRENT_COMBO) {
+-        this->win_condition->setText(_("Win condition: Combo"));
+-    } else if(BanchoState::room.win_condition == WinCondition::SCOREV2) {
+-        this->win_condition->setText(_("Win condition: ScoreV2"));
+-    } else if(BanchoState::room.win_condition == WinCondition::PP) {
+-        this->win_condition->setText(_("Win condition: pp"));
+-    } else {
+-        this->win_condition->setText(_("Win condition: ???"));
+-    }
+     if(is_host) {
+         this->change_win_condition_btn->setText(std::string{this->win_condition->getText()});
+         this->change_win_condition_btn->setSizeToContent(button_padding, button_padding);
+@@ -529,37 +799,17 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
          ADD_ELEMENT(this->no_mods_selected);
      } else {
          this->mods->setMods(BanchoState::room.mods);
 -        this->mods->setSize(this->settings->getSize().x - 20.f * Osu::getUIScale(), 90.f * Osu::getUIScale());
-+        this->mods->setSize(this->settings->getSize().x - 2.f * inset, (isLazer ? 52.f : 90.f) * Osu::getUIScale());
++        this->mods->setSize(this->settings->getSize().x - 2.f * inset, 90.f * Osu::getUIScale());
          ADD_ELEMENT(this->mods);
      }
  
-@@ -556,10 +619,14 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
+-    // Ready button
+-    const u32 nb_ready = BanchoState::room.nb_ready();
+-    bool is_ready = false;
+-    for(auto &slot : BanchoState::room.slots) {
+-        if(slot.has_player() && slot.is_ready() && slot.player_id == BanchoState::get_uid()) {
+-            is_ready = true;
+-        }
+-    }
+-    if(is_host && is_ready) {
+-        const std::string force_start_str =
+-            BanchoState::room.all_players_ready()
+-                ? std::string{_("Start game")}
+-                : tformat("Force start ({:d}/{:d})", nb_ready, BanchoState::room.nb_players);
+-        this->ready_btn->setText(force_start_str);
+-        this->ready_btn->setColor(rgb(0x00d900));
+-    } else {
+-        this->ready_btn->setText(is_ready ? _("Not ready") : _("Ready!"));
+-        this->ready_btn->setColor(is_ready ? rgb(0xd90000) : rgb(0x00d900));
+-    }
+-
      // the ready button stays at the bottom of the panel and the settings scroll above it
      this->ready_btn->onResized();
      this->ready_btn->setSizeToContent(button_padding, button_padding * 1.5f);
@@ -6816,39 +7553,48 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
 -    this->ready_btn->setPos(this->settings->getPos().x + button_padding,
 -                            newResolution.y - button_padding - this->ready_btn->getSize().y);
 -    this->settings->setSize(this->settings->getSize().x, this->ready_btn->getPos().y - button_padding);
-+    if(isLazer) {
-+        Lazer::MultiplayerStyle::tintButton(this->ready_btn, is_ready && !is_host ? rgb(0xA33E59) : rgb(0x218365));
-+    }
-+    this->ready_btn->setSize(this->settings->getSize().x - 2.f * inset,
-+                             isLazer ? 54.f * Osu::getUIScale() : this->ready_btn->getSize().y);
++    this->ready_btn->setSize(this->settings->getSize().x - 2.f * inset, this->ready_btn->getSize().y);
 +    this->ready_btn->setPos(this->settings->getPos().x + inset,
 +                            newResolution.y - inset - this->ready_btn->getSize().y);
 +    this->settings->setSize(this->settings->getSize().x, this->ready_btn->getPos().y - top_offset - button_padding);
      this->settings->setScrollSizeToContent();
  }
  
-@@ -574,39 +641,118 @@ void RoomScreen::updateMapInfo() {
+@@ -574,39 +824,133 @@ void RoomScreen::updateMapInfo() {
      update(this->map_diff_info, InfoLabel::buildDiffInfoString());
  }
  
 +namespace {
 +class RoomPlayerCard final : public CBaseUILabel {
 +   public:
-+    RoomPlayerCard(float x, float y, float w, float h, int state, std::string caption)
-+        : CBaseUILabel(x, y, w, h, {}, std::move(caption)), state(state) { bClickThroughSelf = true; }
++    RoomPlayerCard(float x, float y, float w, float h, int state, std::string caption, bool host = false)
++        : CBaseUILabel(x, y, w, h, {}, std::move(caption)), state(state), host(host) { bClickThroughSelf = true; }
 +    void draw() override {
 +        using namespace Lazer::MultiplayerStyle;
 +        const auto pos = getPos(), size = getSize();
-+        const float unit = size.y / 76.f;
-+        drawSlotCard(pos.x, pos.y, size.x, size.y, state);
-+        auto *font = engine->getDefaultFont();
-+        const float scale = 14.f * unit / font->getHeight();
-+        const auto text = font->ellipsize(std::string(getText()), std::max(1.f, size.x - 92.f * unit) / scale);
-+        drawScaledText(font, text, pos.x + 78.f * unit, pos.y + 59.f * unit, scale,
-+                       state == SLOT_STATE_READY ? rgb(0x72E8BD) : state == SLOT_STATE_PLAYING ? accentBlue() : rgb(0xBDC6D9));
++        const float u = size.y / 40.f;
++        const float x = pos.x + 24*u, y = pos.y;
++        const Color color = state == SLOT_STATE_READY ? Plum::open : state == SLOT_STATE_PLAYING ? Plum::playing : rgb(0xC7B9C1);
++        loungeRect(x,y,size.x-24*u,size.y,state == SLOT_STATE_NOT_READY ? Plum::background4 : rgb(0x33413C),5*u);
++        if(state < 0) {
++            centered(regular(),"(empty slot)",x+(size.x-24*u)/2,y+20*u,size.x-30*u,11*u,rgb(0xC1C9C5));
++            return;
++        }
++        loungeRect(x,y+5*u,2*u,30*u,color,u);
++        // The real avatar covers this placeholder once the thumbnail is available.
++        loungeRect(x+6*u,y+5*u,30*u,30*u,Plum::background6,6*u);
++        loungeRect(x+15*u,y+9*u,12*u,12*u,Plum::background3,6*u);
++        loungeRect(x+10*u,y+23*u,22*u,9*u,Plum::background3,5*u);
++        if(host) {
++            const auto c = Plum::yellow;
++            for(int i=0;i<3;++i) stroke(pos.x+(5+4*i)*u,y+19*u,7*u,3*u,65.f+25*i,c);
++            loungeRect(pos.x+3*u,y+22*u,12*u,2*u,c,u);
++        }
++        Lazer::SongSelectStyle::drawCell(regular(),getText(),x+46*u,y+30*u,size.x*.65f,10*u,color);
 +    }
 +   private:
 +    int state;
++    bool host;
 +};
 +}  // namespace
 +
@@ -6857,56 +7603,74 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
      this->updateSettingsLayout(newResolution);
  
      const float dpiScale = Osu::getUIScale();
-+    const bool isLazer = ThemeManager::isLazer();
-+    const f32 top_offset =
-+        isLazer ? (LazerToolbar::HEIGHT + Lazer::MultiplayerStyle::MATCH_HEADER_HEIGHT * dpiScale) : 0.f;
-     const f32 column_width = this->settings->getPos().x;
+-    const f32 column_width = this->settings->getPos().x;
 -    const f32 margin = std::round(Mc::min(50.f * dpiScale, newResolution.x * 0.05f));
-+    const f32 margin = std::round(Mc::min((isLazer ? 24.f : 50.f) * dpiScale, newResolution.x * 0.05f));
-+    this->player_list_label->setText(isLazer ? fmt::format("Players   {}", BanchoState::room.nb_players)
-+                                            : std::string(_("Player list")));
-+    this->player_list_label->setScale(isLazer ? .9f : 1.f);
-+    this->player_list_label->setTextColor(isLazer ? rgb(0xC9D8E8) : Colors::WHITE);
- 
-     this->player_list_label->onResized();
-     this->player_list_label->setSizeToContent(0, 0);
+-
+-    this->player_list_label->onResized();
+-    this->player_list_label->setSizeToContent(0, 0);
 -    this->player_list_label->setPos(margin, margin);
-+    this->player_list_label->setPos(margin, top_offset + margin);
- 
-     this->pauseButton->setSize(30 * dpiScale, 30 * dpiScale);
-     this->pauseButton->setPos(
-         column_width - margin - this->pauseButton->getSize().x,
+-
+-    this->pauseButton->setSize(30 * dpiScale, 30 * dpiScale);
+-    this->pauseButton->setPos(
+-        column_width - margin - this->pauseButton->getSize().x,
 -        margin + std::round((this->player_list_label->getSize().y - this->pauseButton->getSize().y) / 2.f));
-+        top_offset + margin + std::round((this->player_list_label->getSize().y - this->pauseButton->getSize().y) / 2.f));
-+
-+    this->invite_players_btn->onResized();
-+    this->invite_players_btn->setSizeToContent(8.f * dpiScale, 6.f * dpiScale);
-+    this->invite_players_btn->setPos(
-+        this->pauseButton->getPos().x - 10.f * dpiScale - this->invite_players_btn->getSize().x,
-+        top_offset + margin +
-+            std::round((this->player_list_label->getSize().y - this->invite_players_btn->getSize().y) / 2.f));
- 
-     // HACK: the chat takes the bottom of the column unless it is hidden in the discord activity
+-
+-    // HACK: the chat takes the bottom of the column unless it is hidden in the discord activity
 -    const f32 slotlist_y = margin + this->player_list_label->getSize().y + 10.f * dpiScale;
-+    const f32 slotlist_y = top_offset + margin + this->player_list_label->getSize().y + 10.f * dpiScale;
-     const f32 slotlist_bottom =
+-    const f32 slotlist_bottom =
 -        Osu::isDiscordActivity() ? newResolution.y - margin : std::round(newResolution.y * 0.6f) - 10.f * dpiScale;
-+        Osu::isDiscordActivity() ? newResolution.y - margin : std::round(newResolution.y * (isLazer ? .7f : .6f)) -
-+            (isLazer ? 66.f : 10.f) * dpiScale;
- 
-     // XXX: Display detailed user presence
-     this->slotlist->setPos(margin, slotlist_y);
+-
+-    // XXX: Display detailed user presence
+-    this->slotlist->setPos(margin, slotlist_y);
 -    this->slotlist->setSize(column_width - 2.f * margin, slotlist_bottom - slotlist_y);
-+    this->slotlist->setSize(column_width - 2.f * margin, std::max(1.f, slotlist_bottom - slotlist_y));
++    const bool isLazer = ThemeManager::isLazer();
++    if(!isLazer) {
++        const f32 top_offset =
++            0.f;
++        const f32 column_width = this->settings->getPos().x;
++        const f32 margin = std::round(Mc::min(50.f * dpiScale, newResolution.x * 0.05f));
++        this->player_list_label->setText(_("Player list"));
++        this->player_list_label->onResized();
++        this->player_list_label->setSizeToContent(0, 0);
++        this->player_list_label->setPos(margin, top_offset + margin);
++
++        this->pauseButton->setSize(30 * dpiScale, 30 * dpiScale);
++        this->pauseButton->setPos(
++            column_width - margin - this->pauseButton->getSize().x,
++            top_offset + margin + std::round((this->player_list_label->getSize().y - this->pauseButton->getSize().y) / 2.f));
++
++        this->invite_players_btn->onResized();
++        this->invite_players_btn->setSizeToContent(8.f * dpiScale, 6.f * dpiScale);
++        this->invite_players_btn->setPos(
++            this->pauseButton->getPos().x - 10.f * dpiScale - this->invite_players_btn->getSize().x,
++            top_offset + margin +
++                std::round((this->player_list_label->getSize().y - this->invite_players_btn->getSize().y) / 2.f));
++
++        // HACK: the chat takes the bottom of the column unless it is hidden in the discord activity
++        const f32 slotlist_y = top_offset + margin + this->player_list_label->getSize().y + 10.f * dpiScale;
++        const f32 slotlist_bottom =
++            Osu::isDiscordActivity() ? newResolution.y - margin : std::round(newResolution.y * .6f) -
++                10.f * dpiScale;
++
++        // XXX: Display detailed user presence
++        this->slotlist->setPos(margin, slotlist_y);
++        this->slotlist->setSize(column_width - 2.f * margin, std::max(1.f, slotlist_bottom - slotlist_y));
++    }
++    slotlist->setScrollbarSizeMultiplier(isLazer ? .16f : 1.f);
++    slotlist->setScrollbarColor(isLazer ? rgba(0xE8DDE5,.35f) : rgba(0xffffff,0xaa));
 +    this->slotlist->setDrawFrame(!isLazer);
 +    this->slotlist->setBackgroundColor(isLazer ? Lazer::MultiplayerStyle::matchPanelBg() : rgba(0x000000, 0xdd));
 +    this->slotlist->setDrawBackground(!isLazer);
      this->slotlist->freeElements();
 -    i32 y_total = 10.f * dpiScale;
-+    const int columns = isLazer && this->slotlist->getSize().x >= 800.f * dpiScale ? 2 : 1;
-+    const float gap = 10.f * dpiScale;
-+    const float cardW = (this->slotlist->getSize().x - gap * columns) / columns;
-+    const float cardH = 76.f * dpiScale;
++    const Lazer::MultiplayerStyle::RoomLayout layout(newResolution);
++    if(isLazer) {
++        slotlist->setPos(layout.x(0),layout.content);
++        slotlist->setSize(layout.width,layout.height);
++    }
++    const float gap = isLazer ? 3.f*layout.u : 10.f*dpiScale;
++    const float cardW = slotlist->getSize().x-(isLazer ? 9.f*layout.u : gap);
++    const float cardH = 40.f*layout.u;
 +    float y_total = isLazer ? 0.f : gap;
      u32 nb_shown = 0;
      for(auto &slot : BanchoState::room.slots) {
@@ -6916,8 +7680,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
  
 +            if(isLazer) {
 +                using namespace Lazer::MultiplayerStyle;
-+                const float x = ((nb_shown - 1) % columns) * (cardW + gap);
-+                const float y = ((nb_shown - 1) / columns) * (cardH + gap);
++                const float x = 0, y = y_total, u = layout.u;
 +                const bool playing = slot.is_player_playing();
 +                const bool ready = !playing && !slot.no_map() && slot.is_ready();
 +                const int state = playing ? SLOT_STATE_PLAYING : ready ? SLOT_STATE_READY : SLOT_STATE_NOT_READY;
@@ -6926,24 +7689,23 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
 +                if(slot.player_id == BanchoState::room.host_id) caption += "   /   Host";
 +                if(slot.player_id == BanchoState::get_uid()) caption += "   /   You";
 +                auto &list = this->slotlist->container;
-+                list.addBaseUIElement(new RoomPlayerCard(x, y, cardW, cardH, state, std::move(caption)));
-+                const float avatarSize = 48.f * dpiScale;
-+                list.addBaseUIElement(new UIAvatar(this->slotlist, slot.player_id, x + 16.f * dpiScale,
-+                                                   y + 14.f * dpiScale, avatarSize, avatarSize));
-+                const float nameX = x + 78.f * dpiScale;
-+                const float modW = slot.mods == Replay::Mods{} ? 0.f : std::min(cardW * .27f, 128.f * dpiScale);
-+                const float nameW = std::max(1.f, cardW - 94.f * dpiScale - modW);
-+                auto *name = new UIUserLabel(slot.player_id, this->lfont->ellipsize(user_info->name, nameW / .82f));
-+                name->setFont(this->lfont);
-+                name->setScale(.82f);
-+                name->setPos(nameX, y + 9.f * dpiScale);
-+                name->setSize(nameW, 31.f * dpiScale);
++                list.addBaseUIElement(new RoomPlayerCard(x, y, cardW, cardH, state, std::move(caption), slot.player_id == BanchoState::room.host_id));
++                list.addBaseUIElement(new UIAvatar(slotlist,slot.player_id,x+30*u,y+5*u,30*u,30*u));
++                const float nameX = x + 70*u;
++                const float modW = slot.mods == Replay::Mods{} ? 0.f : cardW*.27f;
++                const float nameW = std::max(1.f, cardW-80*u-modW);
++                const float scale = 13*u/bold()->getHeight();
++                auto *name = new UIUserLabel(slot.player_id,bold()->ellipsize(user_info->name,nameW/scale));
++                name->setFont(bold());
++                name->setScale(scale);
++                name->setPos(nameX,y+2*u);
++                name->setSize(nameW,21*u);
 +                list.addBaseUIElement(name);
 +                if(modW > 0.f) {
 +                    auto *icons = new UIModList();
 +                    icons->setMods(slot.mods);
-+                    icons->setPos(x + cardW - modW - gap, y + 20.f * dpiScale);
-+                    icons->setSize(modW, 36.f * dpiScale);
++                    icons->setPos(x + cardW - modW - gap, y + 5*u);
++                    icons->setSize(modW, 30*u);
 +                    list.addBaseUIElement(icons);
 +                }
 +                y_total = y + cardH + gap;
@@ -6953,7 +7715,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
              Color color = Colors::WHITE;
              std::string username = user_info->name;
              if(slot.is_player_playing()) {
-@@ -616,6 +762,9 @@ void RoomScreen::updateLayout(vec2 newResolution) {
+@@ -616,6 +960,9 @@ void RoomScreen::updateLayout(vec2 newResolution) {
              } else if(slot.is_ready()) {
                  color = Colors::GREEN;
              }
@@ -6963,16 +7725,31 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
  
              const f32 SLOT_HEIGHT = 40.f * dpiScale;
              auto avatar =
-@@ -718,6 +867,8 @@ void RoomScreen::showActivityOverlay() {
+@@ -650,6 +997,13 @@ void RoomScreen::updateLayout(vec2 newResolution) {
+         others->setSizeToContent(0, 0);
+         this->slotlist->container.addBaseUIElement(others);
+     }
++    if(isLazer) {
++        if(BanchoState::room.nb_players > nb_shown) y_total += cardH+gap;
++        for(u32 i=BanchoState::room.nb_players;i<BanchoState::room.nb_open_slots;++i) {
++            slotlist->container.addBaseUIElement(new RoomPlayerCard(0,y_total,cardW,cardH,-1,{}));
++            y_total += cardH+gap;
++        }
++    }
+     this->slotlist->setScrollSizeToContent();
+ }
+ 
+@@ -718,6 +1072,9 @@ void RoomScreen::showActivityOverlay() {
  
  // Exit to the lobby (or to the main menu, without a server to be in a lobby of)
  void RoomScreen::ragequit(bool play_sound) {
++    roomSettingsOpen = false;
 +    this->completed_score.reset();
 +    this->match_participants.clear();
      BanchoState::match_started = false;
      ui->getHUD()->updateScoringMetric();
  
-@@ -787,6 +938,8 @@ void RoomScreen::on_map_change() {
+@@ -787,6 +1144,8 @@ void RoomScreen::on_map_change() {
  }
  
  void RoomScreen::on_room_joined(const Room &room) {
@@ -6981,7 +7758,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
      BanchoState::room = room;
  
      // the host would otherwise rename the room the server made for the activity to what's in the textbox
-@@ -843,7 +996,7 @@ void RoomScreen::onModsChanged() {
+@@ -843,7 +1202,7 @@ void RoomScreen::onModsChanged() {
      Replay::Mods mods = Replay::Mods::from_cvars();
      mods.flags &= ~(ModFlags::NoHP | ModFlags::FPoSu | ModFlags::NoPausing | ModFlags::RelaxInputs);
      mods.notelock_type = Replay::Mods{}.notelock_type;
@@ -6990,7 +7767,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
          mods = Replay::Mods::from_legacy(mods.to_legacy());
      }
  
-@@ -858,7 +1011,14 @@ void RoomScreen::onModsChanged() {
+@@ -858,7 +1217,14 @@ void RoomScreen::onModsChanged() {
      Packet packet;
      packet.id = OUTP_MATCH_CHANGE_MODS;
      packet.write<LegacyFlags>(mods.to_legacy());
@@ -7006,7 +7783,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
      BANCHO::Net::send_packet(packet);
  
      // Don't wait on server response to update UI (that also takes back what the room has no room for)
-@@ -886,6 +1046,13 @@ void RoomScreen::on_room_updated(const Room &room) {
+@@ -886,6 +1252,13 @@ void RoomScreen::on_room_updated(const Room &room) {
      bool was_host = BanchoState::room.is_host();
      bool map_changed = BanchoState::room.map_md5 != room.map_md5;
      BanchoState::room = room;
@@ -7020,7 +7797,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
  
      Slot *player_slot = nullptr;
      for(auto &slot : BanchoState::room.slots) {
-@@ -925,7 +1092,22 @@ void RoomScreen::on_room_updated(const Room &room) {
+@@ -925,7 +1298,22 @@ void RoomScreen::on_room_updated(const Room &room) {
  }
  
  void RoomScreen::on_match_started(const Room &room) {
@@ -7043,7 +7820,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
      if(osu->getMapInterface()->getBeatmap() == nullptr) {
          debugLog("We received MATCH_STARTED without being ready, wtf!");
          return;
-@@ -950,6 +1132,13 @@ void RoomScreen::on_match_started(const Room &room) {
+@@ -950,6 +1338,13 @@ void RoomScreen::on_match_started(const Room &room) {
  
  namespace {
  void set_slot_score(Slot &slot, const ScoreFrame &frame) {
@@ -7057,7 +7834,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
      slot.last_update_tms = frame.time;
      slot.num300 = frame.num300;
      slot.num100 = frame.num100;
-@@ -962,6 +1151,7 @@ void set_slot_score(Slot &slot, const ScoreFrame &frame) {
+@@ -962,6 +1357,7 @@ void set_slot_score(Slot &slot, const ScoreFrame &frame) {
      slot.current_combo = frame.current_combo;
      slot.is_perfect = frame.is_perfect;
      slot.current_hp = frame.current_hp;
@@ -7065,7 +7842,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
      slot.tag = frame.tag;
  
      // hit_score != total_score: total_score also accounts for spinner bonus & mods
-@@ -979,6 +1169,10 @@ void RoomScreen::on_match_score_updated(PacketReader &packet) {
+@@ -979,6 +1375,10 @@ void RoomScreen::on_match_score_updated(PacketReader &packet) {
      // our own score is always more recent here
      if(slot->player_id == BanchoState::get_uid()) return;
      set_slot_score(*slot, frame);
@@ -7076,7 +7853,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
  
      bool is_scorev2 = packet.read<u8>();
      if(is_scorev2) {
-@@ -1021,13 +1215,39 @@ void RoomScreen::on_match_scores(PacketReader &packet) {
+@@ -1021,13 +1421,39 @@ void RoomScreen::on_match_scores(PacketReader &packet) {
  
          slot->total_score = (i32)total_score;
          slot->max_combo = max_combo;
@@ -7116,7 +7893,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
          }
      }
  
-@@ -1051,7 +1271,12 @@ void RoomScreen::on_room_players_updated(PacketReader &packet) {
+@@ -1051,7 +1477,12 @@ void RoomScreen::on_room_players_updated(PacketReader &packet) {
  
  void RoomScreen::on_player_failed(i32 slot_id) {
      if(slot_id < 0 || slot_id >= BanchoState::room.slots.size()) return;
@@ -7130,7 +7907,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
  }
  
  FinishedScore RoomScreen::get_approximate_score() {
-@@ -1061,6 +1286,8 @@ FinishedScore RoomScreen::get_approximate_score() {
+@@ -1061,6 +1492,8 @@ FinishedScore RoomScreen::get_approximate_score() {
      score.playerName = BanchoState::get_username();
  
      score.map = osu->getMapInterface()->getBeatmap();
@@ -7139,7 +7916,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
  
      for(const auto &slot : BanchoState::room.slots) {
          if(slot.player_id != BanchoState::get_uid()) continue;
-@@ -1087,7 +1314,81 @@ FinishedScore RoomScreen::get_approximate_score() {
+@@ -1087,7 +1520,81 @@ FinishedScore RoomScreen::get_approximate_score() {
  // All players have finished.
  void RoomScreen::on_match_finished() {
      if(!BanchoState::is_playing_a_multi_map()) return;
@@ -7222,7 +7999,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
  
      BanchoState::match_started = false;
      ui->getHUD()->updateScoringMetric();
-@@ -1107,6 +1408,8 @@ void RoomScreen::on_player_skip(i32 user_id) {
+@@ -1107,6 +1614,8 @@ void RoomScreen::on_player_skip(i32 user_id) {
  }
  
  void RoomScreen::on_match_aborted() {
@@ -7231,7 +8008,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
      if(!BanchoState::is_playing_a_multi_map()) return;
      if(osu->isInPlayMode()) {
          osu->getMapInterface()->stop(true);
-@@ -1119,6 +1422,10 @@ void RoomScreen::on_match_aborted() {
+@@ -1119,6 +1628,10 @@ void RoomScreen::on_match_aborted() {
      RichPresence::onMultiplayerLobby();
  }
  
@@ -7242,7 +8019,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
  void RoomScreen::onClientScoreChange(bool force) {
      if(!BanchoState::is_playing_a_multi_map()) return;
  
-@@ -1128,6 +1435,14 @@ void RoomScreen::onClientScoreChange(bool force) {
+@@ -1128,6 +1641,14 @@ void RoomScreen::onClientScoreChange(bool force) {
      auto &slots = BanchoState::room.slots;
      if(const auto own = Mc::ranges::find(slots, BanchoState::get_uid(), &Slot::player_id); own != slots.end()) {
          set_slot_score(*own, frame);
@@ -7257,7 +8034,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
      }
  
      // Update at most once every 500ms, which is how often the server passes scores on
-@@ -1238,6 +1553,93 @@ void RoomScreen::onChangeWinConditionClicked() {
+@@ -1238,6 +1759,100 @@ void RoomScreen::onChangeWinConditionClicked() {
      this->contextMenu->setVisible(true);
  }
  
@@ -7313,8 +8090,15 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
 +    }
 +
 +    this->contextMenu->addButton(_("Open player list (F9)..."), -1);
-+    this->contextMenu->end(false, false);
-+    this->contextMenu->setPos(mouse->getPos());
++    if(ThemeManager::isLazer()) {
++        // Open above the footer, and scroll long invite lists within the room.
++        const float top = invite_players_btn->getPos().y - contextMenu->getSize().y - 6.f;
++        contextMenu->setPos(invite_players_btn->getPos().x, top);
++        contextMenu->end(true, true);
++    } else {
++        this->contextMenu->end(false, false);
++        this->contextMenu->setPos(mouse->getPos());
++    }
 +    this->contextMenu->setClickCallback(SA::MakeDelegate<&RoomScreen::onInvitePlayerSelected>(this));
 +    this->contextMenu->setVisible(true);
 +}
@@ -7352,7 +8136,7 @@ index f9aa6c96159019d9049d3041df2a49f1ef6a9797..3e82261844461831640ec7addeb23290
      assert(win_condition >= 0 && win_condition <= 255);
  
 diff --git a/src/App/Neomod/RoomScreen.h b/src/App/Neomod/RoomScreen.h
-index f3981f8846b3e0bae8aa2df60c815c6a1820c3c2..9b9600825234d486a04a8653dd67218dcf3950d3 100644
+index f3981f8846b3e0bae8aa2df60c815c6a1820c3c2..d8f75c4c56e7a2c8fc9ed4d98d1d25f9cf03e857 100644
 --- a/src/App/Neomod/RoomScreen.h
 +++ b/src/App/Neomod/RoomScreen.h
 @@ -2,6 +2,7 @@
@@ -7363,7 +8147,18 @@ index f3981f8846b3e0bae8aa2df60c815c6a1820c3c2..9b9600825234d486a04a8653dd67218d
  #include "MD5Hash.h"
  #include "MapFetcher.h"
  #include "Registration.h"
-@@ -99,6 +100,7 @@ class RoomScreen final : public UIScreen {
+@@ -73,6 +74,10 @@ class RoomScreen final : public UIScreen {
+     CBaseUIContainer* setVisible(bool visible) override;  // does nothing
+ 
+     void updateLayout(vec2 newResolution);
++    bool roomSettingsOpen{false};
++    UIButton* roomSettingsButton{nullptr};
++    void toggleRoomSettings();
++    void drawLazerRoom();
+     void updateSettingsLayout(vec2 newResolution);
+     // the room's (selected) map's stats, with the mods in effect
+     void updateMapInfo();
+@@ -99,6 +104,7 @@ class RoomScreen final : public UIScreen {
      void on_player_skip(i32 user_id);
      void on_match_aborted();
      void onClientScoreChange(bool force = false);
@@ -7371,7 +8166,7 @@ index f3981f8846b3e0bae8aa2df60c815c6a1820c3c2..9b9600825234d486a04a8653dd67218d
      void onReadyButtonClick();
  
      FinishedScore get_approximate_score();
-@@ -111,6 +113,8 @@ class RoomScreen final : public UIScreen {
+@@ -111,6 +117,8 @@ class RoomScreen final : public UIScreen {
      void onChangePasswordClicked();
      void onChangeWinConditionClicked();
      void onWinConditionSelected(std::string_view win_condition_str, int win_condition);
@@ -7380,7 +8175,7 @@ index f3981f8846b3e0bae8aa2df60c815c6a1820c3c2..9b9600825234d486a04a8653dd67218d
      void set_new_password(std::string_view new_password);
      void set_current_map(const DatabaseBeatmap* map);
      void onFreemodCheckboxChanged(CBaseUICheckbox* checkbox);
-@@ -137,6 +141,7 @@ class RoomScreen final : public UIScreen {
+@@ -137,6 +145,7 @@ class RoomScreen final : public UIScreen {
      UIModList* mods{nullptr};
      CBaseUILabel* no_mods_selected{nullptr};
      UIButton* ready_btn{nullptr};
@@ -7388,7 +8183,7 @@ index f3981f8846b3e0bae8aa2df60c815c6a1820c3c2..9b9600825234d486a04a8653dd67218d
      UIContextMenu* contextMenu{nullptr};
  
      CBaseUILabel* player_list_label{nullptr};
-@@ -146,6 +151,8 @@ class RoomScreen final : public UIScreen {
+@@ -146,6 +155,8 @@ class RoomScreen final : public UIScreen {
      McFont* lfont{nullptr};
  
      f64 last_score_packet_time{0.0};

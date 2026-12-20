@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.0.7-beta (2026-12-20)
+
+- Redesigned Lazer Multiplayer screens to match official osu!lazer (`OverlayColourScheme.Plum`):
+  - **Lounge:** rounded plum room cards, `Multiplayer · Lounge` breadcrumb, purple `Create room` button with triangle accents, search bar, working filters (`Show in-progress rooms`, `Privacy setting`, `State`), status pills (`Open`, `Open (Private)` with corner lock ribbon, `Playing`), high-contrast privacy chips, and a collapsible `#lobby` chat toggle.
+  - **Room:** full-width rounded beatmap banner, 3-column layout (`Participants` with slim plum scrollbar gutter and state bars, `Beatmap` with `Select map` / `Download maps` / `Select mods [F1]`, and real `Chat` embedded on the right), toggleable host `Room settings` (`Change settings` / `Done`, rounded `Room name` input, `Change password`, `Win condition`, pink `Freemod` switch), and footer (`Invite players`, `Ready!` / `Start game`, framed `Pause`).
+- Fixed the Lazer Room middle column so it stays locked in place when everything fits and scrolls/clips the beatmap card together with its buttons on small windows.
+- Matched `Room name` label/textbox and embedded `Chat` scaling cleanly across 1080p and 720p while keeping the Neomod theme untouched.
+
 ## v0.0.6-beta (2026-12-19)
 
 - Polished the Lazer Song Select: left-aligned 3-layer sheared scoreboard cards with subtle fade-out age tags on the right, sheared group tabs matching the teal/blue palette, and anti-aliasing across the main menu, map cards, search icon, and group markers.
