@@ -1,6 +1,7 @@
 #include "StudioScreen.h"
 #include "Themes/ThemeManager.h"
 #include "Themes/Lazer/LazerToolbar.h"
+#include "Themes/Lazer/LazerSongSelectStyle.h"
 
 #include "Algorithms.h"
 #include "BeatmapInterface.h"
@@ -56,21 +57,23 @@
 #include <string_view>
 
 namespace {
-constexpr Color COL_STUDIO_BG = rgb(0x0b0f18);
-constexpr Color COL_TOPBAR_BG = rgb(0x080b12);
-constexpr Color COL_PANEL_BG = rgb(0x0f1522);
-constexpr Color COL_CARD_BG = rgb(0x101624);
-constexpr Color COL_SUBBOX_BG = rgb(0x0b101b);
-constexpr Color COL_PLAYFIELD_BG = rgb(0x070a11);
-constexpr Color COL_TIMELINE_BG = rgb(0x070a12);
-constexpr Color COL_BTN_BG = rgb(0x172033);
-constexpr Color COL_BTN_BORDER = rgb(0x28354f);
-constexpr Color COL_BORDER = rgba(255, 255, 255, 22);
-constexpr Color COL_TEXT = rgb(0xeef2ff);
-constexpr Color COL_MUTED = rgb(0x8b9ab2);
-constexpr Color COL_CYAN = rgb(0x38bdf8);
-constexpr Color COL_CYAN_DARK = rgb(0x061322);
-constexpr Color COL_CYAN_BTN = rgb(0x0284c7);
+constexpr Color COL_STUDIO_BG = rgb(0x171c24);
+constexpr Color COL_TOPBAR_BG = rgb(0x14191e);
+constexpr Color COL_PANEL_BG = rgba(30, 37, 43, 240);
+constexpr Color COL_CARD_BG = rgba(35, 42, 44, 220);
+constexpr Color COL_SUBBOX_BG = rgb(0x191f24);
+constexpr Color COL_PLAYFIELD_BG = rgb(0x0e1318);
+constexpr Color COL_TIMELINE_BG = rgb(0x14191e);
+constexpr Color COL_BTN_BG = rgb(0x232a2c);
+constexpr Color COL_BTN_BORDER = rgb(0x465458);
+constexpr Color COL_BORDER = rgba(203, 217, 232, 26);
+constexpr Color COL_TEXT = rgb(0xe8eff4);
+constexpr Color COL_MUTED = rgb(0xa6b4c0);
+constexpr Color COL_CYAN = rgb(0x68ccf4);
+constexpr Color COL_CYAN_DARK = rgb(0x14191e);
+constexpr Color COL_CYAN_BTN = rgb(0x58bbd6);
+constexpr Color COL_SELECTED = rgb(0x30454c);
+constexpr Color COL_HOVER = rgb(0x313b3e);
 constexpr Color COL_GREEN = rgb(0x34d399);
 constexpr Color COL_GREEN_BTN = rgb(0x10b981);
 constexpr Color COL_GREEN_DARK = rgb(0x031910);
@@ -169,6 +172,15 @@ void drawTextCenterFit(McFont *font, std::string_view text, const McRect &rect, 
 
 void drawCardFrame(const McRect &r, Color bg, Color border, f32 radius) {
     if(r.getWidth() <= 1.f || r.getHeight() <= 1.f) return;
+    if(ThemeManager::isLazer()) {
+        const f32 corner = Mc::min(radius, Mc::min(r.getWidth(), r.getHeight()) * 0.5f);
+        Lazer::SongSelectStyle::drawRoundedSheared(r.getX(), r.getY(), r.getWidth(), r.getHeight(), corner, 0.f, bg);
+        g->setColor(border);
+        g->drawRectf(Graphics::RectOptions{.x = r.getX() + 0.5f, .y = r.getY() + 0.5f,
+                                           .width = r.getWidth() - 1.f, .height = r.getHeight() - 1.f,
+                                           .lineThickness = 1.f, .cornerRadius = corner - 0.5f});
+        return;
+    }
     g->setColor(bg);
     g->fillRectf(Graphics::FillRectOptions{
         .x = r.getX(), .y = r.getY(), .width = r.getWidth(), .height = r.getHeight(), .cornerRadius = radius});
@@ -457,23 +469,41 @@ class StudioScreen::FlatButton final : public UIButton {
         Color tc = enabled ? this->txtCol : COL_MUTED;
 
         if(enabled && (this->isMouseInside() || this->bActive)) {
-            bg = brightenColor(bg, this->bActive ? 0.16f : 0.09f);
+            bg = bg == COL_BTN_BG ? (this->bActive ? COL_SELECTED : COL_HOVER)
+                                  : brightenColor(bg, this->bActive ? 0.16f : 0.09f);
             bd = COL_CYAN;
             if(tc.r > 40) tc = Colors::WHITE;
         }
 
-        drawCardFrame(McRect{pos.x, pos.y, size.x, size.y}, bg, bd, this->cornerRadius);
+        // Reuse Song Select's exact shear token, softly clamped only when a button is very narrow.
+        const f32 shear = ThemeManager::isLazer()
+                              ? Mc::min(Lazer::SongSelectStyle::SHEAR_X, size.x * 0.25f / size.y)
+                              : 0.f;
+        const f32 width = size.x - shear * size.y;
+        const f32 labelX = pos.x + shear * size.y * 0.5f;
+        if(shear > 0.f) {
+            const f32 radius = Mc::min(this->cornerRadius, Mc::min(width, size.y) * 0.5f);
+            Lazer::SongSelectStyle::drawRoundedSheared(pos.x, pos.y, width, size.y, radius, shear, bd);
+            Lazer::SongSelectStyle::drawRoundedSheared(pos.x + 1.f + shear, pos.y + 1.f, width - 2.f,
+                                                       size.y - 2.f, Mc::max(0.f, radius - 1.f), shear, bg);
+        } else {
+            drawCardFrame(McRect{pos.x, pos.y, size.x, size.y}, bg, bd, this->cornerRadius);
+        }
 
-        McFont *font = engine->getDefaultFont();
+        McFont *lazerFont = ThemeManager::isLazer() ? osu->getLazerFontSemi() : nullptr;
+        McFont *font = lazerFont ? lazerFont : engine->getDefaultFont();
         if(!font || this->sText.empty()) return;
+        const f32 fontScale = lazerFont && engine->getDefaultFont() && font->getHeight() > 0.f
+                                  ? this->scale * ((f32)engine->getDefaultFont()->getHeight() / (f32)font->getHeight())
+                                  : this->scale;
 
         if(this->just == TEXT_JUSTIFICATION::LEFT) {
             const f32 padX = 8.f * Osu::getUIScale();
-            const f32 baseline = pos.y + (size.y + font->getHeight() * this->scale) * 0.5f - 1.f;
-            drawTextFit(font, this->sText, pos.x + padX, baseline, Mc::max(4.f, size.x - padX * 2.f), tc, this->scale,
+            const f32 baseline = pos.y + (size.y + font->getHeight() * fontScale) * 0.5f - 1.f;
+            drawTextFit(font, this->sText, labelX + padX, baseline, Mc::max(4.f, width - padX * 2.f), tc, fontScale,
                         this->shadowText);
         } else {
-            drawTextCenterFit(font, this->sText, McRect{pos.x, pos.y, size.x, size.y}, tc, this->scale,
+            drawTextCenterFit(font, this->sText, McRect{labelX, pos.y, width, size.y}, tc, fontScale,
                               this->shadowText);
         }
     }
@@ -481,7 +511,7 @@ class StudioScreen::FlatButton final : public UIButton {
    private:
     Color bgCol{COL_BTN_BG};
     Color borderCol{COL_BTN_BORDER};
-    Color txtCol{rgb(0xdbe5f4)};
+    Color txtCol{COL_TEXT};
     f32 cornerRadius{5.f};
     f32 scale{0.90f};
     TEXT_JUSTIFICATION just{TEXT_JUSTIFICATION::CENTERED};
@@ -506,7 +536,7 @@ class StudioScreen::MissRowElement final : public CBaseUIElement {
         if(size.x <= 4.f || size.y <= 4.f) return;
 
         if(this->isMouseInside() && this->count > 0) {
-            g->setColor(rgba(56, 189, 248, 24));
+            g->setColor(rgba(104, 204, 244, 24));
             g->fillRectf(Graphics::FillRectOptions{
                 .x = pos.x, .y = pos.y, .width = size.x, .height = size.y, .cornerRadius = 4.f});
         }
@@ -649,14 +679,14 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
 
                         SliderRenderer::SkinSettings skinSettings{osu->getSkin()};
                         skinSettings.o_slider_track_overridden = true;
-                        skinSettings.c_slider_track_override = rgba(30, 43, 62, 205);
+                        skinSettings.c_slider_track_override = rgba(40, 55, 64, 205);
                         const Color border = isMissObject(obj.timeMS) ? rgba(251, 113, 133, 185)
                                                                         : rgba(202, 219, 241, 145);
                         const f32 fade = StudioReplayGeometry::objectAlpha(t, obj.timeMS, obj.endTimeMS, appTime);
                         sliderBatch->add((u32)index, SliderRenderer::Body{.points = screenPoints,
                                                                          .hitcircleDiameter = r * 2.f,
                                                                          .skinSettings = skinSettings,
-                                                                         .undimmedColor = rgb(0x26364c),
+                                                                         .undimmedColor = rgb(0x30454c),
                                                                          .borderColor = border,
                                                                          .alpha = fade * 0.9f});
                     }
@@ -668,6 +698,9 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
                     const f32 r = Mc::max(3.f, obj.radius * totalScale);
                     const f32 fade = StudioReplayGeometry::objectAlpha(t, obj.timeMS, obj.endTimeMS, appTime);
                     const bool isPast = (f64)obj.endTimeMS < t;
+                    // SliderRenderer reserves 8% for shadow. drawRectf centers strokes on the supplied radius.
+                    const f32 visR = r * 0.92f;
+                    const f32 stroke = Mc::min(visR, isPast ? Mc::max(1.5f, 1.8f * s) : Mc::max(2.2f, 2.5f * s));
                     const bool isMissObj = isMissObject(obj.timeMS);
 
                     if(sliderBatch != nullptr && obj.isSlider && !obj.sliderPoints.empty() && !isPast) {
@@ -682,7 +715,7 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
                                                         : rgba(255, 255, 255, (u8)std::lround(10.f * fade));
                         const Color ringCol = isMissObj ? rgba(251, 113, 133, (u8)std::lround(145.f * fade))
                                                         : rgba(148, 163, 184, (u8)std::lround(95.f * fade));
-                        drawCircleFilledAndBorder(scPos, r, fillCol, ringCol, Mc::max(1.5f, 1.8f * s));
+                        drawCircleFilledAndBorder(scPos, visR - stroke * 0.5f, fillCol, ringCol, stroke);
                         continue;
                     }
 
@@ -690,18 +723,18 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
                                                     : rgba(255, 255, 255, (u8)std::lround(14.f * fade));
                     const Color ringCol = isMissObj ? rgba(251, 113, 133, (u8)std::lround(235.f * fade))
                                                     : rgba(236, 245, 255, (u8)std::lround(220.f * fade));
-                    drawCircleFilledAndBorder(scPos, r, fillCol, ringCol, Mc::max(2.2f, 2.5f * s));
+                    drawCircleFilledAndBorder(scPos, visR - stroke * 0.5f, fillCol, ringCol, stroke);
 
                     if(obj.isSlider && obj.repeatCount > 1) {
                         const vec2 sliderEnd = osuToScreen(obj.sliderEndPos);
-                        const f32 markerRadius = Mc::max(3.f, r * 0.42f);
+                        const f32 markerRadius = Mc::max(3.f, visR * 0.42f);
                         drawCircleFilledAndBorder(sliderEnd, markerRadius,
-                                                  rgba(15, 23, 42, (u8)std::lround(210.f * fade)),
+                                                  rgba(20, 25, 30, (u8)std::lround(210.f * fade)),
                                                   rgba(203, 213, 225, (u8)std::lround(225.f * fade)),
                                                   Mc::max(1.4f, 1.7f * s));
                         if(obj.repeatCount > 2) {
                             drawCircleFilledAndBorder(scPos, markerRadius,
-                                                      rgba(15, 23, 42, (u8)std::lround(210.f * fade)),
+                                                      rgba(20, 25, 30, (u8)std::lround(210.f * fade)),
                                                       rgba(203, 213, 225, (u8)std::lround(225.f * fade)),
                                                       Mc::max(1.4f, 1.7f * s));
                         }
@@ -711,10 +744,10 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
                         const auto sample = StudioReplayGeometry::sampleSlider(obj.sliderPoints, t, obj.timeMS,
                                                                                 obj.endTimeMS, obj.repeatCount);
                         const vec2 ballPos = osuToScreen(sample.position);
-                        drawCircleFilledAndBorder(ballPos, Mc::max(2.5f, r * 0.58f), COL_TRANSPARENT,
+                        drawCircleFilledAndBorder(ballPos, Mc::max(2.5f, visR * 0.58f), COL_TRANSPARENT,
                                                   rgba(186, 230, 253, (u8)std::lround(115.f * fade)),
                                                   Mc::max(1.2f, 1.5f * s));
-                        drawCircleFilledAndBorder(ballPos, Mc::max(2.2f, r * 0.24f),
+                        drawCircleFilledAndBorder(ballPos, Mc::max(2.2f, visR * 0.24f),
                                                   rgba(241, 245, 249, (u8)std::lround(235.f * fade)),
                                                   rgba(255, 255, 255, (u8)std::lround(250.f * fade)),
                                                   Mc::max(1.f, 1.2f * s));
@@ -723,19 +756,20 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
                     if(obj.comboNumber > 0) {
                         McFont *comboFont = engine->getDefaultFont();
                         const f32 comboScale = comboFont != nullptr && comboFont->getHeight() > 0.f
-                                                   ? Mc::min(1.f, r * 1.15f / comboFont->getHeight())
+                                                   ? Mc::min(1.f, visR * 1.15f / comboFont->getHeight())
                                                    : 0.85f;
                         drawTextCenterFit(comboFont, fmt::format("{}", obj.comboNumber),
-                                          McRect{scPos.x - r, scPos.y - r, r * 2.f, r * 2.f},
+                                          McRect{scPos.x - visR, scPos.y - visR, visR * 2.f, visR * 2.f},
                                           rgba(255, 255, 255, (u8)std::lround(245.f * fade)), comboScale, true);
                     }
 
                     if((f64)obj.timeMS > t && ((f64)obj.timeMS - t) <= (f64)appTime) {
                         const f32 remaining = (f32)((f64)obj.timeMS - t) / appTime;
-                        const f32 appR = r * (1.f + 2.2f * remaining);
-                        drawCircleFilledAndBorder(scPos, appR, COL_TRANSPARENT,
-                                                  rgba(56, 189, 248, (u8)std::lround(175.f * fade)),
-                                                  Mc::max(1.8f, 2.0f * s));
+                        const f32 appR = visR * (1.f + 2.2f * remaining);
+                        const f32 appStroke = Mc::min(visR, Mc::max(1.8f, 2.0f * s));
+                        drawCircleFilledAndBorder(scPos, appR - appStroke * 0.5f, COL_TRANSPARENT,
+                                                  rgba(104, 204, 244, (u8)std::lround(175.f * fade)),
+                                                  appStroke);
                     }
                 }
             };
@@ -1010,7 +1044,7 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
             fmt::format("{}.{:02d} | {:.2f}x", formatMMSS(curU), (curU % 1000) / 10, this->owner->playbackSpeed);
         const f32 timePillW = Mc::max(90.f * s, font->getStringWidth(timeText) * textScale + 16.f * s);
         const McRect timeRect{pfPos.x + pfSize.x - pad - timePillW, pfPos.y + pad, timePillW, pillH};
-        drawCardFrame(timeRect, rgba(8, 11, 18, 224), rgba(255, 255, 255, 30), 6.f * s);
+        drawCardFrame(timeRect, rgba(20, 25, 30, 224), rgba(255, 255, 255, 30), 6.f * s);
         drawTextCenterFit(font, timeText, timeRect, COL_TEXT, textScale, false);
 
         // Left pill: You: <Key> +/-XXms (early/late/hit) | Ghost: ...
@@ -1085,7 +1119,7 @@ class StudioScreen::PlayfieldElement final : public CBaseUIElement {
         const f32 rawFullW = font->getStringWidth(fullLeft) * textScale;
         const f32 desiredW = Mc::min(maxLeftW, rawFullW + 18.f * s);
         const McRect leftRect{pfPos.x + pad, pfPos.y + pad, desiredW, pillH};
-        drawCardFrame(leftRect, rgba(8, 11, 18, 224), rgba(255, 255, 255, 30), 6.f * s);
+        drawCardFrame(leftRect, rgba(20, 25, 30, 224), rgba(255, 255, 255, 30), 6.f * s);
 
         const f32 baseline = leftRect.getY() + (leftRect.getHeight() + font->getHeight() * textScale) * 0.5f - 1.f;
         const f32 availTxtW = Mc::max(10.f, desiredW - 18.f * s);
@@ -1128,7 +1162,7 @@ class StudioScreen::TimelineElement final : public CBaseUIElement {
         if(size.x < 40.f || size.y < 20.f) return;
 
         const f32 s = Osu::getUIScale();
-        drawCardFrame(McRect{pos.x, pos.y, size.x, size.y}, COL_TIMELINE_BG, rgb(0x202c43), 6.f * s);
+        drawCardFrame(McRect{pos.x, pos.y, size.x, size.y}, COL_TIMELINE_BG, COL_BTN_BORDER, 6.f * s);
 
         const f32 padX = 6.f * s;
         const f32 innerW = Mc::max(10.f, size.x - padX * 2.f);
@@ -1343,7 +1377,7 @@ StudioScreen::StudioScreen() : ScreenBackable() {
 
     // Top bar buttons
     this->audioBtn = new FlatButton("Audio: Off");
-    this->audioBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, rgb(0xdbe5f4), 5.f, 0.85f);
+    this->audioBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, COL_TEXT, 5.f, 0.85f);
     this->audioBtn->setClickCallback([this] {
         soundEngine->play(osu->getSkin()->s_click_button);
         this->toggleAudio();
@@ -1351,7 +1385,7 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     this->addBaseUIElement(this->audioBtn);
 
     this->zoomBtn = new FlatButton("Zoom: Whole Map");
-    this->zoomBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, rgb(0xdbe5f4), 5.f, 0.85f);
+    this->zoomBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, COL_TEXT, 5.f, 0.85f);
     this->zoomBtn->setClickCallback([this] {
         soundEngine->play(osu->getSkin()->s_click_button);
         this->zoomCloseUp = !this->zoomCloseUp;
@@ -1360,7 +1394,7 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     this->addBaseUIElement(this->zoomBtn);
 
     this->backBtn = new FlatButton("Back");
-    this->backBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, rgb(0xdbe5f4), 5.f, 0.85f);
+    this->backBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, COL_TEXT, 5.f, 0.85f);
     this->backBtn->setClickCallback([this] {
         soundEngine->play(osu->getSkin()->s_menu_back);
         this->onBack();
@@ -1379,7 +1413,7 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     const std::array<i32, 6> stepDeltas{-5000, -1000, -10, 10, 1000, 5000};
     for(size_t i = 0; i < 6; i++) {
         auto *btn = new FlatButton(stepLabels[i]);
-        btn->setStyle(COL_BTN_BG, COL_BTN_BORDER, rgb(0xdbe5f4), 6.f, 0.94f);
+        btn->setStyle(COL_BTN_BG, COL_BTN_BORDER, COL_TEXT, 6.f, 0.94f);
         const i32 delta = stepDeltas[i];
         btn->setClickCallback([this, delta] {
             soundEngine->play(osu->getSkin()->s_click_button);
@@ -1398,7 +1432,7 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     this->addBaseUIElement(this->playPauseBtn);
 
     this->prevMissBtn = new FlatButton("< Miss");
-    this->prevMissBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, rgb(0xdbe5f4), 6.f, 0.94f);
+    this->prevMissBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, COL_TEXT, 6.f, 0.94f);
     this->prevMissBtn->setClickCallback([this] {
         soundEngine->play(osu->getSkin()->s_click_button);
         this->jumpToMiss(false);
@@ -1406,7 +1440,7 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     this->addBaseUIElement(this->prevMissBtn);
 
     this->nextMissBtn = new FlatButton("Miss >");
-    this->nextMissBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, rgb(0xdbe5f4), 6.f, 0.94f);
+    this->nextMissBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, COL_TEXT, 6.f, 0.94f);
     this->nextMissBtn->setClickCallback([this] {
         soundEngine->play(osu->getSkin()->s_click_button);
         this->jumpToMiss(true);
@@ -1449,7 +1483,7 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     this->addBaseUIElement(this->sliceLoopCheck);
 
     this->playSliceBtn = new FlatButton("Play Slice");
-    this->playSliceBtn->setStyle(COL_GREEN_BTN, COL_GREEN, COL_GREEN_DARK, 6.f, 1.00f);
+    this->playSliceBtn->setStyle(COL_GREEN, COL_GREEN, COL_GREEN_DARK, 6.f, 1.00f);
     this->playSliceBtn->setClickCallback([this] {
         soundEngine->play(osu->getSkin()->s_click_button);
         this->launchPlaySlice();
@@ -1532,7 +1566,7 @@ StudioScreen::StudioScreen() : ScreenBackable() {
                                           picked.stars, std::lround(picked.effectiveBpm)), ToastClr::INFO);
         }
     });
-    this->freshSimilarMapBtn->setStyle(rgba(56, 189, 248, 24), rgb(0x28536b), rgb(0x7dd3fc), 6.f, 0.94f);
+    this->freshSimilarMapBtn->setStyle(COL_SELECTED, COL_CYAN_BTN, COL_CYAN, 6.f, 0.94f);
     this->addBaseUIElement(this->freshSimilarMapBtn);
 
     // Right column tabs
@@ -1608,13 +1642,13 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     this->aiUseTimingCheck->setDrawBackground(false);
     this->aiUseTimingCheck->setDrawFrame(false);
     this->aiUseTimingCheck->setFrameColor(COL_CYAN);
-    this->aiUseTimingCheck->setTextColor(rgb(0xcbd5e1));
+    this->aiUseTimingCheck->setTextColor(COL_TEXT);
     this->aiUseTimingCheck->setChecked(this->aiUseTiming, false);
     this->aiUseTimingCheck->setChangeCallback(SA::MakeDelegate<&StudioScreen::onAiUseTimingChanged>(this));
     this->addBaseUIElement(this->aiUseTimingCheck);
 
     this->aiGenerateBtn = new FlatButton("Generate Diff");
-    this->aiGenerateBtn->setStyle(COL_CYAN_BTN, COL_CYAN, Colors::WHITE, 6.f, 0.94f, TEXT_JUSTIFICATION::CENTERED,
+    this->aiGenerateBtn->setStyle(COL_CYAN_BTN, COL_CYAN, COL_CYAN_DARK, 6.f, 0.94f, TEXT_JUSTIFICATION::CENTERED,
                                   true);
     this->aiGenerateBtn->setClickCallback([this] {
         soundEngine->play(osu->getSkin()->s_click_button);
@@ -1624,7 +1658,7 @@ StudioScreen::StudioScreen() : ScreenBackable() {
 
     // Context menu added last so it draws and hit-tests above all controls
     this->compareMenu = new UIContextMenu(0, 0, 200, 0, "studio_compare_menu");
-    this->compareMenu->setBackgroundColor(argb(242, 16, 22, 36));
+    this->compareMenu->setBackgroundColor(argb(242, 30, 37, 43));
     this->compareMenu->setFrameColor(rgba(252, 211, 77, 130));
     this->compareMenu->setDrawsOnTop(true);
     this->addBaseUIElement(this->compareMenu);
@@ -1661,6 +1695,22 @@ void StudioScreen::openForScore(const FinishedScore &newScore,
         this->liveHabitStatus = *liveHabitStatus;
     } else {
         this->liveHabitStatus.reset();
+        const std::string md5(this->score.beatmap_hash.to_chars().string());
+        if(!md5.empty()) {
+            const auto records = CoachHabits::loadColdRuns(CoachHabits::coldRunsFilePath());
+            for(auto it = records.rbegin(); it != records.rend(); ++it) {
+                if(it->md5 != md5) continue;
+                CoachHabits::CoachHabitStatus saved;
+                saved.hasPreviousColdRun = true;
+                saved.previousDate = it->date;
+                const f32 curAcc = computeScoreAccuracy(this->score);
+                saved.deltaAcc = curAcc - it->acc;
+                saved.deltaMisses = (int)this->score.numMisses - it->misses;
+                saved.deltaUR = this->score.unstableRate - it->ur;
+                this->liveHabitStatus = saved;
+                break;
+            }
+        }
     }
     this->score.map = nullptr;
     if(this->score.replay.empty() && this->score.has_possible_replay()) {
@@ -1734,9 +1784,9 @@ void StudioScreen::openForScore(const FinishedScore &newScore,
     }
     const bool showRetryNudge = this->liveHabitStatus.has_value() && this->liveHabitStatus->showRetryNudge;
     this->freshSimilarMapBtn->setEnabled(this->beatmap != nullptr);
-    this->freshSimilarMapBtn->setStyle(showRetryNudge ? rgba(120, 53, 15, 48) : rgba(56, 189, 248, 24),
-                                       showRetryNudge ? rgb(0xd97706) : rgb(0x28536b),
-                                       showRetryNudge ? rgb(0xfcd34d) : rgb(0x7dd3fc), 6.f,
+    this->freshSimilarMapBtn->setStyle(showRetryNudge ? rgb(0x432f23) : COL_SELECTED,
+                                       showRetryNudge ? rgb(0xd97706) : COL_CYAN_BTN,
+                                       showRetryNudge ? rgb(0xfcd34d) : COL_CYAN, 6.f,
                                        showRetryNudge ? 1.00f : 0.94f);
     this->analogData = DrunkDeerAnalog::loadRunData(this->score.beatmap_hash, this->score.unix_timestamp);
     this->analogSmallJumpMm = 0.f;
@@ -1999,14 +2049,14 @@ void StudioScreen::refreshTabVisibility() {
     const bool isAnalysis = (this->activeRightTab == RightTab::ANALYSIS);
 
     if(this->tabAnalysisBtn != nullptr) {
-        this->tabAnalysisBtn->setStyle(isAnalysis ? rgba(56, 189, 248, 36) : rgb(0x131b2c),
-                                       isAnalysis ? COL_CYAN : rgb(0x24314c),
-                                       isAnalysis ? rgb(0xe0f2fe) : COL_MUTED, 6.f, 0.88f);
+        this->tabAnalysisBtn->setStyle(isAnalysis ? COL_SELECTED : COL_BTN_BG,
+                                       isAnalysis ? COL_CYAN_BTN : COL_BTN_BORDER,
+                                       isAnalysis ? COL_TEXT : COL_MUTED, 6.f, 0.88f);
     }
     if(this->tabAiBtn != nullptr) {
-        this->tabAiBtn->setStyle(!isAnalysis ? rgba(56, 189, 248, 36) : rgb(0x131b2c),
-                                 !isAnalysis ? COL_CYAN : rgb(0x24314c),
-                                 !isAnalysis ? rgb(0xe0f2fe) : COL_MUTED, 6.f, 0.88f);
+        this->tabAiBtn->setStyle(!isAnalysis ? COL_SELECTED : COL_BTN_BG,
+                                 !isAnalysis ? COL_CYAN_BTN : COL_BTN_BORDER,
+                                 !isAnalysis ? COL_TEXT : COL_MUTED, 6.f, 0.88f);
     }
 
     if(this->compareSelectBtn != nullptr) this->compareSelectBtn->setVisible(isAnalysis);
@@ -2024,8 +2074,8 @@ void StudioScreen::refreshTabVisibility() {
         if(!btn) continue;
         btn->setVisible(isAnalysis);
         const bool active = this->freshMapStyle == static_cast<CoachHabits::CoachMapStyle>(i);
-        btn->setStyle(active ? COL_CYAN : COL_BTN_BG, active ? COL_CYAN : COL_BTN_BORDER,
-                      active ? COL_CYAN_DARK : COL_TEXT, 8.f, 0.78f);
+        btn->setStyle(active ? COL_SELECTED : COL_BTN_BG, active ? COL_CYAN_BTN : COL_BTN_BORDER,
+                      active ? COL_CYAN : COL_TEXT, 8.f, 0.78f);
     }
     if(this->freshSimilarMapBtn != nullptr) this->freshSimilarMapBtn->setVisible(isAnalysis);
     for(auto *row : this->missRowBtns) {
@@ -2059,9 +2109,9 @@ void StudioScreen::updateZoomLabel() {
 void StudioScreen::updateAudioButton() {
     if(this->audioBtn == nullptr) return;
     this->audioBtn->setText(this->audioEnabled ? "Audio: On" : "Audio: Off");
-    this->audioBtn->setStyle(this->audioEnabled ? rgba(56, 189, 248, 48) : COL_BTN_BG,
-                             this->audioEnabled ? COL_CYAN : COL_BTN_BORDER,
-                             this->audioEnabled ? rgb(0x7dd3fc) : rgb(0xdbe5f4), 5.f,
+    this->audioBtn->setStyle(this->audioEnabled ? COL_SELECTED : COL_BTN_BG,
+                             this->audioEnabled ? COL_CYAN_BTN : COL_BTN_BORDER,
+                             this->audioEnabled ? COL_CYAN : COL_TEXT, 5.f,
                              this->audioEnabled ? 0.92f : 0.85f);
 }
 
@@ -2137,9 +2187,9 @@ void StudioScreen::updateSpeedButtons() {
     for(size_t i = 0; i < 4; i++) {
         if(this->speedBtns[i] == nullptr) continue;
         const bool active = std::abs(this->playbackSpeed - spdVals[i]) < 0.01f;
-        this->speedBtns[i]->setStyle(active ? rgba(56, 189, 248, 48) : COL_BTN_BG,
-                                     active ? COL_CYAN : COL_BTN_BORDER,
-                                     active ? rgb(0x7dd3fc) : rgb(0xdbe5f4), 6.f, 0.92f);
+        this->speedBtns[i]->setStyle(active ? COL_SELECTED : COL_BTN_BG,
+                                     active ? COL_CYAN_BTN : COL_BTN_BORDER,
+                                     active ? COL_CYAN : COL_TEXT, 6.f, 0.92f);
     }
 }
 
@@ -2148,9 +2198,9 @@ void StudioScreen::updateStyleButtons() {
     for(size_t i = 0; i < 4; i++) {
         if(this->aiStyleBtns[i] == nullptr) continue;
         const bool active = (this->aiStyle == styles[i]);
-        this->aiStyleBtns[i]->setStyle(active ? rgba(56, 189, 248, 40) : rgb(0x131b2c),
-                                       active ? COL_CYAN : rgb(0x26334d),
-                                       active ? rgb(0xe0f2fe) : rgb(0xcbd5e1), 6.f, 0.85f);
+        this->aiStyleBtns[i]->setStyle(active ? COL_SELECTED : COL_BTN_BG,
+                                       active ? COL_CYAN_BTN : COL_BTN_BORDER,
+                                       active ? COL_TEXT : COL_TEXT, 6.f, 0.85f);
     }
 }
 
@@ -2933,13 +2983,13 @@ void StudioScreen::draw() {
     const f32 s = Osu::getUIScale();
 
     // Full-screen dark studio backdrop
-    g->setColor(ThemeManager::isLazer() ? rgb(0x1A1822) : COL_STUDIO_BG);
+    g->setColor(COL_STUDIO_BG);
     g->fillRect(0.f, 0.f, screenSize.x, screenSize.y);
 
     // Top bar
-    g->setColor(ThemeManager::isLazer() ? rgb(0x23202D) : COL_TOPBAR_BG);
+    g->setColor(COL_TOPBAR_BG);
     g->fillRect(0.f, this->topBarRect.getY(), screenSize.x, this->topBarRect.getHeight());
-    g->setColor(ThemeManager::isLazer() ? rgb(0xFF66AB) : COL_BORDER);
+    g->setColor(COL_BORDER);
     g->fillRectf(0.f, this->topBarRect.getY() + this->topBarRect.getHeight(), screenSize.x, 1.f);
 
     McFont *boldFont = osu->getSongBrowserFontBold();
@@ -2966,8 +3016,8 @@ void StudioScreen::draw() {
 
         const McRect modsPill{pad + titleDrawnW + 8.f * s, headerY + 10.f * s, modsPillW, 18.f * s};
         const bool isNM = (modsStr == "NM");
-        drawCardFrame(modsPill, isNM ? rgba(139, 154, 178, 28) : rgba(56, 189, 248, 34),
-                      isNM ? rgba(139, 154, 178, 70) : rgba(56, 189, 248, 90), 5.f * s);
+        drawCardFrame(modsPill, isNM ? rgba(139, 154, 178, 28) : rgba(104, 204, 244, 34),
+                      isNM ? rgba(139, 154, 178, 70) : rgba(104, 204, 244, 90), 5.f * s);
         drawTextCenterFit(smallFont, modsStr, modsPill, isNM ? COL_MUTED : COL_CYAN, 0.78f, false);
 
         f32 stars = this->score.ppv2_total_stars;
@@ -3136,8 +3186,8 @@ void StudioScreen::draw() {
 
             const f32 barY = r2Y + 8.f * s;
             const f32 barH = 10.f * s;
-            g->fillGradient(vec2{xL, barY}, vec2{innerW * 0.5f, barH}, rgba(56, 189, 248, 56), rgba(52, 211, 153, 76),
-                            rgba(56, 189, 248, 56), rgba(52, 211, 153, 76));
+            g->fillGradient(vec2{xL, barY}, vec2{innerW * 0.5f, barH}, rgba(104, 204, 244, 56), rgba(52, 211, 153, 76),
+                            rgba(104, 204, 244, 56), rgba(52, 211, 153, 76));
             g->fillGradient(vec2{xL + innerW * 0.5f, barY}, vec2{innerW * 0.5f, barH}, rgba(52, 211, 153, 76),
                             rgba(251, 191, 36, 56), rgba(52, 211, 153, 76), rgba(251, 191, 36, 56));
             g->setColor(rgba(255, 255, 255, 24));
@@ -3247,7 +3297,7 @@ void StudioScreen::draw() {
             // Stacked horizontal bar
             const f32 sbarY = this->missesCardRect.getY() + 30.f * s;
             const f32 sbarH = 7.f * s;
-            g->setColor(rgb(0x1e293b));
+            g->setColor(COL_SUBBOX_BG);
             g->fillRectf(Graphics::FillRectOptions{
                 .x = xL, .y = sbarY, .width = innerW, .height = sbarH, .cornerRadius = sbarH * 0.5f});
 
@@ -3295,35 +3345,59 @@ void StudioScreen::draw() {
             const bool coldRun = status != nullptr && status->isColdFirstRunToday;
             const bool retryNudge = status != nullptr && status->showRetryNudge;
             const bool retryWarning = status != nullptr && status->consecutiveRetries >= 3;
+            const bool hasSavedBaseline = status != nullptr && status->hasPreviousColdRun && !coldRun &&
+                                          status->consecutiveRetries == 0;
+            const std::string shortPrevDate =
+                (status != nullptr && status->previousDate.size() >= 10)
+                    ? status->previousDate.substr(5)
+                    : (status != nullptr ? status->previousDate : std::string{});
             const std::string pillText = status == nullptr
-                                             ? "Historical Replay"
+                                             ? "No Baseline"
                                              : (coldRun ? "Cold 1st Run"
-                                                        : fmt::format("Retry #{}", Mc::max(1, status->consecutiveRetries)));
+                                                        : (hasSavedBaseline
+                                                               ? fmt::format("vs {}", shortPrevDate)
+                                                               : fmt::format("Retry #{}", Mc::max(1, status->consecutiveRetries))));
             const f32 pillW = Mc::min(innerW * 0.49f, Mc::max(84.f * s, smallFont->getStringWidth(pillText) * 0.76f));
             const f32 pillH = 18.f * s;
             const McRect pill{xR - pillW, this->sessionHabitsCardRect.getY() + 6.f * s, pillW, pillH};
             const Color pillBg = coldRun ? rgba(6, 78, 59, 210)
-                                         : (retryWarning ? rgba(120, 53, 15, 190) : rgba(71, 85, 105, 190));
-            const Color pillBorder = coldRun ? rgb(0x34d399) : (retryWarning ? rgb(0xd97706) : rgb(0x64748b));
-            const Color pillTextColor = coldRun ? rgb(0xa7f3d0) : (retryWarning ? rgb(0xfde68a) : rgb(0xcbd5e1));
+                                         : (retryWarning ? rgba(120, 53, 15, 190)
+                                                         : (hasSavedBaseline ? COL_SELECTED : rgba(35, 42, 44, 220)));
+            const Color pillBorder = coldRun ? rgb(0x34d399)
+                                             : (retryWarning ? rgb(0xd97706)
+                                                             : (hasSavedBaseline ? COL_CYAN_BTN : COL_BTN_BORDER));
+            const Color pillTextColor = coldRun ? rgb(0xa7f3d0)
+                                                : (retryWarning ? rgb(0xfde68a) : COL_TEXT);
             const f32 textBottom = this->freshStyleBtns.front()->getRelPos().y - 3.f * s;
             if(pill.getMaxY() <= textBottom) {
-                drawCardFrame(pill, pillBg, pillBorder, pillH * 0.5f);
-                drawTextCenterFit(smallFont, pillText, pill, pillTextColor, 0.75f, false);
+                if(ThemeManager::isLazer()) {
+                    constexpr f32 pShear = Lazer::SongSelectStyle::SHEAR_X;
+                    const f32 pw = pill.getWidth() - pShear * pillH;
+                    const f32 pr = Mc::min(pillH * 0.30f, pw * 0.5f);
+                    Lazer::SongSelectStyle::drawRoundedSheared(pill.getX(), pill.getY(), pw, pillH, pr, pShear,
+                                                               pillBorder);
+                    Lazer::SongSelectStyle::drawRoundedSheared(pill.getX() + 1.f + pShear, pill.getY() + 1.f,
+                                                               pw - 2.f, pillH - 2.f, Mc::max(0.f, pr - 1.f), pShear,
+                                                               pillBg);
+                    drawTextCenterFit(smallFont, pillText,
+                                      McRect{pill.getX() + pShear * pillH * 0.5f, pill.getY(), pw, pillH},
+                                      pillTextColor, 0.75f, false);
+                } else {
+                    drawCardFrame(pill, pillBg, pillBorder, pillH * 0.5f);
+                    drawTextCenterFit(smallFont, pillText, pill, pillTextColor, 0.75f, false);
+                }
                 drawTextFit(smallFont, "SESSION & HABITS", xL, this->sessionHabitsCardRect.getY() + 18.f * s,
                             Mc::max(1.f, innerW - pillW - 8.f * s), COL_MUTED, hdrScale, false);
             }
 
             std::string detailText;
             if(status != nullptr && status->hasPreviousColdRun) {
-                const std::string shortDate =
-                    status->previousDate.size() >= 10 ? status->previousDate.substr(5) : status->previousDate;
-                detailText = fmt::format("vs {}: {:+.1f}% acc / {:+}m / {:+.0f} UR", shortDate,
+                detailText = fmt::format("vs {}: {:+.1f}% acc / {:+}m / {:+.0f} UR", shortPrevDate,
                                          status->deltaAcc, status->deltaMisses, status->deltaUR);
             } else if(coldRun) {
                 detailText = "First cold run logged today";
             } else {
-                detailText = "Play a run to log cold baseline";
+                detailText = "Finish a live run on this map to log baseline";
             }
             const f32 detailY = this->sessionHabitsCardRect.getY() + 35.f * s;
             if(detailY + 3.f * s <= textBottom)
@@ -3355,7 +3429,7 @@ void StudioScreen::draw() {
                          COL_MUTED, 0.78f, false);
 
         // Star rating box
-        drawCardFrame(this->aiStarsBoxRect, COL_SUBBOX_BG, rgb(0x202c43), 6.f * s);
+        drawCardFrame(this->aiStarsBoxRect, COL_SUBBOX_BG, COL_BTN_BORDER, 6.f * s);
         drawTextFit(smallFont, "Star Rating", this->aiStarsBoxRect.getX() + 8.f * s,
                     this->aiStarsBoxRect.getY() + 18.f * s, innerW * 0.55f, COL_TEXT, 0.82f, false);
         drawTextRightFit(smallFont, fmt::format("{:.1f}*", this->aiStars), this->aiStarsBoxRect.getMaxX() - 8.f * s,
@@ -3367,7 +3441,7 @@ void StudioScreen::draw() {
 
         // 3 mini slider boxes
         auto drawMiniBox = [&](const McRect &box, std::string_view lbl, f32 val) {
-            drawCardFrame(box, COL_SUBBOX_BG, rgb(0x202c43), 6.f * s);
+            drawCardFrame(box, COL_SUBBOX_BG, COL_BTN_BORDER, 6.f * s);
             drawTextFit(smallFont, lbl, box.getX() + 7.f * s, box.getY() + 17.f * s, box.getWidth() * 0.45f,
                         COL_TEXT, 0.80f, false);
             drawTextRightFit(smallFont, fmt::format("{:.1f}", val), box.getMaxX() - 7.f * s, box.getY() + 17.f * s,
@@ -3391,7 +3465,7 @@ void StudioScreen::draw() {
 
             const f32 barY = py + 20.f * s;
             const f32 barH = 5.f * s;
-            g->setColor(rgb(0x1e293b));
+            g->setColor(COL_SUBBOX_BG);
             g->fillRectf(Graphics::FillRectOptions{.x = this->aiProgressRect.getX(),
                                                    .y = barY,
                                                    .width = this->aiProgressRect.getWidth(),

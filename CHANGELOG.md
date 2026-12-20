@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.0.6-beta (2026-12-19)
+
+- Polished the Lazer Song Select: left-aligned 3-layer sheared scoreboard cards with subtle fade-out age tags on the right, sheared group tabs matching the teal/blue palette, and anti-aliasing across the main menu, map cards, search icon, and group markers.
+- Enlarged the Lazer pause menu buttons (`Continue`, `Retry`, `Quit`) to be ~3x wider and easier to click.
+- Fixed Song Select right-click drag scrolling in the Lazer theme so dragging works both beside the list and over beatmap cards (while a quick right-click still opens the context menu).
+- Restyled the Studio and Multiplayer lobby/room screens with the shared Lazer Song Select palette, typography, and sheared translucent cards.
+- Fixed Studio replay slider circle alignment (matching the visible slider body instead of shadow bounds) and updated `SESSION & HABITS` to read saved per-map baselines when opening older replays.
+- Fixed Lazer Settings panel scrolling/fitting and routed Lazer results footer actions outside the scrolling panel.
+- Added the Lazer animation/layout foundation (`LazerDrawable`, flow grid, scroll containers, transform tracking, and pointer-routing fixes).
+
 ## v0.0.5-beta
 
 - Reworked the Lazer theme (by Mirtrax): song select carousel, beatmap info wedge, search box and score cards, mod select, results screen footer with a local score list.

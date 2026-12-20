@@ -128,7 +128,7 @@ index 0260a76042d773c6acf7dea8900211b011b7103c..2fad38e449fe85b852586e83622ffe57
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
 diff --git a/src/App/Neomod/AboutScreen.cpp b/src/App/Neomod/AboutScreen.cpp
-index 7fbf2c8faf44af21e03856651b67b9ae1d53c107..06b7d6cd3ca64bac89d701e1765ed044ec164b0e 100644
+index 7fbf2c8..ed73e9a 100644
 --- a/src/App/Neomod/AboutScreen.cpp
 +++ b/src/App/Neomod/AboutScreen.cpp
 @@ -1,5 +1,8 @@
@@ -174,10 +174,18 @@ index 7fbf2c8faf44af21e03856651b67b9ae1d53c107..06b7d6cd3ca64bac89d701e1765ed044
  
              const int margin = 0;
              const int marginX = margin + 10;
-@@ -83,6 +104,22 @@ class ChangelogTitleLabel final : public CBaseUILabel {
+@@ -83,6 +104,30 @@ class ChangelogTitleLabel final : public CBaseUILabel {
          : CBaseUILabel(0, 0, 0, 0, "", std::string{text}) {
          if(text.empty()) return;
  
++        if(text.starts_with("DesgracadaoOsu! 0.0.6 beta")) {
++            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.0.6-beta";
++            return;
++        }
++        if(text.starts_with("DesgracadaoOsu! 0.0.5 beta")) {
++            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.0.5-beta";
++            return;
++        }
 +        if(text.starts_with("DesgracadaoOsu! 0.0.4 beta")) {
 +            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.0.4-beta";
 +            return;
@@ -197,7 +205,7 @@ index 7fbf2c8faf44af21e03856651b67b9ae1d53c107..06b7d6cd3ca64bac89d701e1765ed044
          const auto [curVerStr, curVerNum] = parseVerFromText(text);
  
          // NOTE: PACKAGE_URL should point to https://github.com/neomodnet/neomod
-@@ -104,7 +141,7 @@ class ChangelogTitleLabel final : public CBaseUILabel {
+@@ -104,7 +149,7 @@ class ChangelogTitleLabel final : public CBaseUILabel {
      void draw() override {
          if(this->bVisible && this->isMouseInside() && !this->clickableURL.empty()) {
              // highlight if we have a clickable url
@@ -206,7 +214,7 @@ index 7fbf2c8faf44af21e03856651b67b9ae1d53c107..06b7d6cd3ca64bac89d701e1765ed044
  
              const int marginY = 10;
              const int marginX = 10;
-@@ -131,6 +168,8 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
+@@ -131,6 +176,8 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
      const float dpiScale = Osu::getUIScale();
  
      for(CBaseUIButton *line : lines) {
@@ -215,7 +223,7 @@ index 7fbf2c8faf44af21e03856651b67b9ae1d53c107..06b7d6cd3ca64bac89d701e1765ed044
          line->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
          line->setSizeToContent();
          line->setSizeY(line->getSize().y * 2.0f);
-@@ -143,6 +182,7 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
+@@ -143,6 +190,7 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
  
  AboutScreen::AboutScreen() : ScreenBackable() {
      this->setPos(-1, -1);
@@ -223,7 +231,7 @@ index 7fbf2c8faf44af21e03856651b67b9ae1d53c107..06b7d6cd3ca64bac89d701e1765ed044
  
      // the pages themselves are filled in lazily, on first selection of their tab
      const auto makeTab = [this](Tab tab, const std::string &name, std::string text) {
-@@ -203,7 +243,6 @@ void AboutScreen::setActiveTab(Tab tab) {
+@@ -203,7 +251,6 @@ void AboutScreen::setActiveTab(Tab tab) {
  
      for(size_t i = 0; i < NUM_TABS; i++) {
          const bool active = (i == static_cast<size_t>(tab));
@@ -231,7 +239,7 @@ index 7fbf2c8faf44af21e03856651b67b9ae1d53c107..06b7d6cd3ca64bac89d701e1765ed044
          this->tabs[i].view->setVisible(active);
      }
  }
-@@ -304,13 +343,17 @@ void AboutScreen::updateLayout() {
+@@ -304,13 +351,17 @@ void AboutScreen::updateLayout() {
      const float dpiScale = Osu::getUIScale();
      const float margin = TAB_MARGIN * dpiScale;
      const float stripHeight = TAB_HEIGHT * dpiScale;
@@ -250,7 +258,7 @@ index 7fbf2c8faf44af21e03856651b67b9ae1d53c107..06b7d6cd3ca64bac89d701e1765ed044
          page.button->onResized();  // HACKHACK: framework, setWidthToContent() does not update string metrics
          page.button->setWidthToContent(static_cast<int>(20 * dpiScale));
          tabWidth = Mc::max(tabWidth, page.button->getSize().x);
-@@ -318,9 +361,16 @@ void AboutScreen::updateLayout() {
+@@ -318,9 +369,16 @@ void AboutScreen::updateLayout() {
      tabWidth = Mc::min(tabWidth, (this->getSize().x - 2 * margin) / static_cast<f32>(NUM_TABS));
  
      for(size_t i = 0; i < NUM_TABS; i++) {
@@ -269,7 +277,7 @@ index 7fbf2c8faf44af21e03856651b67b9ae1d53c107..06b7d6cd3ca64bac89d701e1765ed044
  
          // the pages start below the strip, so scrolled content gets clipped by it instead of
          // drawn underneath it
-@@ -342,13 +392,27 @@ void AboutScreen::layoutTab(Tab tab) {
+@@ -342,13 +400,27 @@ void AboutScreen::layoutTab(Tab tab) {
  
      float yCounter = 20 * dpiScale;
  
@@ -297,12 +305,24 @@ index 7fbf2c8faf44af21e03856651b67b9ae1d53c107..06b7d6cd3ca64bac89d701e1765ed044
              changelog.title->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
              changelog.title->setSizeToContent();
  
-@@ -395,6 +459,69 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
+@@ -395,6 +467,81 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
  void AboutScreen::buildChangelog() {
      std::vector<CHANGELOG> changelogs;
  
++    CHANGELOG desgracadao_0_0_6_beta;
++    desgracadao_0_0_6_beta.title = "DesgracadaoOsu! 0.0.6 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_0_6_beta.changes = {
++        "- Polished the Lazer Song Select: left-aligned 3-layer sheared scoreboard with subtle fade-out age tags, sheared group tabs matching the theme palette, and smoother anti-aliasing.",
++        "- Enlarged the Lazer pause menu buttons (~3x wider) for easier clicking.",
++        "- Fixed Song Select right-click drag scrolling in Lazer mode over both empty space and beatmap cards.",
++        "- Restyled the Studio and Multiplayer lobby/room screens using the shared Lazer Song Select palette and sheared cards.",
++        "- Fixed Studio replay slider circle alignment and loaded saved per-map baselines in SESSION & HABITS for older replays.",
++        "- Fixed Lazer Settings scrolling/fitting and routed results footer actions outside the scrolling panel.",
++    };
++    changelogs.push_back(std::move(desgracadao_0_0_6_beta));
++
 +    CHANGELOG desgracadao_0_0_5_beta;
-+    desgracadao_0_0_5_beta.title = "DesgracadaoOsu! 0.0.5 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_0_5_beta.title = "DesgracadaoOsu! 0.0.5 beta (2026-12-19)";
 +    desgracadao_0_0_5_beta.changes = {
 +        "- Reworked the Lazer theme: song select carousel, beatmap info wedge, search box and score cards, mod select, results screen footer and local score list.",
 +        "- Restyled multiplayer in the Lazer theme: lobby, room player cards, match settings panel and ready counter.",
@@ -3140,7 +3160,7 @@ index af56e20b15d91a22fb9409cb4a74e4105f465db5..07b5dedc3fd6fcec464f4e0e70db3320
      CBaseUIScrollView* list;
      i32 room_to_join{0};
 diff --git a/src/App/Neomod/MainMenu.cpp b/src/App/Neomod/MainMenu.cpp
-index 6a65d7d4204a756b495393a4073a8634452fd54d..7d812d78989681ba70c6479282062d6dd23b3126 100644
+index 6a65d7d..e1f8573 100644
 --- a/src/App/Neomod/MainMenu.cpp
 +++ b/src/App/Neomod/MainMenu.cpp
 @@ -1,5 +1,6 @@
@@ -3242,7 +3262,7 @@ index 6a65d7d4204a756b495393a4073a8634452fd54d..7d812d78989681ba70c6479282062d6d
 -        this->versionButton->setTextColor(rgb(255, 220, 220))->setText(versionString);
 -    } else {
 -        static std::string versionString = tformat("Version {:.2f}", cv::version.getFloat());
-+            tformat("DesgracadaoOsu! 0.0.5 beta ({:s})", cv::build_timestamp.getString());
++            tformat("DesgracadaoOsu! 0.0.6 beta ({:s})", cv::build_timestamp.getString());
          this->versionButton->setTextColor(rgb(255, 255, 255))->setText(versionString);
      }
  
@@ -7378,10 +7398,19 @@ index f3981f8846b3e0bae8aa2df60c815c6a1820c3c2..9b9600825234d486a04a8653dd67218d
      class ActivityOverlay;
      ActivityOverlay* activity_overlay{nullptr};
 diff --git a/src/App/Neomod/SongBrowser/BeatmapCarousel.cpp b/src/App/Neomod/SongBrowser/BeatmapCarousel.cpp
-index ab6ba50c1673c1530eec3521c90f66e5491fd9b5..55578a068f685b3aa9d028ad578728539b468510 100644
+index ab6ba50..3f58196 100644
 --- a/src/App/Neomod/SongBrowser/BeatmapCarousel.cpp
 +++ b/src/App/Neomod/SongBrowser/BeatmapCarousel.cpp
-@@ -105,9 +105,12 @@ void BeatmapCarousel::clearRows() {
+@@ -12,6 +12,8 @@
+ #include "Engine.h"
+ #include "Mouse.h"
+ #include "Algorithms.h"
++#include "Osu.h"
++#include "Themes/ThemeManager.h"
+ 
+ bool BeatmapCarousel::songButtonComparator(const CBaseUIElement *a, const CBaseUIElement *b) {
+     return a->getRelPos().y < b->getRelPos().y;
+@@ -105,9 +107,12 @@ void BeatmapCarousel::clearRows() {
  void BeatmapCarousel::setRowPositions(std::vector<f32> newRowY) {
      this->rowY = std::move(newRowY);
  
@@ -7396,7 +7425,7 @@ index ab6ba50c1673c1530eec3521c90f66e5491fd9b5..55578a068f685b3aa9d028ad57872853
      this->setScrollSize(extent + dvec2{border, border});
      if(const f64 lowest = Mc::min(this->getSize().y - this->getScrollSize().y, 1.); this->getRelPosY() < lowest) {
          this->scrollToY((i32)lowest, false);
-@@ -163,7 +166,8 @@ bool BeatmapCarousel::updateWindow() {
+@@ -163,7 +168,8 @@ bool BeatmapCarousel::updateWindow() {
      size_t begin = 0;
      size_t end = 0;
      if(!this->rowY.empty()) {
@@ -7406,6 +7435,77 @@ index ab6ba50c1673c1530eec3521c90f66e5491fd9b5..55578a068f685b3aa9d028ad57872853
          const f32 slack = this->getSize().y * (CLIPPING_SCALE - 1.f) / 2.f + rowHeight;
          const f32 top = -(f32)this->getRelPosY() - slack;
          const f32 bottom = top + this->getSize().y + 2.f * slack;
+@@ -225,16 +231,30 @@ void BeatmapCarousel::clearHoveredRow(CarouselButton *row) {
+ 
+ void BeatmapCarousel::updateInput(CBaseUIEventCtx &c) {
+     this->updateWindow();
++    const bool wasScrollingOnRelease = !mouse->isRightDown() && this->bRightClickScrolling;
++    if(this->bRightClickScrolling || wasScrollingOnRelease) {
++        this->stealFocus();
++        for(auto *button : this->windowButtons) button->stealFocus();
++    }
+     CBaseUIScrollView::updateInput(c);
+     if(!this->isVisible()) {
+         return;
+     }
+ 
+-    // handle right click absolute scrolling
++    // handle right click absolute scrolling (supports empty Lazer lane beside the list + dragging over cards)
++    static bool s_waitingForDrag = false;
++    static vec2 s_rightDownPos{0.f, 0.f};
++    const vec2 mousePos = mouse->getPos();
++    const bool inLazerEmptyZone = ThemeManager::isLazer() &&
++                                  mousePos.x >= osu->getVirtScreenWidth() * 0.38f &&
++                                  mousePos.y >= this->getPos().y &&
++                                  mousePos.y <= this->getPos().y + this->getSize().y;
+     if(mouse->isRightDown()) {
+         if(!this->bRightClickScrollCheck) {
+             this->bRightClickScrollCheck = true;
++            s_waitingForDrag = false;
+ 
++            const bool optionsOpen = ui->getOptionsOverlay()->isMouseInside();
+             bool isMouseInsideAnySongButton = false;
+             for(auto *button : this->windowButtons) {
+                 if(button->isMouseInside()) {
+@@ -243,19 +263,34 @@ void BeatmapCarousel::updateInput(CBaseUIEventCtx &c) {
+                 }
+             }
+ 
+-            this->bRightClickScrolling =
+-                this->isMouseInside() && !ui->getOptionsOverlay()->isMouseInside() && !isMouseInsideAnySongButton;
++            if(!optionsOpen && ((this->isMouseInside() && !isMouseInsideAnySongButton) ||
++                                (inLazerEmptyZone && !this->isMouseInside()))) {
++                this->bRightClickScrolling = true;
++            } else if(!optionsOpen && this->isMouseInside() && isMouseInsideAnySongButton) {
++                s_waitingForDrag = true;
++                s_rightDownPos = mousePos;
++            } else {
++                this->bRightClickScrolling = false;
++            }
++        } else if(s_waitingForDrag && !this->bRightClickScrolling) {
++            if(std::abs(mousePos.y - s_rightDownPos.y) >= 6.f || std::abs(mousePos.x - s_rightDownPos.x) >= 6.f) {
++                s_waitingForDrag = false;
++                this->bRightClickScrolling = true;
++                this->stealFocus();
++                for(auto *button : this->windowButtons) button->stealFocus();
++            }
+         }
+     } else {
+         this->bRightClickScrollCheck = false;
+         this->bRightClickScrolling = false;
++        s_waitingForDrag = false;
+     }
+ 
+     if(this->bRightClickScrolling) {
+         // map onto the scrollbar's track, the upper/lower bounds of the carousel are hidden behind the bars
+         const f64 trackTop = this->getPos().y + this->fScrollbarInsetTop;
+-        const f64 trackHeight = this->getSize().y - this->fScrollbarInsetTop - this->fScrollbarInsetBottom;
+-        const f64 mouseYPct = Mc::clamp((mouse->getPos().y - 2.0 - trackTop) / trackHeight, 0.0, 1.0);
++        const f64 trackHeight = Mc::max(1.f, this->getSize().y - this->fScrollbarInsetTop - this->fScrollbarInsetBottom);
++        const f64 mouseYPct = Mc::clamp((mousePos.y - 2.0 - trackTop) / trackHeight, 0.0, 1.0);
+         this->scrollToY(static_cast<int>(-mouseYPct * this->getScrollSize().y));
+     }
+ }
 diff --git a/src/App/Neomod/SongBrowser/BottomBar.cpp b/src/App/Neomod/SongBrowser/BottomBar.cpp
 index 9b8623ce2b5acd4187d660b2956b7967a7bb589d..ea992cf607036e5725b86c45062715f7749cfa19 100644
 --- a/src/App/Neomod/SongBrowser/BottomBar.cpp
