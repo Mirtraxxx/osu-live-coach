@@ -1962,7 +1962,7 @@ index 126038be8bc7cd453f009f7539118ca0b9b163de..bad451434b56f431affcb342450533c7
      // playfield
      f32 fScaleFactor;
 diff --git a/src/App/Neomod/Chat.cpp b/src/App/Neomod/Chat.cpp
-index 78712b0..24665be 100644
+index 78712b0..5ad85ce 100644
 --- a/src/App/Neomod/Chat.cpp
 +++ b/src/App/Neomod/Chat.cpp
 @@ -1,5 +1,8 @@
@@ -2087,13 +2087,81 @@ index 78712b0..24665be 100644
      this->user_sort_btn->setUseDefaultSkin();
      this->user_sort_btn->setColor(rgb(0x2a8a8a));
      this->user_sort_btn->setVisible(false);
-@@ -447,10 +453,16 @@ Chat::~Chat() {
+@@ -426,6 +432,18 @@ Chat::Chat() : UIScreen() {
+     this->input_box->setBackgroundColor(rgba(0x000000, 0xdd));
+     this->addBaseUIElement(this->input_box);
+ 
++    dashboardSearch = new CBaseUITextbox(0, 0, 0, 0, "dashboard_search");
++    dashboardSearch->setDrawFrame(false)->setDrawBackground(false);
++    dashboardSearch->setVisible(false);
++    addBaseUIElement(dashboardSearch);
++    for(auto &button : dashboardSort) {
++        button = new CBaseUIButton();
++        button->setVisible(false);
++        addBaseUIElement(button);
++    }
++    dashboardSort[0]->setClickCallback([] { cv::chat_userlist_sort.setValue(0); });
++    dashboardSort[1]->setClickCallback([] { cv::chat_userlist_sort.setValue(1); });
++
+     this->user_list = new CBaseUIScrollView(0, 0, 0, 0, "chat_user_list");
+     this->user_list->setDrawFrame(false);
+     this->user_list->setDrawBackground(true);
+@@ -447,10 +465,65 @@ Chat::~Chat() {
      SAFE_DELETE(this->ticker);
  }
  
 +static bool inLazerRoom() {
 +    return ThemeManager::isLazer() && ui->getRoomScreen() && ui->getRoomScreen()->isVisible() &&
 +           ui->getSongBrowser() && !ui->getSongBrowser()->isVisible() && !BanchoState::is_playing_a_multi_map();
++}
++
++void Chat::toggleDashboard() {
++    const bool opening = !user_list->isVisible();
++    if(opening) {
++        restoreChat = user_wants_chat;
++        ui->getOptionsOverlay()->setVisible(false);
++    }
++    user_wants_chat = opening || restoreChat;
++    user_list->setVisible(opening);
++    updateVisibility();
++    if(opening) dashboardSearch->focus();
++}
++
++void Chat::drawDashboard() {
++    using namespace Lazer::MultiplayerStyle;
++    using Lazer::SongSelectStyle::drawCell;
++    const auto screen = osu->getVirtScreenSize();
++    const float u = loungeUnit(screen), y = LazerToolbar::HEIGHT;
++    const float x = user_list->getPos().x, w = user_list->getSize().x;
++    g->setColor(rgba(0x000000, .55f));
++    g->fillRectf(0, y, screen.x, screen.y-y);
++    g->setColor(rgb(0x1C181F));
++    g->fillRectf(x, y, w, screen.y-y);
++    g->setColor(rgb(0x302938));
++    g->fillRectf(x, y, w, 58*u);
++    drawCell(osu->getFontIcons(), "\xEF\x82\xAC", x+22*u, y+29*u, 25*u, 20*u, Colors::WHITE);
++    drawCell(bold(), "dashboard", x+55*u, y+29*u, 150*u, 21*u, Colors::WHITE);
++    centered(semi(), "currently online", x+284*u, y+29*u, 145*u, 13*u, Colors::WHITE);
++    loungeRect(x+207*u, y+55*u, 154*u, 3*u, rgb(0x8866EE), 0);
++    const auto p = dashboardSearch->getPos();
++    const float cy = y+92*u;
++    loungeRect(p.x-34*u, cy-18*u, dashboardSearch->getSize().x+44*u, 36*u, rgb(0x100D13), 18*u);
++    loungeRect(p.x-23*u, cy-7*u, 12*u, 12*u, rgb(0xB5A9BF), 6*u);
++    loungeRect(p.x-21*u, cy-5*u, 8*u, 8*u, rgb(0x100D13), 4*u);
++    stroke(p.x-10*u, cy+6*u, 8*u, 2*u, 45, rgb(0xB5A9BF));
++    if(dashboardSearch->getText().empty())
++        drawCell(regular(), "type to search", p.x+7*u, cy, 160*u, 13*u, rgb(0xA698AE));
++    dashboardSearch->draw();
++    drawCell(regular(), "Sort by", x+w-300*u, cy, 65*u, 12*u, rgb(0xBFB3C8));
++    for(int i=0; i<2; ++i) {
++        auto *button = dashboardSort[i];
++        const float left = button->getPos().x;
++        const Color fill = cv::chat_userlist_sort.getInt()==i ? rgb(0x7655CF)
++                           : button->isMouseInside() ? rgb(0x514659) : rgb(0x362F3D);
++        loungeRect(left, cy-16*u, 102*u, 32*u, fill, 16*u);
++        centered(semi(), i ? "Rank" : "Username", left+51*u, cy, 92*u, 12*u, Colors::WHITE);
++    }
++    user_list->draw();
 +}
 +
  void Chat::draw() {
@@ -2105,7 +2173,7 @@ index 78712b0..24665be 100644
      if(!this->bVisible && !isAnimating) return;
  
      if(isAnimating) {
-@@ -459,16 +471,36 @@ void Chat::draw() {
+@@ -459,18 +532,78 @@ void Chat::draw() {
          g->setBlendMode(DrawBlendMode::PREMUL_ALPHA);
      }
  
@@ -2113,8 +2181,6 @@ index 78712b0..24665be 100644
 -    g->fillRect(this->button_container->getPos().x, this->button_container->getPos().y,
 -                this->button_container->getSize().x, this->button_container->getSize().y);
 -    this->button_container->draw();
--
--    if(this->selected_channel == nullptr) {
 +    if(embedded) {
 +        using namespace Lazer::MultiplayerStyle;
 +        const RoomLayout l(osu->getVirtScreenSize());
@@ -2122,16 +2188,53 @@ index 78712b0..24665be 100644
 +        g->pushClipRect(McRect(l.x(2)+5*l.u,l.content+4*l.u,l.width-10*l.u,l.height-8*l.u));
 +        button_container->draw();
 +    } else if(ThemeManager::isLazer()) {
-         const f32 chat_h = std::round(this->getSize().y * 0.3f);
-         const f32 chat_y = this->getSize().y - chat_h;
--        g->setColor(argb(150, 0, 0, 0));
--        g->fillRect(0, chat_y, this->getSize().x, chat_h);
-+        const vec2 inputPos = this->input_box != nullptr ? this->input_box->getPos() : vec2(0.f, 0.f);
-+        const vec2 inputSize = this->input_box != nullptr ? this->input_box->getSize() : vec2(0.f, 0.f);
-+        LazerOverlaysStyle::drawChatOverlayChrome(this->button_container->getPos(),
-+                                                  this->button_container->getSize(),
-+                                                  vec2(0.f, chat_y), vec2(this->getSize().x, chat_h),
-+                                                  inputPos, inputSize);
++        using namespace Lazer::MultiplayerStyle;
++        const vec2 screen = this->getSize();
++        const float u = loungeUnit(screen);
++        const float headerH = 40.f * u;
++        const float drawerH = std::round(screen.y * 0.34f);
++        const float drawerY = screen.y - drawerH;
++        const float sideW = std::min(240.f * u, screen.x * 0.24f);
++        const float inputH = this->input_box_height;
++        const float inputY = screen.y - inputH;
++
++        // Main right-side Plum conversation body
++        g->setColor(rgba(0x28242B, 0.98f));
++        g->fillRectf(sideW, drawerY, screen.x - sideW, drawerH);
++
++        // Left channel sidebar (darker Plum)
++        g->setColor(rgba(0x161318, 0.99f));
++        g->fillRectf(0.f, drawerY, sideW, drawerH);
++
++        // Subtle divider between sidebar and messages
++        g->setColor(rgba(0xFFFFFF, 0.06f));
++        g->fillRectf(sideW - 1.f, drawerY, 1.f, drawerH);
++
++        // Top "chat" header bar
++        g->setColor(rgba(0x363039, 0.99f));
++        g->fillRectf(0.f, drawerY - headerH, screen.x, headerH);
++        g->setColor(rgb(0xFF66AB));
++        g->fillRectf(0.f, drawerY - 2.f, screen.x, 2.f);
++
++        // Header icon + "chat" title
++        using Lazer::SongSelectStyle::drawCell;
++        const float hCy = drawerY - headerH * 0.5f;
++        drawCell(osu->getFontIcons(), "\xEF\x81\xB5", 18.f * u, hCy, 24.f * u, 18.f * u, rgb(0xE8E0EC));
++        drawCell(semi(), "chat", 46.f * u, hCy, 120.f * u, 19.f * u, rgb(0xF5F0F7));
++
++        // Sidebar section label "CHANNELS"
++        drawCell(semi(), "CHANNELS", 16.f * u, drawerY + 18.f * u, sideW - 32.f * u, 11.f * u, rgb(0x9E92A4));
++
++        // Bottom input bar chrome + "talking with <channel>" prefix
++        g->setColor(rgba(0x1E1A21, 0.99f));
++        g->fillRectf(sideW, inputY, screen.x - sideW, inputH);
++        g->setColor(rgba(0xFFFFFF, 0.07f));
++        g->fillRectf(sideW, inputY, screen.x - sideW, 1.f);
++        if(this->selected_channel != nullptr) {
++            const std::string talking = fmt::format("talking with {}", this->selected_channel->name);
++            drawCell(semi(), talking, sideW + 14.f * u, inputY + inputH * 0.5f, 210.f * u, 12.f * u, rgb(0x9B8FA1));
++        }
++
 +        this->button_container->draw();
 +    } else {
 +        g->setColor(argb(100, 0, 10, 50));
@@ -2139,8 +2242,12 @@ index 78712b0..24665be 100644
 +                    this->button_container->getSize().x, this->button_container->getSize().y);
 +        this->button_container->draw();
 +    }
-+
-+    if(this->selected_channel == nullptr) {
+ 
+     if(this->selected_channel == nullptr) {
+-        const f32 chat_h = std::round(this->getSize().y * 0.3f);
+-        const f32 chat_y = this->getSize().y - chat_h;
+-        g->setColor(argb(150, 0, 0, 0));
+-        g->fillRect(0, chat_y, this->getSize().x, chat_h);
 +        if(!ThemeManager::isLazer()) {
 +            const f32 chat_h = std::round(this->getSize().y * 0.3f);
 +            const f32 chat_y = this->getSize().y - chat_h;
@@ -2148,9 +2255,13 @@ index 78712b0..24665be 100644
 +            g->fillRect(0, chat_y, this->getSize().x, chat_h);
 +        }
      } else {
-         UIScreen::draw();
+-        UIScreen::draw();
++        if(ThemeManager::isLazer()) input_box->draw();
++        else UIScreen::draw();
          this->selected_channel->ui->draw();
-@@ -490,6 +522,16 @@ void Chat::draw() {
+ 
+         if(const i64 left = BanchoState::get_silence_seconds_left(); left > 0) {
+@@ -490,6 +623,16 @@ void Chat::draw() {
          }
      }
  
@@ -2167,7 +2278,62 @@ index 78712b0..24665be 100644
      if(isAnimating) {
          osu->getSliderFrameBuffer()->disable();
  
-@@ -1179,19 +1221,41 @@ void Chat::updateLayout(vec2 newResolution) {
+@@ -504,6 +647,7 @@ void Chat::draw() {
+         }
+         g->pop3DScene();
+     }
++    if(bVisible && ThemeManager::isLazer() && user_list->isVisible()) drawDashboard();
+ }
+ 
+ void Chat::drawTicker() {
+@@ -548,6 +692,11 @@ void Chat::tick() {
+     if(!this->bVisible) return;
+ 
+     if(this->user_list->isVisible()) {
++        if(ThemeManager::isLazer() && dashboardQuery != dashboardSearch->getText()) {
++            dashboardQuery = dashboardSearch->getText();
++            user_list->scrollToY(0, false);
++            userlist_update_scheduled = true;
++        }
+         // Request presence & stats for on-screen user cards
+         const McRect userlist_rect = this->user_list->getRect();
+         for(auto *card : this->user_list->container.getElementsAs<UserCard2>()) {
+@@ -574,6 +723,12 @@ void Chat::tick() {
+ void Chat::updateInput(CBaseUIEventCtx &c) {
+     if(!this->bVisible) return;
+ 
++    if(ThemeManager::isLazer() && user_list->isVisible()) {
++        dashboardSearch->updateInput(c);
++        for(auto *button : dashboardSort) button->updateInput(c);
++        user_list->updateInput(c);
++        return;
++    }
+     UIScreen::updateInput(c);
+ 
+     // XXX: don't let mouse click through the buttons area
+@@ -768,6 +923,13 @@ void Chat::handle_command(std::string_view msg) {
+ void Chat::onKeyDown(KeyboardEvent &key) {
+     if(!this->bVisible) return;
+     SCANCODE sc = key.getScanCode();
++    if(ThemeManager::isLazer() && user_list->isVisible()) {
++        if(sc == KEY_ESCAPE) {
++            key.consume();
++            toggleDashboard();
++        } else dashboardSearch->onKeyDown(key);
++        return;
++    }
+ 
+     if(keyboard->isAltDown() && sc >= KEY_1 && sc <= KEY_0) {
+         static_assert((int)KEY_1 + 9 == (int)KEY_0);
+@@ -931,6 +1093,7 @@ void Chat::onKeyUp(KeyboardEvent &key) {
+ }
+ 
+ CBaseUIElement *Chat::getTextTarget(CBaseUIElement *focus) {
++    if(ThemeManager::isLazer() && user_list->isVisible()) return dashboardSearch;
+     CBaseUIElement *target = UIScreen::getTextTarget(focus);
+     // silenced: the input box takes no text
+     if(target == this->input_box && BanchoState::get_silence_seconds_left() > 0) return this;
+@@ -1179,19 +1342,69 @@ void Chat::updateLayout(vec2 newResolution) {
      }
  
      // In the lobby and in multi rooms don't take the full horizontal width to allow for cleaner UI designs.
@@ -2194,23 +2360,51 @@ index 78712b0..24665be 100644
 +        return;
 +    }
 +
++    if(lazer) {
++        const float u = Lazer::MultiplayerStyle::loungeUnit(newResolution);
++        const float drawerH = std::round(newResolution.y * 0.34f);
++        const float drawerY = newResolution.y - drawerH;
++        const float sideW = std::min(240.f * u, newResolution.x * 0.24f);
++        const float chat_h = drawerH - this->input_box_height;
++        const float chat_w = newResolution.x - sideW;
++        const float labelW = this->selected_channel
++                                 ? std::min(220.f * u, 110.f * u + chat_font->getStringWidth(this->selected_channel->name))
++                                 : 140.f * u;
++        for(auto chan : this->channels) {
++            chan->ui->messageScale = 1.f;
++            chan->ui->setBackgroundColor(rgb(0x28242B));
++            chan->updateLayout(vec2{sideW, drawerY}, vec2{chat_w, chat_h});
++        }
++        this->input_box->setBackgroundColor(rgb(0x1E1A21));
++        this->input_box->setPos(vec2{sideW + labelW, newResolution.y - this->input_box_height});
++        this->input_box->setSize(vec2{std::max(10.f, chat_w - labelW), this->input_box_height});
++        Lazer::MultiplayerStyle::tintButton(this->join_channel_btn, rgb(0x2E2433));
++        Lazer::MultiplayerStyle::tintButton(this->user_sort_btn, rgb(0x2E2733));
++        if(this->selected_channel == nullptr && !this->channels.empty()) {
++            this->selected_channel = this->channels[0];
++            this->selected_channel->read = true;
++        }
++        this->updateButtonLayout(newResolution);
++        this->updateButtonLayout(newResolution);
++        this->layout_update_scheduled = false;
++        return;
++    }
++
      const float chat_w = newResolution.x;
      const float chat_h = std::round(newResolution.y * 0.3f) - this->input_box_height;
      const float chat_y = newResolution.y - (chat_h + this->input_box_height);
      for(auto chan : this->channels) {
 +        chan->ui->messageScale = 1.f;
-+        chan->ui->setBackgroundColor(lazer ? rgb(0x171B26) : rgba(0x000000, 0xdd));
++        chan->ui->setBackgroundColor(rgba(0x000000, 0xdd));
          chan->updateLayout(vec2{0.f, chat_y}, vec2{chat_w, chat_h});
      }
  
-+    this->input_box->setBackgroundColor(lazer ? rgb(0x252D3B) : rgba(0x000000, 0xdd));
++    this->input_box->setBackgroundColor(rgba(0x000000, 0xdd));
 +    this->join_channel_btn->setColor(rgb(0xd9d948));
-+    Lazer::MultiplayerStyle::tintButton(this->join_channel_btn, rgb(0x326A78));
-+    Lazer::MultiplayerStyle::tintButton(this->user_sort_btn, rgb(0x30394B));
      this->input_box->setPos(vec2{0.f, chat_y + chat_h});
      this->input_box->setSize(vec2{chat_w, this->input_box_height});
  
-@@ -1214,6 +1278,51 @@ void Chat::updateButtonLayout(vec2 screen) {
+@@ -1214,6 +1427,87 @@ void Chat::updateButtonLayout(vec2 screen) {
  
      Mc::ranges::sort(this->channels, [](ChatChannel *a, ChatChannel *b) { return a->name < b->name; });
  
@@ -2219,11 +2413,8 @@ index 78712b0..24665be 100644
 +        const RoomLayout l(osu->getVirtScreenSize());
 +        const float u = l.u, x = l.x(2)+6*u, y = l.content+5*u, w = l.width-12*u;
 +        const float bottom = l.content+l.height-5*u;
-+        const bool users = user_list->isVisible();
 +        button_container->setPos(x,y);
-+        user_sort_btn->setText(cv::chat_userlist_sort.getInt()==1 ? _("Users by rank") : _("Users by name"));
-+        const float sortWidth = users ? std::min(w*.42f,110*u) : 0.f;
-+        const float rowWidth = w-sortWidth;
++        const float rowWidth = w;
 +        float cursor = 0, row = 0;
 +        const float pitch = std::min(26*u, l.height*.4f/std::max(1.f,std::ceil((channels.size()+1)/2.f)));
 +        const auto tab = [&](UIButton *btn,float width,Color color) {
@@ -2240,16 +2431,11 @@ index 78712b0..24665be 100644
 +                chan==selected_channel ? Plum::action : chan->read ? Plum::background4 : rgb(0x923B69));
 +        }
 +        tab(join_channel_btn,38*u,Plum::background3);
-+        user_sort_btn->setRelPos(w-sortWidth,0);
-+        user_sort_btn->setPos(x+w-sortWidth,y);
-+        user_sort_btn->setSize(sortWidth,pitch-2*u);
-+        tintButton(user_sort_btn,Plum::background3);
 +        button_container->setSize(w,row+pitch);
 +        const float top = y+row+pitch;
 +        input_box->setPos(x,bottom-input_box_height);
 +        input_box->setSize(w,input_box_height);
-+        const float userHeight = users ? (bottom-input_box_height-top)*.46f : 0.f;
-+        const vec2 pos{x,top+userHeight}, size{w,bottom-input_box_height-top-userHeight};
++        const vec2 pos{x,top}, size{w,bottom-input_box_height-top};
 +        for(auto *chan : channels) {
 +            chan->ui->messageScale = u * (768.f / 1080.f) * (96.f / chat_font->getDPI());
 +            chan->ui->setBackgroundColor(rgb(0x0B090B));
@@ -2259,10 +2445,54 @@ index 78712b0..24665be 100644
 +        return;
 +    }
 +
++    // Global Lazer chat: vertical channel list inside the left dark-Plum sidebar.
++    if(ThemeManager::isLazer()) {
++        using namespace Lazer::MultiplayerStyle;
++        const float u = loungeUnit(screen);
++        const float headerH = 40.f * u;
++        const float drawerH = std::round(screen.y * 0.34f);
++        const float drawerY = screen.y - drawerH;
++        const float sideW = std::min(240.f * u, screen.x * 0.24f);
++        const float rowH = std::max(26.f * u, this->button_height);
++        const float padX = 10.f * u;
++        float rowY = drawerY + 34.f * u;
++
++        for(auto chan : this->channels) {
++            UIButton *btn = chan->btn;
++            btn->setPos(padX, rowY);
++            btn->setSize(sideW - padX * 2.f, rowH - 2.f * u);
++            btn->onResized();
++            const Color tint = this->selected_channel == chan ? Plum::action
++                               : chan->read ? rgb(0x1E1A22)
++                                            : rgb(0x923B69);
++            tintButton(btn, tint);
++            rowY += rowH;
++        }
++
++        // "+" / Add channel button tucked below the channel list
++        this->join_channel_btn->setPos(padX, rowY + 4.f * u);
++        this->join_channel_btn->setSize(sideW - padX * 2.f, rowH - 2.f * u);
++        this->join_channel_btn->onResized();
++        tintButton(this->join_channel_btn, rgb(0x2A232E));
++
++        // Sort/users toggle cleanly on the right end of the top "chat" header bar
++        this->user_sort_btn->setText(cv::chat_userlist_sort.getInt() == 1 ? _("Users by rank") : _("Users by name"));
++        const f32 sw = std::max(115.f * u, chat_font->getStringWidth(this->user_sort_btn->getText()) + 24.f * u);
++        this->user_sort_btn->setPos(screen.x - sw - 12.f * u, drawerY - headerH + 6.f * u);
++        this->user_sort_btn->setSize(sw, headerH - 12.f * u);
++        this->user_sort_btn->onResized();
++        tintButton(this->user_sort_btn, rgb(0x2B2530));
++
++        this->button_container->setPos(0.f, drawerY - headerH);
++        this->button_container->setSize(screen.x, drawerH + headerH);
++        this->updateUserList();
++        return;
++    }
++
      // the sort button keeps the right end of the first row: the channels (and the join button) wrap before it
      this->user_sort_btn->setText(cv::chat_userlist_sort.getInt() == 1 ? _("Users by rank") : _("Users by name"));
      const f32 sort_width = chat_font->getStringWidth(this->user_sort_btn->getText()) + space + border;
-@@ -1254,7 +1363,10 @@ void Chat::updateButtonLayout(vec2 screen) {
+@@ -1254,7 +1548,10 @@ void Chat::updateButtonLayout(vec2 screen) {
          // Buttons are drawn a bit smaller than they should, so we up the size here
          btn->setSize(button_width + border, this->button_height + border);
  
@@ -2274,21 +2504,67 @@ index 78712b0..24665be 100644
              btn->setColor(rgb(0xc9c9c9));
          } else {
              if(chan->read) {
-@@ -1306,6 +1418,13 @@ void Chat::updateUserList() {
+@@ -1306,11 +1603,28 @@ void Chat::updateUserList() {
  
      auto size = this->getSize();
      size.y = this->button_container->getPos().y;
-+    if(inLazerRoom()) {
-+        const auto p = button_container->getPos();
-+        const float top = p.y+button_container->getSize().y;
-+        user_list->setPos(p.x,top);
-+        size = {button_container->getSize().x,(input_box->getPos().y-top)*.46f};
-+        card_size.x = std::min(card_size.x,size.x-32.f);
++    const bool dashboard = ThemeManager::isLazer();
++    user_list->setDrawBackground(!dashboard);
++    if(dashboard) {
++        const auto screen = osu->getVirtScreenSize();
++        const float u = Lazer::MultiplayerStyle::loungeUnit(screen);
++        const float w = std::min(screen.x*.85f, 1280*u), x = (screen.x-w)/2;
++        const float top = LazerToolbar::HEIGHT + 118*u;
++        size = {w, screen.y-top};
++        user_list->setPos(x,top);
++        card_size = {w-40*u,56*u};
++        dashboardSearch->setPos(x+54*u,top-44*u);
++        dashboardSearch->setSize(std::min(440*u,w-390*u),36*u);
++        for(int i=0;i<2;++i) {
++            dashboardSort[i]->setPos(x+w-(230-108*i)*u,top-42*u);
++            dashboardSort[i]->setSize(102*u,32*u);
++        }
 +    } else user_list->setPos(0,0);
      this->user_list->setSize(size);
  
-     const f32 MARGIN = 10.f;
-@@ -1463,6 +1582,8 @@ f32 Chat::getSmallChatWidth(vec2 resolution) {
+-    const f32 MARGIN = 10.f;
++    const f32 MARGIN = dashboard ? card_size.y / 9.f : 10.f;
+     const f32 INITIAL_MARGIN = MARGIN * 1.5;
+-    f32 total_x = INITIAL_MARGIN;
++    f32 total_x = dashboard ? 20.f * card_size.y / 56.f : INITIAL_MARGIN;
+     f32 total_y = INITIAL_MARGIN;
+ 
+     // XXX: Optimize so fps doesn't halve when F9 is open
+@@ -1318,7 +1632,8 @@ void Chat::updateUserList() {
+ 
+     std::vector<const UserInfo *> sorted_users;
+     for(const auto &pair : BANCHO::User::online_users) {
+-        if(pair.second->user_id != 0) {
++        if(pair.second->user_id != 0 && (!dashboard || dashboardQuery.empty() || !pair.second->has_presence ||
++           SString::contains_ncase(pair.second->name, dashboardQuery))) {
+             sorted_users.push_back(pair.second);
+         }
+     }
+@@ -1335,7 +1650,7 @@ void Chat::updateUserList() {
+     }
+ 
+     for(const auto *user : sorted_users) {
+-        if(total_x + card_size.x + MARGIN > size.x) {
++        if(!dashboard && total_x + card_size.x + MARGIN > size.x) {
+             total_x = INITIAL_MARGIN;
+             total_y += card_size.y + MARGIN;
+         }
+@@ -1366,7 +1681,8 @@ void Chat::updateUserList() {
+         // (presence data is only fetched *after* UserCard2 is initialized)
+         if(user->has_presence) {
+             card->setVisible(true);
+-            total_x += card_size.x + MARGIN * 1.5;  // idk why margin is bogged
++            if(dashboard) total_y += card_size.y + MARGIN;
++            else total_x += card_size.x + MARGIN * 1.5;  // idk why margin is bogged
+         }
+     }
+ 
+@@ -1463,6 +1779,8 @@ f32 Chat::getSmallChatWidth(vec2 resolution) {
  
  bool Chat::isVisibilityForced() {
      bool is_forced = this->isSmallChat();
@@ -2297,6 +2573,30 @@ index 78712b0..24665be 100644
      if(is_forced != this->visibility_was_forced) {
          // Chat width changed: update the layout now
          this->visibility_was_forced = is_forced;
+@@ -1474,9 +1792,13 @@ bool Chat::isVisibilityForced() {
+ void Chat::updateVisibility() {
+     // the user list closes with the user's chat, so the lobby/room's forced-open chat doesn't bring it back
+     if(!this->user_wants_chat) this->user_list->setVisible(false);
+-    if(this->user_sort_btn->isVisible() != this->user_list->isVisible()) {
++    const bool dashboard = ThemeManager::isLazer() && user_list->isVisible();
++    const bool classicSort = !ThemeManager::isLazer() && user_list->isVisible();
++    if(dashboardSearch->isVisible() != dashboard || user_sort_btn->isVisible() != classicSort) {
++        dashboardSearch->setVisible(dashboard);
++        for(auto *button : dashboardSort) button->setVisible(dashboard);
+         // (the channel buttons make room for it)
+-        this->user_sort_btn->setVisible(this->user_list->isVisible());
++        this->user_sort_btn->setVisible(classicSort);
+         this->updateLayout(osu->getVirtScreenSize());
+     }
+ 
+@@ -1550,6 +1872,7 @@ bool Chat::isMouseInChat() {
+ }
+ 
+ bool Chat::isMouseInside() {
++    if(bVisible && ThemeManager::isLazer() && user_list->isVisible()) return true;
+     // the child/region checks are all within the chat panel, so they already imply the screen rect;
+     // don't also require the screen's own bMouseInside, which the dispatcher does not set for a
+     // clickthrough container that loses the top-most hover resolution to its own children
 diff --git a/src/App/Neomod/Collections.cpp b/src/App/Neomod/Collections.cpp
 index 121790565519a9725bcbf557cdb19b42491d4110..314348b14afae7376e5f8581cd791485ebf669fb 100644
 --- a/src/App/Neomod/Collections.cpp
@@ -5410,11 +5710,13 @@ index a25242a9262a9601a27f55f423d14fa48527a924..8c92d56169d7fd373fb38e7208654579
          }
          g->popTransform();
 diff --git a/src/App/Neomod/Osu.cpp b/src/App/Neomod/Osu.cpp
-index daaef7a516333512415716cb37a1e1a40e20e13e..c662365d59b95bdc3f5df0c7b52ebb40752e2c38 100644
+index daaef7a516333512415716cb37a1e1a40e20e13e..150ec67ee60964a94290a28ed1c6ef3e74a9413b 100644
 --- a/src/App/Neomod/Osu.cpp
 +++ b/src/App/Neomod/Osu.cpp
-@@ -2,6 +2,8 @@
+@@ -1,7 +1,10 @@
+ // Copyright (c) 2015, PG, All rights reserved.
  #include "Osu.h"
++#include "Themes/ThemeManager.h"
  
  #include "Accounts.h"
 +#include "AutoGamma.h"
@@ -5422,7 +5724,7 @@ index daaef7a516333512415716cb37a1e1a40e20e13e..c662365d59b95bdc3f5df0c7b52ebb40
  #include "ContainerRanges.h"
  #include "BeatmapInstaller.h"
  #include "Migrations.h"
-@@ -11,6 +13,7 @@
+@@ -11,6 +14,7 @@
  #include "BackgroundImageHandler.h"
  #include "Bancho.h"
  #include "BanchoNetworking.h"
@@ -5430,7 +5732,7 @@ index daaef7a516333512415716cb37a1e1a40e20e13e..c662365d59b95bdc3f5df0c7b52ebb40
  #include "BeatmapInterface.h"
  #include "GameplayJudge.h"
  #include "CBaseUIScrollView.h"
-@@ -76,6 +79,7 @@
+@@ -76,6 +80,7 @@
  #include "SongBrowser/SongBrowser.h"
  #include "SoundEngine.h"
  #include "SpectatorScreen.h"
@@ -5438,14 +5740,14 @@ index daaef7a516333512415716cb37a1e1a40e20e13e..c662365d59b95bdc3f5df0c7b52ebb40
  #include "TooltipOverlay.h"
  #include "TransferOverlay.h"
  #include "Touch.h"
-@@ -393,6 +397,14 @@ Osu::Osu()
+@@ -393,6 +398,14 @@ Osu::Osu()
          resourceManager->loadFont("SourceSansPro-Bold", "FONT_OSU_SONGBROWSER_BOLD", 30, true, newDPI);
  
      this->fontIcons = resourceManager->loadFont("forkawesome", "FONT_OSU_ICONS", Icons::icons, 26, true, newDPI);
 +    // Torus is optional in shared builds; keep every UI font usable without local assets.
 +    const auto loadLazerFont = [&](const char *torus, const char *fallback, const char *resourceName) {
 +        const bool hasTorus = Environment::fileExists(Mc::Paths::fonts() + "/" + torus + ".otf");
-+        return resourceManager->loadFont(hasTorus ? torus : fallback, resourceName, 16, true, newDPI);
++        return resourceManager->loadFont(hasTorus ? torus : fallback, resourceName, 36, true, newDPI);
 +    };
 +    this->lazerFont = loadLazerFont("Torus-Regular", "SourceSansPro-Regular", "FONT_LAZER");
 +    this->lazerFontSemi = loadLazerFont("Torus-SemiBold", "SourceSansPro-Semibold", "FONT_LAZER_SEMI");
@@ -5453,7 +5755,7 @@ index daaef7a516333512415716cb37a1e1a40e20e13e..c662365d59b95bdc3f5df0c7b52ebb40
  
      this->fonts.push_back(defaultFont);
      this->fonts.push_back(this->titleFont);
-@@ -400,6 +412,9 @@ Osu::Osu()
+@@ -400,6 +413,9 @@ Osu::Osu()
      this->fonts.push_back(this->songBrowserFont);
      this->fonts.push_back(this->songBrowserFontBold);
      this->fonts.push_back(this->fontIcons);
@@ -5463,7 +5765,7 @@ index daaef7a516333512415716cb37a1e1a40e20e13e..c662365d59b95bdc3f5df0c7b52ebb40
  
      float averageIconHeight = 0.0f;
      for(char32_t icon : Icons::icons) {
-@@ -440,6 +455,8 @@ void Osu::doDeferredInitTasks() {
+@@ -440,6 +456,8 @@ void Osu::doDeferredInitTasks() {
      // update mod settings
      this->updateMods();
  
@@ -5472,7 +5774,7 @@ index daaef7a516333512415716cb37a1e1a40e20e13e..c662365d59b95bdc3f5df0c7b52ebb40
      this->loadCJKFont();
  
      // Init online functionality (multiplayer/leaderboards/etc)
-@@ -482,6 +499,8 @@ void Osu::doDeferredInitTasks() {
+@@ -482,6 +500,8 @@ void Osu::doDeferredInitTasks() {
  }
  
  Osu::~Osu() {
@@ -5481,7 +5783,7 @@ index daaef7a516333512415716cb37a1e1a40e20e13e..c662365d59b95bdc3f5df0c7b52ebb40
      // remove mouse listener status (TODO: don't register ourselves explicitly, let apprunner do that)
      {
          mouse->removeListener(this);
-@@ -639,6 +658,9 @@ void Osu::update() {
+@@ -639,6 +659,9 @@ void Osu::update() {
      // gated out of play mode so we don't auto-select a map mid-gameplay.
      if(!this->isInPlayMode()) {
          this->beatmapInstaller->update();
@@ -5491,7 +5793,7 @@ index daaef7a516333512415716cb37a1e1a40e20e13e..c662365d59b95bdc3f5df0c7b52ebb40
  
          // a score opened from the command line (e.g. the website's score-preview link) can't show its
          // ranking screen until its beatmap is in the db: the map may still be installing from a .osz
-@@ -681,8 +703,8 @@ void Osu::update() {
+@@ -681,8 +704,8 @@ void Osu::update() {
          }
      }
  
@@ -5502,7 +5804,16 @@ index daaef7a516333512415716cb37a1e1a40e20e13e..c662365d59b95bdc3f5df0c7b52ebb40
          // XXX: there are too many flags/states to individually check whether or not we're in a "low-latency session" or not
          // TODO: offline/local avatars?
          if(!this->isInPlayModeAndNotPaused() || this->map_iface->isInBreak() ||
-@@ -1823,6 +1845,8 @@ void Osu::doChangeFocus(bool focused) {
+@@ -958,6 +981,8 @@ void Osu::onKeyDown(KeyboardEvent &key) {
+         if(!BanchoState::is_online()) {
+             ui->getNotificationOverlay()->addNotification(_("You must log in to chat!"));
+             ui->getOptionsOverlay()->askForLoginDetails();
++        } else if(ThemeManager::isLazer()) {
++            if(!key.isRepeat()) chat->toggleDashboard();
+         } else if(ui->getOptionsOverlay()->isVisible()) {
+             // When options menu is open, instead of toggling extended chat, always enable it
+             ui->getOptionsOverlay()->setVisible(false);
+@@ -1823,6 +1848,8 @@ void Osu::doChangeFocus(bool focused) {
      // grab/ungrab cursor+keyboard
      this->updateConfineCursor();
      this->updateWindowsKeyDisable();
@@ -5511,7 +5822,7 @@ index daaef7a516333512415716cb37a1e1a40e20e13e..c662365d59b95bdc3f5df0c7b52ebb40
  }
  
  void Osu::onMinimized() {
-@@ -1849,6 +1873,8 @@ bool Osu::onShutdown() {
+@@ -1849,6 +1876,8 @@ bool Osu::onShutdown() {
          return false;
      }
  
@@ -5951,7 +6262,7 @@ index 6c4757aa42f589ab182f270792c3ae82063899ce..b87cb5f26553926d3554c959d53584c4
      UIScreen::draw();
  }
 diff --git a/src/App/Neomod/RankingScreen.cpp b/src/App/Neomod/RankingScreen.cpp
-index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..4f856b8a801bbc753b8dc439c4a870275835f0cd 100644
+index ab7ef24..532afe1 100644
 --- a/src/App/Neomod/RankingScreen.cpp
 +++ b/src/App/Neomod/RankingScreen.cpp
 @@ -1,15 +1,21 @@
@@ -6496,7 +6807,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..4f856b8a801bbc753b8dc439c4a87027
      std::vector<SkinImage Skin::*> modImages;
      std::vector<std::string> extraMods;
  
-@@ -302,6 +760,135 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
+@@ -302,6 +760,138 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
  void RankingScreen::draw() {
      if(!this->bVisible) return;
  
@@ -6527,8 +6838,11 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..4f856b8a801bbc753b8dc439c4a87027
 +            m_impl->resultsDisplayFont = resourceManager->loadFont(hasTorus ? "Torus-Bold" : "SourceSansPro-Bold",
 +                                                                 "FONT_LAZER_RESULTS_DISPLAY", 92, true, 96);
 +        }
++        const float displayStars = sc.ppv2_total_stars > 0.f
++                                       ? sc.ppv2_total_stars
++                                       : (diff ? diff->getStarRating(StarPrecalc::active_idx) : 0.f);
 +        LazerResultsPauseStyle::drawScorePanelCard(
-+            layout, m_impl->resultsDisplayFont, title, artist, creator, diffName, diff ? diff->getStarsNomod() : 0.f, playerMeta,
++            layout, m_impl->resultsDisplayFont, title, artist, creator, diffName, displayStars, playerMeta,
 +            m_impl->resultMods, static_cast<int>(m_impl->grade), sc.score, acc, sc.comboMax, sc.num300s,
 +            sc.num100s, sc.num50s, sc.numMisses, ppVal, m_impl->fUnstableRate, sc.maxPossibleCombo);
 +        // Upstream BeatmapLeaderboardPanel: right-side local score cards, best first.
@@ -6632,7 +6946,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..4f856b8a801bbc753b8dc439c4a87027
      // draw background image
      if(cv::draw_rankingscreen_background_image.getBool()) {
          osu->getBackgroundImageHandler()->draw(db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash));
-@@ -423,8 +1010,11 @@ void RankingScreen::updateInput(CBaseUIEventCtx &c) {
+@@ -423,8 +1013,11 @@ void RankingScreen::updateInput(CBaseUIEventCtx &c) {
  
      // tooltip (pp + accuracy + unstable rate), while the score is in view
      const bool scoreInView = m_impl->rankings->getRelPosY() > -m_impl->rankings->getSize().y * 0.25;
@@ -6646,7 +6960,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..4f856b8a801bbc753b8dc439c4a87027
          auto *tto = ui->getTooltipOverlay();
          tto->begin();
          {
-@@ -478,6 +1068,7 @@ CBaseUIContainer *RankingScreen::setVisible(bool visible) {
+@@ -478,6 +1071,7 @@ CBaseUIContainer *RankingScreen::setVisible(bool visible) {
      if(this->bVisible) {
          this->backButton->resetAnimation();
          m_impl->rankings->scrollToY(0, false);
@@ -6654,7 +6968,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..4f856b8a801bbc753b8dc439c4a87027
  
          this->updateLayout();
      } else {
-@@ -503,7 +1094,16 @@ void RankingScreen::onRetryClicked() {
+@@ -503,7 +1097,16 @@ void RankingScreen::onRetryClicked() {
  
  void RankingScreen::onWatchClicked() { Replay::load_and_watch(m_impl->storedScore); }
  
@@ -6671,7 +6985,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..4f856b8a801bbc753b8dc439c4a87027
      m_impl->storedScore = newscore;
      auto &sc = m_impl->storedScore;
  
-@@ -547,11 +1147,50 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -547,11 +1150,50 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setGrade(sc.calculate_grade());
      this->setIndex(-1);
  
@@ -6722,7 +7036,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..4f856b8a801bbc753b8dc439c4a87027
      if(modsString.length() > 0) {
          m_impl->sMods = _("Mods: ");
          m_impl->sMods.append(modsString);
-@@ -575,6 +1214,13 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -575,6 +1217,13 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setOnlinePanelText();
  }
  
@@ -6736,7 +7050,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..4f856b8a801bbc753b8dc439c4a87027
  void RankingScreen::onScoreSubmitted(const FinishedScore &score, const BANCHO::Net::SubmissionResult &result) {
      if(m_impl->online != RankingScreenImpl::Online::SUBMITTING || !(m_impl->storedScore == score)) return;
  
-@@ -696,8 +1342,95 @@ void RankingScreen::updateLayout() {
+@@ -696,8 +1345,95 @@ void RankingScreen::updateLayout() {
      const float uiScale = Osu::getRawUIScale();
      const float dpiScale = Osu::getUIScale();
  
@@ -6832,7 +7146,7 @@ index ab7ef24ae4cfc7d1bc676b7db1cfe8b29c86d31e..4f856b8a801bbc753b8dc439c4a87027
      m_impl->rankingTitle->setImage(osu->getSkin()->i_ranking_title);
      m_impl->rankingTitle->setScale(Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale,
                                     Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale);
-@@ -757,9 +1490,34 @@ void RankingScreen::updateLayout() {
+@@ -757,9 +1493,34 @@ void RankingScreen::updateLayout() {
  
      this->setGrade(m_impl->grade);
  
@@ -8193,7 +8507,7 @@ index f3981f8846b3e0bae8aa2df60c815c6a1820c3c2..d8f75c4c56e7a2c8fc9ed4d98d1d25f9
      class ActivityOverlay;
      ActivityOverlay* activity_overlay{nullptr};
 diff --git a/src/App/Neomod/SongBrowser/BeatmapCarousel.cpp b/src/App/Neomod/SongBrowser/BeatmapCarousel.cpp
-index ab6ba50..3f58196 100644
+index ab6ba50..a2c5966 100644
 --- a/src/App/Neomod/SongBrowser/BeatmapCarousel.cpp
 +++ b/src/App/Neomod/SongBrowser/BeatmapCarousel.cpp
 @@ -12,6 +12,8 @@
@@ -8230,7 +8544,7 @@ index ab6ba50..3f58196 100644
          const f32 slack = this->getSize().y * (CLIPPING_SCALE - 1.f) / 2.f + rowHeight;
          const f32 top = -(f32)this->getRelPosY() - slack;
          const f32 bottom = top + this->getSize().y + 2.f * slack;
-@@ -225,16 +231,30 @@ void BeatmapCarousel::clearHoveredRow(CarouselButton *row) {
+@@ -225,15 +231,72 @@ void BeatmapCarousel::clearHoveredRow(CarouselButton *row) {
  
  void BeatmapCarousel::updateInput(CBaseUIEventCtx &c) {
      this->updateWindow();
@@ -8245,24 +8559,66 @@ index ab6ba50..3f58196 100644
      }
  
 -    // handle right click absolute scrolling
-+    // handle right click absolute scrolling (supports empty Lazer lane beside the list + dragging over cards)
++    // handle right click absolute scrolling + left click drag scrolling (supports empty Lazer lane beside the list)
 +    static bool s_waitingForDrag = false;
 +    static vec2 s_rightDownPos{0.f, 0.f};
++    static bool s_leftDragging = false;
++    static f32 s_leftLastY = 0.f;
++    static f32 s_leftDownY = 0.f;
++    static bool s_leftDragArmed = false;
 +    const vec2 mousePos = mouse->getPos();
++    const bool optionsOpen = ui->getOptionsOverlay()->isMouseInside();
++    const f32 virtW = osu->getVirtScreenWidth();
++    const f32 listBottom = this->getPos().y + this->getSize().y;
++    const bool inLazerTopOpen = mousePos.x < this->getPos().x &&
++                                mousePos.x >= virtW * 0.46f &&
++                                mousePos.y >= 42.f * (osu->getVirtScreenHeight() / 720.f) &&
++                                mousePos.y <= listBottom;
 +    const bool inLazerEmptyZone = ThemeManager::isLazer() &&
-+                                  mousePos.x >= osu->getVirtScreenWidth() * 0.38f &&
-+                                  mousePos.y >= this->getPos().y &&
-+                                  mousePos.y <= this->getPos().y + this->getSize().y;
++                                  (inLazerTopOpen ||
++                                   (mousePos.x >= virtW * 0.46f &&
++                                    mousePos.y >= this->getPos().y &&
++                                    mousePos.y <= listBottom));
++
++    // Left-click drag to scroll the carousel from the empty middle lane (no stealing from buttons/cards)
++    if(ThemeManager::isLazer() && !optionsOpen) {
++        if(mouse->isLeftDown()) {
++            if(!s_leftDragArmed && !s_leftDragging) {
++                if(inLazerEmptyZone && !this->isMouseInside()) {
++                    s_leftDragArmed = true;
++                    s_leftDownY = mousePos.y;
++                    s_leftLastY = mousePos.y;
++                }
++            } else if(s_leftDragArmed && !s_leftDragging) {
++                if(std::abs(mousePos.y - s_leftDownY) >= 4.f) {
++                    s_leftDragging = true;
++                    s_leftDragArmed = false;
++                }
++            }
++            if(s_leftDragging) {
++                const f32 dy = mousePos.y - s_leftLastY;
++                s_leftLastY = mousePos.y;
++                if(std::abs(dy) > 0.f) {
++                    this->scrollY(static_cast<int>(dy));
++                }
++            }
++        } else {
++            s_leftDragArmed = false;
++            s_leftDragging = false;
++        }
++    } else {
++        s_leftDragArmed = false;
++        s_leftDragging = false;
++    }
++
      if(mouse->isRightDown()) {
          if(!this->bRightClickScrollCheck) {
              this->bRightClickScrollCheck = true;
 +            s_waitingForDrag = false;
  
-+            const bool optionsOpen = ui->getOptionsOverlay()->isMouseInside();
              bool isMouseInsideAnySongButton = false;
              for(auto *button : this->windowButtons) {
-                 if(button->isMouseInside()) {
-@@ -243,19 +263,34 @@ void BeatmapCarousel::updateInput(CBaseUIEventCtx &c) {
+@@ -243,19 +306,34 @@ void BeatmapCarousel::updateInput(CBaseUIEventCtx &c) {
                  }
              }
  
@@ -8302,7 +8658,7 @@ index ab6ba50..3f58196 100644
      }
  }
 diff --git a/src/App/Neomod/SongBrowser/BottomBar.cpp b/src/App/Neomod/SongBrowser/BottomBar.cpp
-index 9b8623ce2b5acd4187d660b2956b7967a7bb589d..ea992cf607036e5725b86c45062715f7749cfa19 100644
+index 9b8623c..c60901a 100644
 --- a/src/App/Neomod/SongBrowser/BottomBar.cpp
 +++ b/src/App/Neomod/SongBrowser/BottomBar.cpp
 @@ -20,10 +20,13 @@
@@ -8320,7 +8676,7 @@ index 9b8623ce2b5acd4187d660b2956b7967a7bb589d..ea992cf607036e5725b86c45062715f7
  
  namespace {
  
-@@ -32,6 +35,62 @@ std::atomic<float> export_progress{-1.f};
+@@ -32,6 +35,61 @@ std::atomic<float> export_progress{-1.f};
  std::string export_entry;
  std::string export_collection;
  
@@ -8344,16 +8700,15 @@ index 9b8623ce2b5acd4187d660b2956b7967a7bb589d..ea992cf607036e5725b86c45062715f7
 +    if(!mark) mark = resourceManager->loadImage("lazer_logo.png", "LAZER_LOGO", true);
 +    if(!mark || !mark->isReady() || mark->getWidth() <= 0 || mark->getHeight() <= 0) return;
 +
-+    const float diameter = 185.f * scale;
-+    // The mark is decorative; it rises above the footer and is cropped by the screen's right/bottom edge.
-+    g->pushClipRect(McRect(0.f, 0.f, screen.x, screen.y));
-+    g->setColor(Colors::WHITE);
++    const float footerH = LAZER_FOOTER_HEIGHT * scale;
++    const float diameter = std::min(50.f * scale, footerH * 0.76f);
++    // Compact unclipped osu! badge tucked neatly inside the footer bar, clear of FPS/version text.
++    g->setColor(rgba(0xFFFFFF, 0.90f));
 +    g->pushTransform();
 +    g->scale(diameter / mark->getWidth(), diameter / mark->getHeight());
-+    g->translate(screen.x - 48.f * scale, screen.y - 17.f * scale);
++    g->translate(screen.x - 180.f * scale, screen.y - footerH * 0.5f);
 +    g->drawImage(mark);
 +    g->popTransform();
-+    g->popClipRect();
 +}
 +
 +void drawFooterLabel(McFont *font, std::string_view label, float cx, float cy, float height, float width, Color tint) {
@@ -8383,7 +8738,7 @@ index 9b8623ce2b5acd4187d660b2956b7967a7bb589d..ea992cf607036e5725b86c45062715f7
  }  // namespace
  
  // a button with its hover image on top; the hitbox is the size of the hover image (see SongBrowser::getSkinDimensions())
-@@ -109,6 +168,7 @@ void BottomBar::press_button(Button btn) {
+@@ -109,6 +167,7 @@ void BottomBar::press_button(Button btn) {
  f32 BottomBar::get_min_height() { return SongBrowser::getUIScale() * 101.f; }
  
  f32 BottomBar::get_height() const {
@@ -8391,7 +8746,7 @@ index 9b8623ce2b5acd4187d660b2956b7967a7bb589d..ea992cf607036e5725b86c45062715f7
      f32 max = 0.f;
      for(const auto *btn : this->btns) max = Mc::max(max, btn->getSize().y);
      return Mc::max(get_min_height(), max);
-@@ -119,6 +179,38 @@ void BottomBar::tick() {
+@@ -119,6 +178,38 @@ void BottomBar::tick() {
      const vec2 screen = osu->getVirtScreenSize();
      const bool is_widescreen = (screen.x / screen.y) > (4.f / 3.f);
  
@@ -8430,7 +8785,7 @@ index 9b8623ce2b5acd4187d660b2956b7967a7bb589d..ea992cf607036e5725b86c45062715f7
      for(auto *btn : this->btns) btn->setSize(SongBrowser::getSkinDimensions(osu->getSkin()->*btn->overImage));
      const f32 height = this->get_height();
      this->setPos(0, screen.y - height);
-@@ -147,7 +239,7 @@ void BottomBar::updateInput(CBaseUIEventCtx &c) {
+@@ -147,7 +238,7 @@ void BottomBar::updateInput(CBaseUIEventCtx &c) {
      // click there; its bDrawsOnTop flag (set after construction) ranks it above the full-height
      // carousel scrollview that is visited later in the songbrowser walk. the buttons draw over it,
      // so they come after it
@@ -8439,7 +8794,7 @@ index 9b8623ce2b5acd4187d660b2956b7967a7bb589d..ea992cf607036e5725b86c45062715f7
  
      CBaseUIContainer::updateInput(c);
  }
-@@ -158,45 +250,94 @@ void BottomBar::draw() {
+@@ -158,45 +249,94 @@ void BottomBar::draw() {
      const auto *skin = osu->getSkin();
      const vec2 screen_size = osu->getVirtScreenSize();
  
@@ -8747,7 +9102,7 @@ index 9fee510a34db0ec3dd39f8df3ffcb2f5d438aea5..d2e110d5e42e29bb5062f6c2648de4b3
      const std::string titleText{fmt::format("{:s} - {:s} [{:s}]", this->sArtist, this->sTitle, this->sDiff)};
      const std::string subTitleText{tformat("Mapped by {:s}", this->sMapper)};
 diff --git a/src/App/Neomod/SongBrowser/ScoreButton.cpp b/src/App/Neomod/SongBrowser/ScoreButton.cpp
-index 09473a6..cff2206 100644
+index 09473a6..6f45632 100644
 --- a/src/App/Neomod/SongBrowser/ScoreButton.cpp
 +++ b/src/App/Neomod/SongBrowser/ScoreButton.cpp
 @@ -1,16 +1,21 @@
@@ -8772,7 +9127,7 @@ index 09473a6..cff2206 100644
  #include "OsuConVars.h"
  #include "Database.h"
  #include "DatabaseBeatmap.h"
-@@ -70,19 +75,232 @@ void ScoreButton::draw() {
+@@ -70,19 +75,263 @@ void ScoreButton::draw() {
  
      // background
      if(this->style == STYLE::SONG_BROWSER) {
@@ -8783,16 +9138,22 @@ index 09473a6..cff2206 100644
 +            const vec2 pos = getPos(), size = getSize();
 +            const float x = pos.x, y = pos.y, w = size.x, h = size.y;
 +            if(w <= 1.f || h <= 1.f) return;
-+            const float timeColW = std::min(w * .10f, 46.f * (h / 50.f));
-+            const float cardW = std::max(1.f, w - timeColW - SHEAR_X * h);
-+            const float u = std::min(h / 50.f, cardW / 400.f);
++            const float timeColW = std::min(w * .10f, 46.f * std::min(h / 50.f, 1.15f));
++            // Same shear as the Scope/Sort/Web pills (SHEAR_X = .20): every row is
++            // drawn from the same button x, so the rows stay stacked straight with
++            // no diagonal staircase, while the top edge leans right into a `/`.
++            constexpr float shear = .20f;
++            const float cardW = std::max(1.f, w - timeColW);
++            const float u = std::min({h / 50.f, cardW / 400.f, 1.15f});
 +            const float cardGap = 2.f * u;
 +            const float cardY = y + cardGap * .5f;
 +            const float cardH = std::max(1.f, h - cardGap);
 +            const float cy = cardY + cardH * .5f;
-+            const float midShift = SHEAR_X * cardH * .5f;
++            // At the row's vertical centre the sheared shape sits shear*cardH/2
++            // right of its bottom-anchored x; text follows that centre shift.
++            const float midShift = shear * cardH * .5f;
 +            const float pad = 7.f * u;
-+            const float radius = std::min(8.f * u, cardH * .22f);
++            const float radius = std::min(9.f * u, cardH * .22f);
 +            auto *body = osu->getLazerFont() ? osu->getLazerFont() : osu->getSongBrowserFont();
 +            auto *semi = osu->getLazerFontSemi() ? osu->getLazerFontSemi() : body;
 +            auto *bold = osu->getLazerFontBold() ? osu->getLazerFontBold() : semi;
@@ -8805,19 +9166,35 @@ index 09473a6..cff2206 100644
 +                drawCell(font, text, rx + offset, ry, rw - offset, textHeight, color);
 +            };
 +
++            // Grade drives the right-hand wash and cap, so resolve it before the background.
++            static constexpr std::array<const char *, 9> kGrades{"XH", "SH", "X", "S", "A", "B", "C", "D", "F"};
++            const std::string_view grade = kGrades[Mc::clamp((int)scoreGrade, 0, 8)];
++            const Color gradeBg = gradeColor(grade);
++
 +            const bool hovered = isMouseInside();
 +            const float rankW = 36.f * u;
 +            const float bodyX = x + rankW;
 +            const float bodyW = std::max(1.f, cardW - rankW);
-+            drawRoundedSheared(x, cardY, cardW, cardH, radius, SHEAR_X,
-+                               hovered ? rgba(0x3A434D, .58f) : rgba(0x283038, .46f));
-+            drawRoundedSheared(bodyX, cardY, bodyW, cardH, radius, SHEAR_X,
-+                               hovered ? rgba(0x1E252D, .56f) : rgba(0x12161B, .48f));
++            // Translucent dark charcoal body so the beatmap art subtly shows
++            // through like osu!lazer, while the shader tint washes toward the
++            // grade colour left-to-right (tintAxis=1: ~5% at the left, ~30% at the right).
++            drawRoundedSheared(x, cardY, cardW, cardH, radius, shear,
++                               hovered ? rgba(0x262936, .64f) : rgba(0x181A22, .56f), 0.f, gradeBg, 1.f, 1.f);
++            drawRoundedSheared(bodyX, cardY, bodyW, cardH, radius, shear,
++                               hovered ? rgba(0x1F222E, .58f) : rgba(0x11131B, .48f), 0.f, gradeBg, .8f, 1.f);
 +            if(is_external_server_highlight) {
-+                drawRoundedSheared(x, cardY, cardW, cardH, radius, SHEAR_X,
++                drawRoundedSheared(x, cardY, cardW, cardH, radius, shear,
 +                                   is_self_score ? rgba(0xFBBF24, .20f) : rgba(0x22D3EE, .14f));
-+                drawRoundedSheared(x + u, cardY, 3.f * u, cardH, 1.5f * u, SHEAR_X,
++                drawRoundedSheared(x + u, cardY, 3.f * u, cardH, 1.5f * u, shear,
 +                                   is_self_score ? rgb(0xFBBF24) : rgb(0x22D3EE));
++            }
++            if(bIsPersonalBest) {
++                // Personal Best: solid teal accent on the left edge, in place of the
++                // server-highlight strip, so the PB card reads apart from global rows.
++                const float accentW = 4.5f * u;
++                drawRoundedSheared(x + 1.f * u, cardY, accentW, cardH, accentW * .5f, shear, rgb(0x00D9B5));
++                drawRoundedSheared(x + 1.f * u, cardY, accentW * .55f, cardH, accentW * .275f, shear,
++                                   rgb(0x14E0C0));
 +            }
 +            centered(semi, fmt::format("#{}", iScoreIndexNumber), x + midShift, cy, rankW,
 +                     15.f * u, rgb(0xDBE4EB));
@@ -8830,7 +9207,7 @@ index 09473a6..cff2206 100644
 +                avatar->setSize(side, side);
 +                const bool hasImage = avatar->image() != nullptr;
 +                if(!hasImage) {
-+                    drawRoundedSheared(nameX - SHEAR_X * side * .5f, avatarY, side, side, radius, SHEAR_X,
++                    drawRoundedSheared(nameX - shear * side * .5f, avatarY, side, side, radius, shear,
 +                                       rgba(0x758493, .20f));
 +                    const auto glyph = UniString::to_utf8(std::u32string_view{&Icons::USER, 1});
 +                    centered(osu->getFontIcons(), glyph, nameX, cy, side, 14.f * u, rgb(0x9BA8B6));
@@ -8848,14 +9225,16 @@ index 09473a6..cff2206 100644
 -            g->scale(scale, scale);
 -            g->translate(this->getPos().x + 2, (this->getPos().y + this->getSize().y / 2));
 -            g->drawImage(backgroundImage, AnchorPoint::LEFT);
-+            const float gradeW = 39.f * u;
-+            const float gradeX = x + midShift + cardW - gradeW - pad * .55f;
++            // Grade cap sits flush with the card's right edge at full cardH, matching
++            // osu!lazer's crisp end-cap with zero inset gap or overhang.
++            const float gradeW = 42.f * u;
++            const float gradeX = x + cardW - gradeW;
 +            const float baseScoreW = std::min(cardW * .28f, 165.f * u);
 +            const float statGutter = std::min(8.f * u, baseScoreW * .10f);
 +            const float scoreW = baseScoreW - statGutter;
-+            const float scoreX = gradeX - pad * .55f - scoreW;
++            const float scoreX = gradeX - scoreW;
 +            const float statW = std::min(cardW * .28f, 162.f * u) * .5f;
-+            const float statsX = scoreX - 2.f * statW - statGutter - pad;
++            const float statsX = scoreX + midShift - 2.f * statW - statGutter - pad;
 +            const float nameW = std::max(0.f, statsX - nameX - pad);
 +            const Color muted = rgb(0xA6B4C0);
 +            const Color primary = rgb(0xE8EFF4);
@@ -8879,24 +9258,20 @@ index 09473a6..cff2206 100644
 +            stat("MAX COMBO", sScoreCombo, statsX);
 +            stat("ACCURACY", sScoreAccuracy, statsX + statW + statGutter);
 +
-+            const float inset = pad * .55f;
-+            static constexpr std::array<const char *, 9> kGrades{"XH", "SH", "X", "S", "A", "B", "C", "D", "F"};
-+            const std::string_view grade = kGrades[Mc::clamp((int)scoreGrade, 0, 8)];
-+            const Color gradeBg = gradeColor(grade);
-+            const Color gradeInk = lighten(gradeBg, .32f);
++            const Color gradeInk = rgb(0x141820);
 +            const auto gradeTint = [&](float alpha) {
 +                return argb(alpha, gradeBg.Rf(), gradeBg.Gf(), gradeBg.Bf());
 +            };
-+            // Convert the content midpoint back to the inset band's top edge.
-+            const float bandH = cardH - 2.f * inset;
-+            const float bandShift = SHEAR_X * bandH * .5f;
++            // Full-height mods band washing smoothly into the grade colour on the right,
++            // and full-height flush grade cap on the card's exact right edge (same cardH
++            // and bottom-anchored x coords as the card itself so nothing ever overhangs).
 +            const float bandW = gradeX + gradeW - scoreX;
-+            drawRoundedSheared(scoreX - bandShift, cardY + inset, bandW, bandH, radius, SHEAR_X,
-+                               gradeTint(hovered ? .24f : .18f));
-+            const float capX = gradeX - 3.f * u;
-+            const float capW = gradeW + 3.f * u;
-+            drawRoundedSheared(capX - bandShift, cardY + inset, capW, bandH, radius, SHEAR_X,
-+                               gradeTint(hovered ? .36f : .28f));
++            drawRoundedSheared(scoreX, cardY, bandW, cardH, radius, shear,
++                               gradeTint(hovered ? .36f : .26f), 0.f, gradeBg, .75f, 1.f);
++            const float capX = gradeX;
++            const float capW = gradeW;
++            drawRoundedSheared(capX, cardY, capW, cardH, radius, shear,
++                               gradeTint(hovered ? .96f : .90f));
 +            // Use the compact row's comma-separated mods rather than treating all mods as one chip.
 +            std::string mods = sScoreMods;
 +            if(!sCustom.empty()) {
@@ -8953,7 +9328,7 @@ index 09473a6..cff2206 100644
 +            const auto overflow = visible < tags.size() ? fmt::format("+{}", tags.size() - visible) : std::string{};
 +            const float overflowW = overflow.empty() ? 0.f : textWidth(overflow);
 +            const float groupW = occupied + (visible && overflowW > 0.f ? tileGap : 0.f) + overflowW;
-+            float tileX = scoreX + pad + std::max(0.f, (availableW - groupW) * .5f);
++            float tileX = scoreX + midShift + pad + std::max(0.f, (availableW - groupW) * .5f);
 +            for(size_t i = 0; i < visible; ++i) {
 +                const float tagW = textWidth(tags[i]);
 +                centered(semi, tags[i], tileX, cy, tagW, textHeight, primary);
@@ -8963,13 +9338,14 @@ index 09473a6..cff2206 100644
 +                // The existing tooltip still lists every applied mod and custom setting.
 +                centered(semi, overflow, tileX, cy, overflowW, textHeight, muted);
 +            }
++            // Flush cap uses the same cardH as the outer card, so its centre sits at capX + midShift.
 +            if(const auto ink = bold->getStringInkBounds(grade); ink && bold->getHeight() > 0.f) {
 +                const float height = 23.f * u, scale = height / bold->getHeight();
-+                const float x = capX + capW * .5f - (ink->left + ink->right) * .5f * scale;
++                const float lx = capX + midShift + capW * .5f - (ink->left + ink->right) * .5f * scale;
 +                const float baselineY = cy - (ink->top + ink->bottom) * .5f * scale;
-+                drawScaledText(bold, grade, x, baselineY - height, scale, gradeInk);
++                drawScaledText(bold, grade, lx, baselineY - height, scale, gradeInk);
 +            } else {
-+                centered(bold, grade, capX, cy, capW, 23.f * u, gradeInk);
++                centered(bold, grade, capX + midShift, cy, capW, 23.f * u, gradeInk);
 +            }
 +            if(!sScoreTime.empty() && !is_submitting) {
 +                const i64 ageHours = iScoreUnixTimestamp > 0
@@ -8979,9 +9355,19 @@ index 09473a6..cff2206 100644
 +                                        : ageHours < 24 ? rgb(0xDCE6EE)
 +                                        : ageHours < 48 ? rgb(0xA4B2BE)
 +                                                        : rgba(0x8594A1, .78f);
-+                const float shadowAlpha = ageHours < 48 ? .65f : .48f;
-+                const float timeX = x + cardW + 2.f * midShift + 8.f * u;
++                const float shadowAlpha = ageHours < 48 ? .72f : .58f;
++                const float timeX = x + cardW + midShift + 8.f * u;
 +                const float timeW = std::max(0.f, x + w - timeX);
++                // Dark pill backdrop plus the offset shadow keep the age legible
++                // over busy beatmap backgrounds; centre the pill tightly on the text.
++                if(semi && semi->getHeight() > 0.f) {
++                    const float ageW = semi->getStringWidth(sScoreTime) * 14.f * u / semi->getHeight();
++                    const float pillH = 20.f * u;
++                    const float pillW = ageW + 12.f * u;
++                    const float pillX = timeX - 6.f * u;
++                    drawRoundedSheared(pillX, cy - pillH * .5f, pillW, pillH, pillH * .5f, 0.f,
++                                       rgba(0x000000, .48f));
++                }
 +                drawCell(semi, sScoreTime, timeX + 1.f, cy + 1.f, timeW, 14.f * u, rgba(0x000000, shadowAlpha));
 +                drawCell(semi, sScoreTime, timeX, cy, timeW, 14.f * u, timeColor);
 +            }
@@ -9016,7 +9402,7 @@ index 09473a6..cff2206 100644
      } else if(this->style == STYLE::TOP_RANKS) {
          g->setColor(rgba(0x666666, 0.59f * (0.5f + 0.5f * this->fIndexNumberAnim)));  // from 33413c to 4e7466
  
-@@ -147,8 +365,9 @@ void ScoreButton::draw() {
+@@ -147,8 +396,9 @@ void ScoreButton::draw() {
      // username | (artist + songName + diffName)
      const float usernameScale = (this->style == STYLE::TOP_RANKS ? 0.6f : 0.7f);
      McFont *usernameFont = osu->getSongBrowserFont();
@@ -9028,7 +9414,7 @@ index 09473a6..cff2206 100644
      {
          const float height = this->getSize().y * 0.5f;
          const float paddingTopPercent = (1.0f - usernameScale) * (this->style == STYLE::TOP_RANKS ? 0.15f : 0.4f);
-@@ -156,20 +375,46 @@ void ScoreButton::draw() {
+@@ -156,20 +406,46 @@ void ScoreButton::draw() {
          const float scale = (height / usernameFont->getHeight()) * usernameScale;
  
          const std::string &string = (this->style == STYLE::TOP_RANKS ? this->sScoreTitle : this->sScoreUsername);
@@ -9086,7 +9472,7 @@ index 09473a6..cff2206 100644
      g->popClipRect();
  
      // score | pp | weighted 95% (pp)
-@@ -560,7 +805,9 @@ void ScoreButton::onRightMouseUpInside() {
+@@ -560,7 +836,9 @@ void ScoreButton::onRightMouseUpInside() {
              }
  
              this->contextMenu->addButton("Use Mods", 1);  // for scores without mods this will just nomod
@@ -9097,7 +9483,15 @@ index 09473a6..cff2206 100644
              if(!sc.has_possible_replay())  // e.g. mcosu scores will never have replays
              {
                  replayButton->setEnabled(false);
-@@ -686,14 +933,30 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
+@@ -672,6 +950,7 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
+     // debugLog(sc.dbgstr());
+ 
+     this->iScoreIndexNumber = index;
++    this->bIsPersonalBest = false;
+ 
+     // effective values (at the speed of the play), whether an override was locked or not
+     const f32 CS = sc.mods.get_naive_cs(map);
+@@ -686,14 +965,30 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
  
      this->is_friend = false;
      this->is_submitting = BANCHO::Net::is_score_pending(sc);
@@ -9131,7 +9525,7 @@ index 09473a6..cff2206 100644
      }
  
      // display
-@@ -701,6 +964,8 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
+@@ -701,6 +996,8 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
  
      this->scoreGrade = sc.calculate_grade();
      this->sScoreUsername = sc.playerName;
@@ -9140,7 +9534,7 @@ index 09473a6..cff2206 100644
      this->sFmtedScoreScoreWithCombo =
          fmt::format("Score: {} ({}x{:s})", SString::thousands(sc.score), SString::thousands(sc.comboMax), comboSuffix);
  
-@@ -710,6 +975,7 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
+@@ -710,6 +1007,7 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
          // TODO: should PP use thousands separators?
          this->sFmtedScorePPWithCombo =
              fmt::format("PP: {}pp ({}x{:s})", (int)std::round(pp), SString::thousands(sc.comboMax), comboSuffix);
@@ -9148,7 +9542,7 @@ index 09473a6..cff2206 100644
      }
  
      this->sScoreAccuracy = fmt::format("{:.2f}%", accuracy);
-@@ -749,6 +1015,10 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
+@@ -749,6 +1047,10 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
  
      // tooltip
      this->tooltipLines.clear();
@@ -9160,10 +9554,18 @@ index 09473a6..cff2206 100644
  
      this->tooltipLines.emplace_back(fmt::format("300:{} 100:{} 50:{} Miss:{} SBreak:{}", sc.num300s, sc.num100s,
 diff --git a/src/App/Neomod/SongBrowser/ScoreButton.h b/src/App/Neomod/SongBrowser/ScoreButton.h
-index 82a3c43dce07e0c8603e0179df7c49ff76fd675e..01b2632fec87eb240428000e1fb53aad831e984a 100644
+index 82a3c43..8f22fa6 100644
 --- a/src/App/Neomod/SongBrowser/ScoreButton.h
 +++ b/src/App/Neomod/SongBrowser/ScoreButton.h
-@@ -90,7 +90,10 @@ class ScoreButton final : public CBaseUIButton {
+@@ -49,6 +49,7 @@ class ScoreButton final : public CBaseUIButton {
+                   float weight = 1.0f);
+     void setIndex(int index) { this->iScoreIndexNumber = index; }
+ 
++    void setPersonalBest(bool isPersonalBest) { this->bIsPersonalBest = isPersonalBest; }
+     [[nodiscard]] inline const FinishedScore &getScore() const { return *this->storedScore; }
+     [[nodiscard]] u64 getScoreUnixTimestamp() const;
+     [[nodiscard]] u64 getScoreScore() const;
+@@ -90,7 +91,10 @@ class ScoreButton final : public CBaseUIButton {
      std::string sScoreAccuracyFC;
      std::string sFmtedScoreAccuracyWithCombo;
      std::string sScoreMods;
@@ -9174,7 +9576,15 @@ index 82a3c43dce07e0c8603e0179df7c49ff76fd675e..01b2632fec87eb240428000e1fb53aad
  
      // STYLE::TOP_RANKS
      std::string sScoreTitle;
-@@ -116,4 +119,6 @@ class ScoreButton final : public CBaseUIButton {
+@@ -107,6 +111,7 @@ class ScoreButton final : public CBaseUIButton {
+     u64 iScoreUnixTimestamp{0};
+ 
+     ScoreGrade scoreGrade;
++    bool bIsPersonalBest{false};
+ 
+     STYLE style;
+     AnimFloat fIndexNumberAnim;
+@@ -116,4 +121,6 @@ class ScoreButton final : public CBaseUIButton {
      bool bRightClickCheck{false};
      bool is_friend{false};
      bool is_submitting{false};
@@ -9182,7 +9592,7 @@ index 82a3c43dce07e0c8603e0179df7c49ff76fd675e..01b2632fec87eb240428000e1fb53aad
 +    bool is_self_score{false};
  };
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-index d6d1ea9..515fb00 100644
+index d6d1ea9..7792978 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
 +++ b/src/App/Neomod/SongBrowser/SongBrowser.cpp
 @@ -1,6 +1,8 @@
@@ -9610,7 +10020,7 @@ index d6d1ea9..515fb00 100644
          const Image *topbar = osu->getSkin()->i_songselect_top;
          const f32 scale = SongBrowser::getUIScale() * 1366.f / (f32)topbar->getWidth();
          g->pushTransform();
-@@ -1161,11 +1269,68 @@ void SongBrowserImpl::draw() {
+@@ -1161,11 +1269,69 @@ void SongBrowserImpl::draw() {
      // draw bottom bar
      this->bottombar->draw();
  
@@ -9641,6 +10051,7 @@ index d6d1ea9..515fb00 100644
 +        };
 +        drawPill(this->filterScoresDropdown, _("Scope"));
 +        drawPill(this->sortScoresDropdown, _("Sort"));
++        drawPill(this->sortButton, _("Sort"));
 +        drawPill(this->webButton, "", false);
 +        const std::array groupTabs{
 +            std::pair{this->groupByCollectionBtn, GroupType::COLLECTIONS},
@@ -9684,7 +10095,7 @@ index d6d1ea9..515fb00 100644
  
      // draw search
      this->search->setHardcodedSearchString(cv::songbrowser_search_hardcoded_filter.getString());
-@@ -1256,7 +1421,7 @@ bool SongBrowserImpl::isSetSelected(u32 set) const {
+@@ -1256,7 +1422,7 @@ bool SongBrowserImpl::isSetSelected(u32 set) const {
      return this->selectedRow.isDiff() && this->data.diffSet[this->selectedRow.idx] == set;
  }
  
@@ -9693,23 +10104,23 @@ index d6d1ea9..515fb00 100644
  bool SongBrowserImpl::isSelected(CarouselNode node) const {
      return node && (node == this->selectedRow || node == this->openGroup);
  }
-@@ -1271,6 +1436,15 @@ bool SongBrowserImpl::isSearchMatch(CarouselNode node) const {
+@@ -1271,6 +1437,15 @@ bool SongBrowserImpl::isSearchMatch(CarouselNode node) const {
      return !node.isDiff() || this->data.diffMatch[node.idx];
  }
  
 +bool SongBrowserImpl::diffVisible(u32 diff) const {
 +    if(!this->data.diffMatch[diff]) return false;
-+    if(this->fStarHi >= 1e8f) return true;
++    if(this->fStarLo <= 0.f && this->fStarHi >= 1e8f) return true;
 +    const auto *bm = this->getBeatmap(CarouselNode::diff(diff));
 +    if(!bm) return true;
-+    const f32 s = bm->getStarsNomod();
++    const f32 s = bm->getStarRating(StarPrecalc::active_idx);
 +    return s >= this->fStarLo && s <= this->fStarHi;
 +}
 +
  size_t SongBrowserImpl::findDiff(std::span<const u32> diffs, u32 diff) const {
      const auto it =
          Mc::ranges::lower_bound(diffs, this->diffRank[diff], {}, [this](u32 d) { return this->diffRank[d]; });
-@@ -1309,10 +1483,20 @@ ScoreGrade SongBrowserImpl::getGrade(CarouselNode node) const {
+@@ -1309,10 +1484,20 @@ ScoreGrade SongBrowserImpl::getGrade(CarouselNode node) const {
      return best;
  }
  
@@ -9730,7 +10141,7 @@ index d6d1ea9..515fb00 100644
      // the only shown difficulty of the selected set
      u32 shown = 0;
      for(const u32 diff : this->data.setChildren(set)) {
-@@ -1362,6 +1546,8 @@ void SongBrowserImpl::select(CarouselNode node) { this->select(node, {}); }
+@@ -1362,6 +1547,8 @@ void SongBrowserImpl::select(CarouselNode node) { this->select(node, {}); }
  void SongBrowserImpl::select(CarouselNode node, SelOpts opts) {
      switch(node.kind) {
          case CarouselNode::Kind::SET: {
@@ -9739,7 +10150,7 @@ index d6d1ea9..515fb00 100644
              // the bottom one of its difficulties (the hardest, assuming default sorting), or the top one
              const std::span<const u32> diffs = this->getNeighbours(node.idx);
              return this->selectDiff(opts.topChild && !diffs.empty() ? diffs.front() : node.idx, opts);
-@@ -1595,6 +1781,7 @@ void SongBrowserImpl::tick() {
+@@ -1595,6 +1782,7 @@ void SongBrowserImpl::tick() {
      }
  
      if(this->pendingScores) this->buildScoreButtons();
@@ -9747,7 +10158,7 @@ index d6d1ea9..515fb00 100644
  
      // handle async random beatmap selection
      if(this->bRandomBeatmapScheduled) {
-@@ -1741,6 +1928,7 @@ void SongBrowserImpl::navigateCarousel(const KeyboardEvent &key) {
+@@ -1741,6 +1929,7 @@ void SongBrowserImpl::navigateCarousel(const KeyboardEvent &key) {
          for(sSz i = cursor == rows.size() ? (dir > 0 ? 0 : numRows - 1) : static_cast<sSz>(cursor) + dir;
              i >= 0 && i < numRows; i += dir) {
              const CarouselNode row = rows[i];
@@ -9755,7 +10166,7 @@ index d6d1ea9..515fb00 100644
              if(!row.isGroup()) {
                  if(!this->isSelected(row) && stops(row)) return this->select(row, opts);
                  continue;
-@@ -1750,6 +1938,7 @@ void SongBrowserImpl::navigateCarousel(const KeyboardEvent &key) {
+@@ -1750,6 +1939,7 @@ void SongBrowserImpl::navigateCarousel(const KeyboardEvent &key) {
              this->select(row);
              size_t child = this->carousel->findRow(row) + 1;
              while(dir < 0 && child + 1 < rows.size() && !rows[child + 1].isGroup()) child++;
@@ -9763,7 +10174,7 @@ index d6d1ea9..515fb00 100644
              if(child < rows.size() && !rows[child].isGroup() && !this->isSelected(rows[child]))
                  this->select(rows[child], opts);
              return;
-@@ -1792,7 +1981,12 @@ void SongBrowserImpl::onResolutionChange(vec2 newResolution) {
+@@ -1792,7 +1982,12 @@ void SongBrowserImpl::onResolutionChange(vec2 newResolution) {
      // (size delta * number of buttons above it), while the scroll position is an absolute offset into that content:
      // keep the button closest to the carousel's center at the same relative height instead
      const auto centerY = [this](size_t row) -> f64 {
@@ -9777,7 +10188,7 @@ index d6d1ea9..515fb00 100644
      };
  
      std::optional<size_t> anchor;
-@@ -1812,9 +2006,21 @@ void SongBrowserImpl::onResolutionChange(vec2 newResolution) {
+@@ -1812,9 +2007,21 @@ void SongBrowserImpl::onResolutionChange(vec2 newResolution) {
          if(std::abs(anchorPct - 0.5) * this->carousel->getSize().y < 1.0) anchorPct = 0.5;
      }
  
@@ -9799,7 +10210,7 @@ index d6d1ea9..515fb00 100644
      if(anchor) {
          this->carousel->scrollToY((i32)std::round(anchorPct * this->carousel->getSize().y - centerY(*anchor)), false);
      }
-@@ -1942,6 +2148,9 @@ void SongBrowserImpl::playPreviewMusic(DatabaseBeatmap *map) {
+@@ -1942,6 +2149,9 @@ void SongBrowserImpl::playPreviewMusic(DatabaseBeatmap *map) {
  }
  
  void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
@@ -9809,7 +10220,7 @@ index d6d1ea9..515fb00 100644
      // deselect = unload
      osu->getMapInterface()->deselectBeatmap();
  
-@@ -1958,8 +2167,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
+@@ -1958,8 +2168,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
              // update last play time (TODO: should this only be stored if a certain amount of playtime is reached?)
              map->setLastPlayTime(Timing::getUnixTime());
              db->update_overrides(map);  // save peppy overrides
@@ -9820,7 +10231,7 @@ index d6d1ea9..515fb00 100644
                  // XXX: slow!
                  this->bSongButtonsNeedSorting = true;
              }
-@@ -2053,6 +2262,14 @@ class BeatmapLoadingOverlay final : public LoadingScreen {
+@@ -2053,6 +2263,14 @@ class BeatmapLoadingOverlay final : public LoadingScreen {
  };
  }  // namespace
  
@@ -9835,7 +10246,7 @@ index d6d1ea9..515fb00 100644
  void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      if(osu->isInPlayMode()) return;
  
-@@ -2107,6 +2324,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
+@@ -2107,6 +2325,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      this->creatorCollectionButtons.clear();
      this->dateaddedCollectionButtons.clear();
      this->lengthCollectionButtons.clear();
@@ -9843,7 +10254,7 @@ index d6d1ea9..515fb00 100644
      this->titleCollectionButtons.clear();
  
      this->visibleGroups.clear();
-@@ -2120,6 +2338,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
+@@ -2120,6 +2339,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      this->scoreBrowser->container.addBaseUIElement(this->scoreBrowserNoRecordsSetElement);
      this->personalBestContainer->invalidate();
      this->personalBestContainer->setVisible(false);
@@ -9851,7 +10262,7 @@ index d6d1ea9..515fb00 100644
      SAFE_DELETE(this->personalBestButton);
      this->pendingScores.reset();
  
-@@ -2311,6 +2530,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
+@@ -2311,6 +2531,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
              return &this->bpmCollectionButtons;
          case GroupType::DATEADDED:
              return &this->dateaddedCollectionButtons;
@@ -9860,7 +10271,7 @@ index d6d1ea9..515fb00 100644
          case GroupType::COLLECTIONS:
              return &this->collectionButtons;
          default:
-@@ -2363,17 +2584,18 @@ bool SongBrowserImpl::scrollToSongButton(CarouselNode songButton, bool alignOnTo
+@@ -2363,17 +2585,18 @@ bool SongBrowserImpl::scrollToSongButton(CarouselNode songButton, bool alignOnTo
      const std::optional<f32> y = this->getNodeY(songButton);
      if(!y) return false;
  
@@ -9882,7 +10293,7 @@ index d6d1ea9..515fb00 100644
      const auto addShown = [&] {
          const std::vector<u32> &shown = this->shownDiffs;
          for(size_t i = 0; i < shown.size();) {
-@@ -2381,9 +2603,14 @@ bool SongBrowserImpl::rebuildSongButtons() {
+@@ -2381,9 +2604,14 @@ bool SongBrowserImpl::rebuildSongButtons() {
              size_t end = i + 1;
              while(end < shown.size() && this->data.diffSet[shown[end]] == set) end++;
  
@@ -9900,7 +10311,7 @@ index d6d1ea9..515fb00 100644
              }
              for(; i < end; i++) rows.push_back(CarouselNode::diff(shown[i]));
          }
-@@ -2410,12 +2637,25 @@ std::vector<f32> SongBrowserImpl::layoutRows(const std::vector<CarouselNode> &ro
+@@ -2410,12 +2638,25 @@ std::vector<f32> SongBrowserImpl::layoutRows(const std::vector<CarouselNode> &ro
      const f32 buttonHeight = CarouselButton::getScaledBaseSize().y;
      const f32 actualButtonHeight = CarouselButton::getScaledRowStep();
  
@@ -9929,7 +10340,7 @@ index d6d1ea9..515fb00 100644
      bool isSelected = false;
      bool inOpenCollection = false;
      for(const CarouselNode carouselButton : rows) {
-@@ -2458,47 +2698,92 @@ void SongBrowserImpl::updateLayout() {
+@@ -2458,47 +2699,92 @@ void SongBrowserImpl::updateLayout() {
  
      const float dpiScale = Osu::getUIScale();
      const f32 margin = 5 * dpiScale;
@@ -10042,7 +10453,7 @@ index d6d1ea9..515fb00 100644
      const f32 topbar_width = this->topbarRight->getSize().x;
      const f32 topbar_height = this->topbarRight->getSize().y;
  
-@@ -2525,16 +2810,14 @@ void SongBrowserImpl::updateLayout() {
+@@ -2525,16 +2811,14 @@ void SongBrowserImpl::updateLayout() {
      const bool labels_fit_inline = topbar_width - labelled_spacing >= 2 * dropdown_min_width;
  
      // group buttons below that row need room for their text
@@ -10061,7 +10472,7 @@ index d6d1ea9..515fb00 100644
      const f32 widest_label = Mc::max(this->groupLabel->getSize().x, this->sortLabel->getSize().x);
      const f32 dropdown_width =
          Mc::clamp<f32>(show_group_btns ? (topbar_width - labelled_spacing) / 2
-@@ -2544,14 +2827,25 @@ void SongBrowserImpl::updateLayout() {
+@@ -2544,14 +2828,28 @@ void SongBrowserImpl::updateLayout() {
      const f32 bottom_row_y = topbar_height - topbar_button_height;
  
      this->sortButton->setSize(dropdown_width, topbar_button_height);
@@ -10074,7 +10485,10 @@ index d6d1ea9..515fb00 100644
 -                                     : this->sortButton->getRelPos().x,
 -                                 top_row_y);
 +    if(isLazer) {
-+        this->sortButton->setVisible(false);
++        const float sortWidth = std::min(180.f * unit, topbar_width * .32f);
++        this->sortButton->setVisible(true);
++        this->sortButton->setSize(sortWidth, 32.f * unit);
++        this->sortButton->setRelPos(topbar_width - sortWidth - 6.f * unit, 4.f * unit);
 +        this->groupButton->setVisible(false);
 +        this->groupLabel->setVisible(false);
 +        this->sortLabel->setVisible(false);
@@ -10094,7 +10508,7 @@ index d6d1ea9..515fb00 100644
  
      for(auto [label, dropdown] :
          {std::pair{this->groupLabel, this->groupButton}, {this->sortLabel, this->sortButton}}) {
-@@ -2563,12 +2857,26 @@ void SongBrowserImpl::updateLayout() {
+@@ -2563,12 +2861,26 @@ void SongBrowserImpl::updateLayout() {
                           dropdown->getRelPos().y + dropdownBaseline + xHeightOffset - label->getSize().y);
      }
  
@@ -10127,7 +10541,7 @@ index d6d1ea9..515fb00 100644
      }
  
      this->topbarRight->update_pos();
-@@ -2577,16 +2885,26 @@ void SongBrowserImpl::updateLayout() {
+@@ -2577,16 +2889,26 @@ void SongBrowserImpl::updateLayout() {
      this->updateScoreBrowserLayout();
  
      // song browser
@@ -10153,7 +10567,7 @@ index d6d1ea9..515fb00 100644
 -    this->search->setPos((f32)osu->getVirtScreenWidth() / 2, this->topbarRight->getSize().y + 8 * dpiScale);
 +    if(isLazer) {
 +        this->search->setPos(topbar_x, this->topbarRight->getPos().y);
-+        this->search->setSize(topbar_width, searchHeight);
++        this->search->setSize(this->sortButton->getRelPos().x - 10.f * unit, searchHeight);
 +        return;
 +    }
 +    this->search->setPos((f32)osu->getVirtScreenWidth() / 2,
@@ -10161,11 +10575,12 @@ index d6d1ea9..515fb00 100644
      this->search->setSize((f32)osu->getVirtScreenWidth() / 2, 20 * dpiScale);
  }
  
-@@ -2622,21 +2940,63 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
+@@ -2622,31 +2944,122 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
      if(shouldScoreBrowserBeVisible != this->scoreBrowser->isVisible())
          this->scoreBrowser->setVisible(shouldScoreBrowserBeVisible);
  
 -    const f32 scoreButtonWidthMax = this->topbarLeft->getSize().x;
+-
 +    const bool lazer = ThemeManager::isLazer();
 +    for(auto *element : {this->scoreBrowserNoRecordsSetElement, this->scoreBrowserScoresStillLoadingElement}) {
 +        auto *label = static_cast<CBaseUILabel *>(element);
@@ -10174,9 +10589,12 @@ index d6d1ea9..515fb00 100644
 +    }
 +    const f32 unit = lazerSongSelectScale();
 +    const f32 scoreX = lazer ? 4.f * unit : this->topbarLeft->getPos().x + 2.f * dpiScale;
-+    const f32 scoreButtonWidthMax = lazer ? osu->getVirtScreenWidth() * .374f - scoreX
-+                                        : this->topbarLeft->getSize().x;
- 
++    // Lazer: end where the Scope/Sort/Web pills end (0.455*W - 16u - 2 gaps),
++    // so the RANKED badge and the score cards share the header's right edge
++    // instead of stopping short of it. The carousel starts well right of this.
++    const f32 scoreButtonWidthMax = lazer ? osu->getVirtScreenWidth() * .455f - 28.f * unit - scoreX
++                                          : this->topbarLeft->getSize().x;
++
 +    f32 browserY = this->topbarLeft->getPos().y + this->topbarLeft->getSize().y + (lazer ? 5.f * unit : 4.f * dpiScale);
      f32 browserHeight =
          (f32)osu->getVirtScreenHeight() -
@@ -10200,30 +10618,54 @@ index d6d1ea9..515fb00 100644
 +    this->scoreBrowser->setPos(scoreX, browserY);
      this->scoreBrowser->setSize(scoreButtonWidthMax, browserHeight);
 -    const i32 scoreHeight = SongBrowser::getUIScale(53.f);
+-
 +    i32 scoreHeight = SongBrowser::getUIScale(53.f);
 +    const f32 scoreGap = lazer ? std::max(1.f, std::round(4.f * unit)) : 0.f;
-+    const i32 personalBestHeight = lazer ? std::max(30, (i32)std::round(58.f * unit)) : scoreHeight;
-+    constexpr f32 scoreHeightReferenceRows = 10.f, maxVisibleScores = 8.f;
- 
++    // Lazer: exactly 7 rows in the scroll view, then a dedicated Personal Best
++    // card slot directly underneath it. The card is the same height as a row,
++    // so the row height is derived from the space shared by the list and that
++    // slot, not from either alone. With a PB card present there is no header
++    // line above it (the card's teal left accent identifies it), so the
++    // reclaimed header height flows into taller rows; the header only exists
++    // for the "No records set" empty state in that slot.
++    constexpr int kLazerVisibleRows = 7;
++    const bool pbHasButton = lazer && this->personalBestButton != nullptr;
++    const i32 pbHeaderHeight =
++        (lazer && !pbHasButton) ? std::max(20, (i32)std::round(28.f * unit)) : 0;
++    const bool pbVisible = lazer && this->personalBestContainer->isVisible();
++    i32 personalBestHeight = scoreHeight;
      // In stable, even when looking at local scores, there is space where the "personal best" would be.
      f32 personal_best_size = (f32)(scoreHeight + SongBrowser::getUIScale(61));
 -    browserHeight -= personal_best_size;
 +    if(lazer) {
 +        browserHeight -= 6 * dpiScale;
-+        personal_best_size = this->personalBestContainer->isVisible() ? personalBestHeight + 40.f : 0.f;
-+    }
-+    browserHeight = std::max(0.f, browserHeight - personal_best_size);
-+    if(lazer) {
-+        const i32 preferredHeight = std::max(personalBestHeight, (i32)std::round(64.f * unit));
-+        const i32 tenRowHeight = (i32)std::floor((browserHeight + scoreGap) / scoreHeightReferenceRows - scoreGap);
-+        scoreHeight = std::clamp(tenRowHeight, personalBestHeight, preferredHeight);
-+        // Lazer footer buttons extend above the footer background; clip the list before their top edge.
++        // Lazer footer buttons extend above the footer background; the list and
++        // the Personal Best slot together must end before their top edge.
 +        const f32 footerTop = osu->getVirtScreenHeight() - this->bottombar->get_height() * 1.30f;
-+        browserHeight = std::clamp(footerTop - browserY - personal_best_size, 0.f, browserHeight);
++        const f32 totalAvailable = std::max(0.f, std::min(browserHeight, footerTop - browserY));
++        // fitHeight already encodes the 7-row fit; only bound it against a
++        // degenerate window and the chunky-row cap, never raise it above the fit.
++        const i32 minHeight = 28;
++        const i32 maxHeight = std::max(minHeight, (i32)std::round(72.f * unit));
++        const i32 fitHeight = pbVisible
++                                  ? (i32)std::floor((totalAvailable - (f32)pbHeaderHeight - 7.f * scoreGap) / 8.f)
++                                  : (i32)std::floor((totalAvailable + scoreGap) / kLazerVisibleRows - scoreGap);
++        scoreHeight = std::clamp(fitHeight, minHeight, maxHeight);
++        personalBestHeight = scoreHeight;
++        personal_best_size = pbVisible
++                                 ? (f32)((pbHasButton ? 0 : pbHeaderHeight + (i32)scoreGap) + personalBestHeight)
++                                 : 0.f;
++        browserHeight = std::max(0.f, totalAvailable - personal_best_size);
++    } else {
++        browserHeight = std::max(0.f, browserHeight - personal_best_size);
 +    }
 +    const f32 scorePitch = scoreHeight + scoreGap;
 +    if(lazer) {
-+        const f32 wholeRows = std::min(maxVisibleScores, std::floor((browserHeight + scoreGap) / scorePitch));
++        // Trim to whole rows: the scroll view clips exactly after row #7 and
++        // the Personal Best container starts at its bottom edge, so no row
++        // can bleed into the PB slot.
++        const f32 wholeRows =
++            std::min((f32)kLazerVisibleRows, std::floor((browserHeight + scoreGap) / scorePitch));
 +        if(wholeRows >= 1.f) browserHeight = wholeRows * scorePitch - scoreGap;
 +    }
      this->scoreBrowser->setSize(this->scoreBrowser->getSize().x, browserHeight);
@@ -10231,16 +10673,44 @@ index d6d1ea9..515fb00 100644
  
      if(this->personalBestContainer->isVisible()) {
          this->personalBestContainer->setPos(this->scoreBrowser->getPos().x,
-@@ -2646,7 +3006,7 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
-         this->personalBestLabel->setSize(this->scoreBrowser->getSize().x, 40);
+                                             this->scoreBrowser->getPos().y + this->scoreBrowser->getSize().y);
+         this->personalBestContainer->setSize(this->scoreBrowser->getSize().x, personal_best_size);
+-        this->personalBestLabel->setRelPos(0, 0);
+-        this->personalBestLabel->setSize(this->scoreBrowser->getSize().x, 40);
++        if(lazer && this->personalBestButton) {
++            // Hidden with a PB card: CBaseUILabel draws at its font's natural
++            // height, which clipped giant over the card's top edge. The teal
++            // accent on the card itself carries the Personal Best identity.
++            this->personalBestLabel->setVisible(false);
++            this->personalBestLabel->setRelPos(0, 0);
++            this->personalBestLabel->setSize(this->scoreBrowser->getSize().x, 0.f);
++            this->personalBestLabel->setScale(1.f);
++        } else if(lazer) {
++            // Empty state only: fit the 36pt Lazer font into the header box
++            // instead of letting it draw at natural size.
++            this->personalBestLabel->setVisible(true);
++            this->personalBestLabel->setRelPos(0, 0);
++            this->personalBestLabel->setSize(this->scoreBrowser->getSize().x, (f32)pbHeaderHeight);
++            if(auto *font = osu->getLazerFontSemi() ? osu->getLazerFontSemi() : osu->getLazerFont()) {
++                this->personalBestLabel->setFont(font);
++                if(font->getHeight() > 0.f)
++                    this->personalBestLabel->setScale((f32)pbHeaderHeight * .85f / font->getHeight());
++            }
++        } else {
++            this->personalBestLabel->setVisible(true);
++            this->personalBestLabel->setRelPos(0, 0);
++            this->personalBestLabel->setSize(this->scoreBrowser->getSize().x, 40.f);
++            this->personalBestLabel->setScale(1.f);
++        }
          if(this->personalBestButton) {
-             this->personalBestButton->setRelPos(0, 40);
+-            this->personalBestButton->setRelPos(0, 40);
 -            this->personalBestButton->setSize(this->scoreBrowser->getSize().x, (f32)scoreHeight);
++            this->personalBestButton->setRelPos(0, lazer ? 0.f : 40.f);
 +            this->personalBestButton->setSize(this->scoreBrowser->getSize().x, (f32)personalBestHeight);
          }
      }
  
-@@ -2654,18 +3014,18 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
+@@ -2654,18 +3067,25 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
      for(size_t i = 0; i < elements.size(); i++) {
          CBaseUIElement *scoreButton = elements[i];
          scoreButton->setSize(this->scoreBrowser->getSize().x, (f32)scoreHeight);
@@ -10262,10 +10732,17 @@ index d6d1ea9..515fb00 100644
              this->scoreBrowser->getSize().x / 2 - this->scoreBrowserScoresStillLoadingElement->getSize().x / 2,
 -            (browserHeight / 2) * 0.65f - this->scoreBrowserScoresStillLoadingElement->getSize().y / 2);
 +            (browserHeight / 2) * (lazer ? 1.f : .65f) - this->scoreBrowserScoresStillLoadingElement->getSize().y / 2);
++    } else if(lazer && this->personalBestContainer->isVisible() && !this->personalBestButton) {
++        // No PB recorded: centre the empty state inside the dedicated PB card
++        // slot (below the header), never in the scroll view above it.
++        this->scoreBrowserNoRecordsSetElement->setRelPos(
++            this->scoreBrowser->getSize().x / 2 - this->scoreBrowserNoRecordsSetElement->getSize().x / 2,
++            (f32)pbHeaderHeight + scoreGap +
++                std::max(0.f, (f32)personalBestHeight - this->scoreBrowserNoRecordsSetElement->getSize().y) * .5f);
      } else {
          this->scoreBrowserNoRecordsSetElement->setRelPos(
              this->scoreBrowser->getSize().x / 2 - this->scoreBrowserScoresStillLoadingElement->getSize().x / 2, 45);
-@@ -2707,6 +3067,7 @@ void SongBrowserImpl::rebuildScoreButtons() {
+@@ -2707,6 +3127,7 @@ void SongBrowserImpl::rebuildScoreButtons() {
      this->scoreBrowser->invalidate();
      this->personalBestContainer->invalidate();
      this->personalBestContainer->setVisible(false);
@@ -10273,7 +10750,7 @@ index d6d1ea9..515fb00 100644
      SAFE_DELETE(this->personalBestButton);
      // (a menu opened from a score button would act on a deleted button, or one that shows another score below)
      this->contextMenu->setVisible2(false);
-@@ -2720,14 +3081,30 @@ void SongBrowserImpl::rebuildScoreButtons() {
+@@ -2720,14 +3141,30 @@ void SongBrowserImpl::rebuildScoreButtons() {
      pending->map = osu->getMapInterface()->getBeatmap();
      if(const auto *map = pending->map) {
          const MD5Hash &mapHash = map->getMD5();
@@ -10307,7 +10784,7 @@ index d6d1ea9..515fb00 100644
                  return;
              }
              pending->lb = search->second;
-@@ -2735,15 +3112,19 @@ void SongBrowserImpl::rebuildScoreButtons() {
+@@ -2735,15 +3172,19 @@ void SongBrowserImpl::rebuildScoreButtons() {
              auto &scores = pending->lb.scores;
  
              // show passes that are still being submitted where the server will list them
@@ -10330,7 +10807,7 @@ index d6d1ea9..515fb00 100644
                      continue;
                  }
                  scores.push_back(std::move(sc));
-@@ -2808,13 +3189,91 @@ void SongBrowserImpl::buildScoreButtons() {
+@@ -2808,13 +3249,91 @@ void SongBrowserImpl::buildScoreButtons() {
          }
      }
  
@@ -10422,7 +10899,24 @@ index d6d1ea9..515fb00 100644
          for(int i = 0; i < numScores; i++) {
              ScoreButton *button = this->scoreButtonCache[i];
              button->setScore(scores[i], map, i + 1);
-@@ -2936,6 +3395,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
+@@ -2826,10 +3345,16 @@ void SongBrowserImpl::buildScoreButtons() {
+ 
+     if(pending->personal_best_box) {
+         this->personalBestContainer->addBaseUIElement(this->personalBestLabel);
++        // No leaderboard total is carried by OnlineLeaderboard, so only claim
++        // a rank when one is known; never invent a "of N" denominator.
++        this->personalBestLabel->setText(pending->lb.personal_best_rank > 0
++                                             ? fmt::format(_("Personal Best (#{:d})"), pending->lb.personal_best_rank)
++                                             : std::string(_("Personal Best")));
+         if(pending->lb.personal_best) {
+             this->personalBestButton = new ScoreButton(this->contextMenu, 0, 0, 0, 0);
+             this->personalBestButton->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onScoreClicked>(this));
+             this->personalBestButton->setScore(*pending->lb.personal_best, map, pending->lb.personal_best_rank);
++            this->personalBestButton->setPersonalBest(true);
+             this->personalBestButton->resetHighlight();
+             this->personalBestButton->setDrawsOnTop(true);
+             this->personalBestContainer->addBaseUIElement(this->personalBestButton);
+@@ -2936,6 +3461,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
          datebtns[4] = mkcbtn(_("Over 6 months ago"));
      }
  
@@ -10441,7 +10935,7 @@ index d6d1ea9..515fb00 100644
      // length
      if(auto &lenbtns = this->lengthCollectionButtons; lenbtns.size() != 7) {
          lenbtns.resize(7);
-@@ -3134,7 +3605,7 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
+@@ -3134,7 +3671,7 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
      // use flagged search matches to rebuild what the carousel shows
      const auto show = [this](const std::vector<u32> &diffs) {
          for(const u32 diff : diffs) {
@@ -10450,7 +10944,7 @@ index d6d1ea9..515fb00 100644
          }
      };
  
-@@ -3148,10 +3619,12 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
+@@ -3148,10 +3685,12 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
      for(const u32 groupButton : *groups) {
          CarouselGroup &group = this->data.groups[groupButton];
          group.numVisibleChildren =
@@ -10464,7 +10958,7 @@ index d6d1ea9..515fb00 100644
          }
          this->visibleGroups.push_back(groupButton);
          if(this->openGroup == CarouselNode::group(groupButton)) show(group.diffs);
-@@ -3177,22 +3650,39 @@ void SongBrowserImpl::rebuildSearchResults(bool scrollToTop) {
+@@ -3177,22 +3716,39 @@ void SongBrowserImpl::rebuildSearchResults(bool scrollToTop) {
  }
  
  void SongBrowserImpl::onFilterScoresClicked(CBaseUIButton *button) {
@@ -10511,7 +11005,7 @@ index d6d1ea9..515fb00 100644
          }
      }
      this->contextMenu->end(false, false);
-@@ -3235,6 +3725,7 @@ void SongBrowserImpl::onFilterScoresChange(std::string_view text, int id) {
+@@ -3235,6 +3791,7 @@ void SongBrowserImpl::onFilterScoresChange(std::string_view text, int id) {
      if(id == SongBrowser::LOGIN_STATE_FILTER_ID) this->refreshGrades();
  
      this->filterScoresDropdown->setText(text_to_set);
@@ -10519,10 +11013,11 @@ index d6d1ea9..515fb00 100644
      db->getOnlineLeaderboards().clear();
      this->rebuildScoreButtons();
      this->scoreBrowser->scrollToTop();
-@@ -3298,33 +3789,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
+@@ -3298,36 +3855,71 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
      this->contextMenu->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onGroupChange>(this));
  }
  
+-void SongBrowserImpl::onGroupChange(std::string_view /*text*/, int id) {
 +void SongBrowserImpl::updateQuickGroupButtonStyles(GroupType activeGroup) {
 +    // osu! stable style: subtle dark crimson-slate inactive tabs, bright highlighted active tab
 +    constexpr Color inactiveBg = argb(210, 44, 22, 35);
@@ -10559,7 +11054,7 @@ index d6d1ea9..515fb00 100644
 +    }
 +}
 +
- void SongBrowserImpl::onGroupChange(std::string_view /*text*/, int id) {
++void SongBrowserImpl::onGroupChange(std::string_view text, int id) {
      auto group_id = this->curGroup;
      if(id >= 0 && id < GroupType::MAX) group_id = (GroupType)id;
  
@@ -10596,8 +11091,23 @@ index d6d1ea9..515fb00 100644
 +        return;
      }
  
-     rebuildAfterGroupOrSortChange(group_id);
-@@ -3425,6 +3940,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+-    rebuildAfterGroupOrSortChange(group_id);
++    // Empty text is a layout/refresh call. Keep any independent sort choice.
++    std::optional<SortType> sort;
++    if(ThemeManager::isLazer() && !text.empty()) {
++        if(group_id == GroupType::DIFFICULTY) sort = SortType::DIFFICULTY;
++        if(group_id == GroupType::ARTIST) sort = SortType::ARTIST;
++        if(group_id == GroupType::RECENTLY_PLAYED) sort = SortType::DATEPLAYED;
++        if(sort) {
++            this->sortButton->setText(std::string{MAP_SORTING_METHODS[*sort].name});
++            cv::songbrowser_sortingtype.setValue(*sort);
++        }
++    }
++    rebuildAfterGroupOrSortChange(group_id, sort);
+ }
+ 
+ void SongBrowserImpl::onSortClicked(CBaseUIButton *button) {
+@@ -3425,6 +4017,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
          }
      }
  
@@ -10609,7 +11119,7 @@ index d6d1ea9..515fb00 100644
      // the shown difficulties follow the new order at once, a running search only holds back the rows
      this->rebuildVisibleSongButtons();
  
-@@ -3437,7 +3957,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3437,7 +4034,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
  
      if(!rowsMoved) return;
  
@@ -10620,7 +11130,7 @@ index d6d1ea9..515fb00 100644
          this->scrollToBestButton(false);
      } else {
          // (can't call it right here because we maybe have async)
-@@ -3534,6 +4056,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+@@ -3534,6 +4133,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
  
          cmenu->addButtonJustified("[+Set] Add to Collection", TEXT_JUSTIFICATION::LEFT, 2);
  
@@ -10631,7 +11141,7 @@ index d6d1ea9..515fb00 100644
          if(this->curGroup == GroupType::COLLECTIONS) {
              CBaseUIButton *spacer = cmenu->addButtonJustified("---", TEXT_JUSTIFICATION::CENTERED);
              spacer->setEnabled(false);
-@@ -3587,6 +4113,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+@@ -3587,6 +4190,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
  void SongBrowserImpl::onSongContextMenu(std::string_view text, int id) {
      auto *cmenu{this->contextMenu};
  
@@ -10685,7 +11195,7 @@ index 58b6f54be4ba8d29d497bd87e3b7cac833f352e1..6654c382aad052f938c1a249483630c8
      // place, removed) onto its buttons, keeping the selection where possible
      void applyReconcile(const ReconcileResult &r);
 diff --git a/src/App/Neomod/SongBrowser/SongButton.cpp b/src/App/Neomod/SongBrowser/SongButton.cpp
-index ff977db126cc99002b6fe23d1c70fa2922e1edc4..1037cc58851757bee864a381d9a8712c34fa90d8 100644
+index ff977db..e7c5fc7 100644
 --- a/src/App/Neomod/SongBrowser/SongButton.cpp
 +++ b/src/App/Neomod/SongBrowser/SongButton.cpp
 @@ -1,5 +1,7 @@
@@ -10696,7 +11206,15 @@ index ff977db126cc99002b6fe23d1c70fa2922e1edc4..1037cc58851757bee864a381d9a8712c
  
  #include "Font.h"
  #include "SongBrowser.h"
-@@ -40,9 +42,29 @@ void SongButton::draw() {
+@@ -9,6 +11,7 @@
+ // ---
+ 
+ #include "BackgroundImageHandler.h"
++#include "BeatmapInterface.h"
+ #include "OsuConVars.h"
+ #include "DatabaseBeatmap.h"
+ #include "Engine.h"
+@@ -40,9 +43,38 @@ void SongButton::draw() {
          return;
      }
  
@@ -10713,13 +11231,22 @@ index ff977db126cc99002b6fe23d1c70fa2922e1edc4..1037cc58851757bee864a381d9a8712c
 +                           (expanded || this->isSelected() || this->fVisibleFor >= delay))
 +                              ? osu->getBackgroundImageHandler()->getLoadBackgroundImage(map, false, false)
 +                              : nullptr;
++        float stars = map ? map->getStarRating(StarPrecalc::active_idx) : 0.f;
++        if(map && this->isSelected()) {
++            const auto *pf = osu->getMapInterface();
++            if(pf && pf->getBeatmap() == map) {
++                const auto &pp = pf->getWholeMapPPInfo();
++                if(pp.pp != -1.0 && std::isfinite(pp.total_stars) && pp.total_stars > 0.0)
++                    stars = static_cast<float>(pp.total_stars);
++            }
++        }
 +        Lazer::SongSelectStyle::drawCarouselCard(pos.x, pos.y, size.x, size.y, this->isMouseInside(),
-+                                                 this->isSelected(), map ? map->getStarsNomod() : 0.f, nested, bg,
++                                                 this->isSelected(), stars, nested, bg,
 +                                                 expanded);
 +        if(map) {
 +            Lazer::SongSelectStyle::drawMapText(pos, size,
 +                map->getTitle(), map->getArtist(), expanded ? std::string_view{} : map->getDifficultyName(),
-+                map->getCreator(), expanded ? 0.f : map->getStarsNomod(), nested);
++                map->getCreator(), expanded ? 0.f : stars, nested);
 +        }
 +        return;
 +    } else {
@@ -10728,7 +11255,7 @@ index ff977db126cc99002b6fe23d1c70fa2922e1edc4..1037cc58851757bee864a381d9a8712c
      if(map &&  // delay requesting the image itself a bit
         this->fVisibleFor >= ((Mc::clamp<f32>(cv::songbrowser_thumbnail_delay.getFloat(), 0.f, 2.f)) / 4.f)) {
          // draw background image
-@@ -87,6 +109,18 @@ void SongButton::drawBeatmapBackgroundThumbnail(const Image *image) {
+@@ -87,6 +119,18 @@ void SongButton::drawBeatmapBackgroundThumbnail(const Image *image) {
      const vec2 pos = this->getActualPos();
      const vec2 size = this->getActualSize();
  
@@ -10747,7 +11274,7 @@ index ff977db126cc99002b6fe23d1c70fa2922e1edc4..1037cc58851757bee864a381d9a8712c
      const f32 thumbnailYRatio = getThumbnailYRatio();
      const f32 beatmapBackgroundScale =
          Osu::getImageScaleToFillResolution(image, vec2(size.y * thumbnailYRatio, size.y)) * 1.05f;
-@@ -129,7 +163,12 @@ void SongButton::drawGrade() {
+@@ -129,7 +173,12 @@ void SongButton::drawGrade() {
      {
          const float scale = this->calculateGradeScale();
          g->setColor(Colors::WHITE);
@@ -10762,7 +11289,7 @@ index ff977db126cc99002b6fe23d1c70fa2922e1edc4..1037cc58851757bee864a381d9a8712c
      g->popTransform();
  }
 diff --git a/src/App/Neomod/SongBrowser/SongDifficultyButton.cpp b/src/App/Neomod/SongBrowser/SongDifficultyButton.cpp
-index c525f9c1e3a80f0c9a746923c3916d27f14b12b2..f0e7f43adcec6e0bb50079668aecae58b669352a 100644
+index c525f9c..179d3e4 100644
 --- a/src/App/Neomod/SongBrowser/SongDifficultyButton.cpp
 +++ b/src/App/Neomod/SongBrowser/SongDifficultyButton.cpp
 @@ -1,5 +1,7 @@
@@ -10773,7 +11300,15 @@ index c525f9c1e3a80f0c9a746923c3916d27f14b12b2..f0e7f43adcec6e0bb50079668aecae58
  
  #include "BeatmapCarousel.h"
  #include "Font.h"
-@@ -26,13 +28,31 @@ void SongDifficultyButton::draw() {
+@@ -9,6 +11,7 @@
+ 
+ #include "AnimationHandler.h"
+ #include "BackgroundImageHandler.h"
++#include "BeatmapInterface.h"
+ #include "OsuConVars.h"
+ #include "DatabaseBeatmap.h"
+ #include "Engine.h"
+@@ -26,13 +29,40 @@ void SongDifficultyButton::draw() {
      if(!this->bVisible) {
          return;
      }
@@ -10793,11 +11328,20 @@ index c525f9c1e3a80f0c9a746923c3916d27f14b12b2..f0e7f43adcec6e0bb50079668aecae58
 +                           (selected || this->fVisibleFor >= delay))
 +                              ? osu->getBackgroundImageHandler()->getLoadBackgroundImage(map, false, false)
 +                              : nullptr;
++        float stars = map ? map->getStarRating(StarPrecalc::active_idx) : 0.f;
++        if(map && selected) {
++            const auto *pf = osu->getMapInterface();
++            if(pf && pf->getBeatmap() == map) {
++                const auto &pp = pf->getWholeMapPPInfo();
++                if(pp.pp != -1.0 && std::isfinite(pp.total_stars) && pp.total_stars > 0.0)
++                    stars = static_cast<float>(pp.total_stars);
++            }
++        }
 +        Lazer::SongSelectStyle::drawCarouselCard(pos.x, pos.y, size.x, size.y, this->isMouseInside(),
-+                                                 this->isSelected(), map ? map->getStarsNomod() : 0.f, nested, bg);
++                                                 this->isSelected(), stars, nested, bg);
 +        if(map) {
 +            Lazer::SongSelectStyle::drawMapText(pos, size,
-+                map->getTitle(), map->getArtist(), map->getDifficultyName(), map->getCreator(), map->getStarsNomod(), nested);
++                map->getTitle(), map->getArtist(), map->getDifficultyName(), map->getCreator(), stars, nested);
 +        }
 +        return;
 +    } else {
@@ -10808,7 +11352,7 @@ index c525f9c1e3a80f0c9a746923c3916d27f14b12b2..f0e7f43adcec6e0bb50079668aecae58
      const auto& skin = osu->getSkin();
  
      // scaling
-@@ -47,8 +67,8 @@ void SongDifficultyButton::draw() {
+@@ -47,8 +77,8 @@ void SongDifficultyButton::draw() {
  
      if(this->getGrade() != ScoreGrade::N) this->drawGrade();
  
@@ -11994,3 +12538,158 @@ index 1d972f134d1314dfa3b7b7acdf76783b486a0c01..d40d787683e369282d64d3d47a9c9fd9
  
      if(!SDL_SetWindowFullscreen(m_window, true)) {
          debugLog("Failed to enable fullscreen: {:s}", SDL_GetError());
+diff --git a/src/App/Neomod/Chat.h b/src/App/Neomod/Chat.h
+index e9f7e4efaeabb59996e5b89af95aa4a2377cc79a..520b4850ea150a23071822eb5595d85ea5912dc7 100644
+--- a/src/App/Neomod/Chat.h
++++ b/src/App/Neomod/Chat.h
+@@ -92,7 +92,13 @@ class Chat final : public UIScreen {
+     CBaseUIContainer *button_container;
+     CBaseUITextbox *input_box;
+ 
++    void toggleDashboard();
+     CBaseUIScrollView *user_list;
++    CBaseUITextbox *dashboardSearch;
++    CBaseUIButton *dashboardSort[2];
++    std::string dashboardQuery;
++    bool restoreChat = false;
++    void drawDashboard();
+ 
+     AnimFloat fAnimation;
+     bool user_wants_chat = false;
+diff --git a/src/App/Neomod/SongBrowser/AsyncSongButtonMatcher.cpp b/src/App/Neomod/SongBrowser/AsyncSongButtonMatcher.cpp
+index 67ac0aa..4b64b31 100644
+--- a/src/App/Neomod/SongBrowser/AsyncSongButtonMatcher.cpp
++++ b/src/App/Neomod/SongBrowser/AsyncSongButtonMatcher.cpp
+@@ -36,7 +36,7 @@ inline constexpr struct Operator {
+     OPID id;
+ } MATCH_OPERATORS[]{
+     {"<=", OPID::LE}, {">=", OPID::GE}, {"<", OPID::LT}, {">", OPID::GT},
+-    {"!=", OPID::NE}, {"==", OPID::EQ}, {"=", OPID::EQ},
++    {"!=", OPID::NE}, {"==", OPID::EQ}, {"=", OPID::EQ}, {":", OPID::EQ},
+ };
+ 
+ enum class KWID : uint8_t {
+@@ -77,6 +77,9 @@ inline constexpr struct Keyword {
+                    {"spinner", KWID::SPINNERS},
+                    {"spinners", KWID::SPINNERS},
+                    {"length", KWID::LENGTH},
++                   {"drain", KWID::LENGTH},
++                   {"sr", KWID::STARS},
++                   {"mapper", KWID::STR_CREATOR},
+                    {"len", KWID::LENGTH},
+                    {"stars", KWID::STARS},
+                    {"star", KWID::STARS},
+@@ -113,6 +116,7 @@ static std::optional<Expression> parse_expression(std::string_view token) {
+ 
+         for(const auto &[kw_str, kw_id] : MATCH_KEYWORDS) {
+             if(kw_str != sides[0]) continue;
++            if(op_str == ":" && kw_id != KWID::STR_CREATOR && kw_id != KWID::STR_ARTIST) return std::nullopt;
+ 
+             const std::string_view rhs = sides[1];
+             const auto percent = rhs.find('%');
+@@ -139,13 +143,19 @@ static std::optional<Expression> parse_expression(std::string_view token) {
+ static Query parse_query(std::string_view search) {
+     Query query;
+     for(std::string_view token : SString::split(search, ' ')) {
+-        if(auto expr = parse_expression(token)) {
++        // Keywords are lowercase and the index haystack is lowercased, so match on a
++        // lowered copy: "SR>5 BPM>180" and "stars>5 bpm>180" must behave identically.
++        std::string lowered(token);
++        SString::lower_inplace(lowered);
++        if(auto expr = parse_expression(lowered)) {
+             query.expressions.push_back(std::move(*expr));
+             continue;
+         }
+-        SString::trim_inplace(token);
+-        if(SString::is_wspace_only(token)) continue;
+-        if(Mc::ranges::find(query.needles, token) == query.needles.end()) query.needles.emplace_back(token);
++        std::string_view lowered_view = lowered;
++        SString::trim_inplace(lowered_view);
++        if(SString::is_wspace_only(lowered_view)) continue;
++        if(Mc::ranges::find(query.needles, lowered_view) == query.needles.end())
++            query.needles.emplace_back(lowered_view);
+     }
+     return query;
+ }
+@@ -218,6 +228,11 @@ bool eval_expression(const Expression &expr, const SearchIndex &index, size_t i,
+             break;
+     }
+ 
++    if(expr.keyword == KWID::STR_CREATOR || expr.keyword == KWID::STR_ARTIST) {
++        const bool equal = SString::strcase_equal(lhs_text, expr.text);
++        return expr.op == OPID::EQ ? equal : expr.op == OPID::NE && !equal;
++    }
++
+     switch(expr.op) {
+         using enum OPID;
+         case LT:
+@@ -231,7 +246,7 @@ bool eval_expression(const Expression &expr, const SearchIndex &index, size_t i,
+         case NE:
+             return lhs != expr.value;
+         case EQ:
+-            return lhs == expr.value || (!lhs_text.empty() && SString::strcase_equal(lhs_text, expr.text));
++            return lhs == expr.value;
+     }
+ 
+     std::unreachable();
+diff --git a/src/App/Neomod/UserCard2.cpp b/src/App/Neomod/UserCard2.cpp
+index 19cddb14eac646b8e71fb33cae09524ba3e37bf1..96a2aaccb0b651a2a8ae69a023ec5e222c5bb19e 100644
+--- a/src/App/Neomod/UserCard2.cpp
++++ b/src/App/Neomod/UserCard2.cpp
+@@ -15,6 +15,8 @@
+ #include "UIAvatar.h"
+ #include "UIUserContextMenu.h"
+ #include "Font.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerMultiplayerStyle.h"
+ 
+ static const u32 AVATAR_MARGIN = 4;
+ 
+@@ -41,7 +43,7 @@ void UserCard2::draw() {
+     if(!this->bVisible) return;
+ 
+     auto card_size = vec2{SongBrowser::getUIScale(325), SongBrowser::getUIScale(78)};
+-    this->setSize(card_size);
++    if(!ThemeManager::isLazer()) this->setSize(card_size);
+ 
+     // position user icon
+     const f32 iconHeight = this->getSize().y - AVATAR_MARGIN * 2;
+@@ -92,6 +94,38 @@ void UserCard2::draw() {
+             break;
+     }
+ 
++    if(ThemeManager::isLazer()) {
++        using namespace Lazer::MultiplayerStyle;
++        using Lazer::SongSelectStyle::drawCell;
++        const auto p = getPos(), size = getSize();
++        const float u = size.y / 56.f, cy = p.y + size.y / 2;
++        const Color fill = isMouseInside() ? rgb(0x40384A) : rgb(0x2E2934);
++        loungeRect(p.x, p.y, size.x, size.y, fill, 7*u);
++        if(!avatar->image()) {
++            // Keep a neutral portrait in place until the avatar arrives.
++            const float cx = avatar->getPos().x + iconWidth / 2;
++            loungeRect(avatar->getPos().x, avatar->getPos().y, iconWidth, iconHeight, rgb(0x493E54), 5*u);
++            loungeRect(cx-7*u, cy-13*u, 14*u, 14*u, rgb(0xB8AACC), 7*u);
++            loungeRect(cx-13*u, cy+3*u, 26*u, 11*u, rgb(0xB8AACC), 5*u);
++        }
++        avatar->draw_avatar(1.f);
++        const float x = p.x + 68*u, end = p.x + size.x - 24*u;
++        drawCell(bold(), info->name, x, cy, size.x*.45f, 15*u, Colors::WHITE);
++        if(info->global_rank > 0) {
++            const float offset = std::min(size.x*.45f, textWidth(bold(), info->name, 15*u));
++            drawCell(regular(), fmt::format("#{}", info->global_rank), x+offset+12*u, cy,
++                     size.x*.16f, 12*u, rgb(0xBEB1CB));
++        }
++        if(info->irc_user) status_text = "IRC user";
++        const float width = std::min(size.x*.22f, textWidth(semi(), status_text, 12*u));
++        drawCell(semi(), status_text, end-15*u-width, cy, width, 12*u, rgb(0xDCD4E5));
++        const bool away = info->action == Action::AFK || info->action == Action::IDLE;
++        loungeRect(end-7*u, cy-7*u, 14*u, 14*u, away ? rgb(0x7A727E) : rgb(0x88B300), 7*u);
++        loungeRect(end-4*u, cy-4*u, 8*u, 8*u, fill, 4*u);
++        g->popClipRect();
++        return;
++    }
++
+     if(this->info->irc_user) {
+         status_text = "IRC user";
+     } else {

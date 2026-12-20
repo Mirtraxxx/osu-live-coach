@@ -47,7 +47,7 @@ inline Color carouselCardBg(bool hovered, bool selected) {
     return rgb(0x232936);
 }
 
-inline Color scoreCardBg(bool hovered) { return hovered ? rgb(0x2A3242) : rgb(0x202633); }
+inline Color scoreCardBg(bool hovered) { return hovered ? rgba(0x21232E, .90f) : rgba(0x16171F, .84f); }
 
 inline void drawScaledText(McFont* font, std::string_view text, float x, float y, float scale, Color color) {
     if(font == nullptr || text.empty()) return;
@@ -131,23 +131,57 @@ inline void drawTitleWedge(McFont* font, std::string_view title, std::string_vie
     const auto panel = [&](float top, Color color) {
         auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
         const vec2 anchor{x, y + top};
-        const auto vertex = [&](vec2 point) {
+        const auto vertex = [&](vec2 point, Color c) {
             vao->addVertex(point.x, point.y, 0.f);
-            vao->addColor(color);
+            vao->addColor(c);
         };
-        vec2 last{rightEdge(top), y + top};
-        const auto append = [&](vec2 point) {
-            vertex(anchor);
-            vertex(last);
-            vertex(point);
-            last = point;
-        };
-        append(beforeBend);
+        std::vector<vec2> contour;
+        contour.reserve(10);
+        contour.push_back(vec2{rightEdge(top), y + top});
+        contour.push_back(beforeBend);
         for(int i = 1; i <= 6; ++i) {
             const float t = static_cast<float>(i) / 6.f, a = 1.f - t;
-            append(beforeBend * (a * a) + bend * (2.f * a * t) + afterBend * (t * t));
+            contour.push_back(beforeBend * (a * a) + bend * (2.f * a * t) + afterBend * (t * t));
         }
-        append(vec2(x, y + h));
+        for(size_t i = 1; i < contour.size(); ++i) {
+            vertex(anchor, color);
+            vertex(contour[i - 1], color);
+            vertex(contour[i], color);
+        }
+        vertex(anchor, color);
+        vertex(contour.back(), color);
+        vertex(vec2(x, y + h), color);
+
+        // 1.35px outward alpha-feathered fringe along the slanted right contour and
+        // bottom bend so DX11/GL/Vulkan render a smooth anti-aliased edge.
+        constexpr float aa = 1.35f;
+        const Color clear = argb(0.f, color.Rf(), color.Gf(), color.Bf());
+        for(size_t i = 1; i < contour.size(); ++i) {
+            const vec2 p0 = contour[i - 1];
+            const vec2 p1 = contour[i];
+            const vec2 d = p1 - p0;
+            const float len = std::hypot(d.x, d.y);
+            if(len <= 0.001f) continue;
+            // For a clockwise contour going down-left, outward normal is (dy, -dx)/len -> wait: (d.y, -d.x) points right/down!
+            vec2 n{d.y / len, -d.x / len};
+            if(n.x < 0.f && n.y < 0.f) n = -n;
+            const vec2 q0 = p0 + n * aa;
+            const vec2 q1 = p1 + n * aa;
+            vertex(p0, color);
+            vertex(q0, clear);
+            vertex(q1, clear);
+            vertex(p0, color);
+            vertex(q1, clear);
+            vertex(p1, color);
+        }
+        // Bottom horizontal edge feather
+        vertex(afterBend, color);
+        vertex(afterBend + vec2{0.f, aa}, clear);
+        vertex(vec2(x, y + h + aa), clear);
+        vertex(afterBend, color);
+        vertex(vec2(x, y + h + aa), clear);
+        vertex(vec2(x, y + h), color);
+
         g->drawVAO(vao.get());
     };
     panel(-1.f, rgba(0x28272D, .91f));
@@ -391,12 +425,12 @@ inline void drawMapText(vec2 pos, vec2 size, std::string_view title, std::string
 }
 
 inline Color gradeColor(std::string_view grade) {
-    if(grade == "SS" || grade == "XH" || grade == "X") return rgb(0xFFDD55);
-    if(grade == "S" || grade == "SH") return rgb(0xFFAA22);
-    if(grade == "A") return rgb(0x88B300);
-    if(grade == "B") return rgb(0x66CCFF);
-    if(grade == "C") return rgb(0xAA66FF);
-    return rgb(0xFF5555);
+    if(grade == "SS" || grade == "XH" || grade == "SH") return rgb(0xE6F0FA);
+    if(grade == "S" || grade == "X") return rgb(0xFFDA33);
+    if(grade == "A") return rgb(0x9BE810);
+    if(grade == "B") return rgb(0x44BBFF);
+    if(grade == "C") return rgb(0xFF8A38);
+    return rgb(0xFF5252);
 }
 
 inline void drawScoreCard(McFont* font, float x, float y, float w, float h, bool hovered, std::string_view grade) {

@@ -7,6 +7,9 @@
   - **Room:** full-width rounded beatmap banner, 3-column layout (`Participants` with slim plum scrollbar gutter and state bars, `Beatmap` with `Select map` / `Download maps` / `Select mods [F1]`, and real `Chat` embedded on the right), toggleable host `Room settings` (`Change settings` / `Done`, rounded `Room name` input, `Change password`, `Win condition`, pink `Freemod` switch), and footer (`Invite players`, `Ready!` / `Start game`, framed `Pause`).
 - Fixed the Lazer Room middle column so it stays locked in place when everything fits and scrolls/clips the beatmap card together with its buttons on small windows.
 - Matched `Room name` label/textbox and embedded `Chat` scaling cleanly across 1080p and 720p while keeping the Neomod theme untouched.
+- Polished the Lazer Song Select scoreboard: wider translucent rows stacked vertically with matching `/` slant, full-height flush grade caps, richer rank colors, centered dark pill behind recent-play age tags, and a dedicated non-overlapping Personal Best card with teal left accent.
+- Added the Lazer `dashboard` (F9) online player overlay and bottom `chat` (F8) drawer with vertical Plum channel sidebar, plus a compact unclipped `osu!` footer badge and anti-aliasing on the slanted Song Select info panel.
+- Added mod-aware star ratings across Song Select cards and Results, sharper `36pt` Torus fonts, `By Difficulty` sort syncing with a visible `Sort` dropdown, case-insensitive multi-filter search aliases (`sr`, `mapper`, `drain`), and empty-lane left/right drag scrolling on Song Select.
 
 ## v0.0.6-beta (2026-12-19)
 
