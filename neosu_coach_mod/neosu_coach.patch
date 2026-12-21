@@ -6262,7 +6262,7 @@ index 6c4757aa42f589ab182f270792c3ae82063899ce..b87cb5f26553926d3554c959d53584c4
      UIScreen::draw();
  }
 diff --git a/src/App/Neomod/RankingScreen.cpp b/src/App/Neomod/RankingScreen.cpp
-index ab7ef24..5937867 100644
+index ab7ef24..c509cc4 100644
 --- a/src/App/Neomod/RankingScreen.cpp
 +++ b/src/App/Neomod/RankingScreen.cpp
 @@ -1,15 +1,22 @@
@@ -7159,7 +7159,7 @@ index ab7ef24..5937867 100644
  void RankingScreen::onScoreSubmitted(const FinishedScore &score, const BANCHO::Net::SubmissionResult &result) {
      if(m_impl->online != RankingScreenImpl::Online::SUBMITTING || !(m_impl->storedScore == score)) return;
  
-@@ -696,8 +1454,95 @@ void RankingScreen::updateLayout() {
+@@ -696,8 +1454,96 @@ void RankingScreen::updateLayout() {
      const float uiScale = Osu::getRawUIScale();
      const float dpiScale = Osu::getUIScale();
  
@@ -7237,10 +7237,11 @@ index ab7ef24..5937867 100644
 +        m_impl->studioMiniCard->setRelPos(r.sideMargin, timingTop);
 +        m_impl->studioMiniCard->setSize(timingW, timingW * 226.f / 308.f);
 +        {
-+            // End-of-match multiplayer comparison: wide right-side lane (~46% of screen width).
++            // End-of-match multiplayer comparison: fills the full right lane beside the centred score panel.
 +            const float top = LazerToolbar::HEIGHT + r.sideMargin;
-+            const float mpW = std::max(r.sideWidth, sw * 0.46f);
-+            layoutMultiplayerResults(sw - mpW - r.sideMargin, top, mpW,
++            const float mpX = r.x + r.mainWidth * r.scale + r.sideMargin;
++            const float mpW = std::max(1.f, sw - mpX - r.sideMargin);
++            layoutMultiplayerResults(mpX, top, mpW,
 +                                     std::max(1.f, r.footerY - top - r.sideMargin));
 +        }
 +        this->update_pos();
@@ -7255,7 +7256,7 @@ index ab7ef24..5937867 100644
      m_impl->rankingTitle->setImage(osu->getSkin()->i_ranking_title);
      m_impl->rankingTitle->setScale(Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale,
                                     Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale);
-@@ -757,9 +1602,34 @@ void RankingScreen::updateLayout() {
+@@ -757,9 +1603,34 @@ void RankingScreen::updateLayout() {
  
      this->setGrade(m_impl->grade);
  
