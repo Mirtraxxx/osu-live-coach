@@ -8777,7 +8777,7 @@ index f3981f8846b3e0bae8aa2df60c815c6a1820c3c2..d8f75c4c56e7a2c8fc9ed4d98d1d25f9
      class ActivityOverlay;
      ActivityOverlay* activity_overlay{nullptr};
 diff --git a/src/App/Neomod/SongBrowser/BeatmapCarousel.cpp b/src/App/Neomod/SongBrowser/BeatmapCarousel.cpp
-index ab6ba50..a2c5966 100644
+index ab6ba50..0115091 100644
 --- a/src/App/Neomod/SongBrowser/BeatmapCarousel.cpp
 +++ b/src/App/Neomod/SongBrowser/BeatmapCarousel.cpp
 @@ -12,6 +12,8 @@
@@ -8814,7 +8814,7 @@ index ab6ba50..a2c5966 100644
          const f32 slack = this->getSize().y * (CLIPPING_SCALE - 1.f) / 2.f + rowHeight;
          const f32 top = -(f32)this->getRelPosY() - slack;
          const f32 bottom = top + this->getSize().y + 2.f * slack;
-@@ -225,15 +231,72 @@ void BeatmapCarousel::clearHoveredRow(CarouselButton *row) {
+@@ -225,15 +231,81 @@ void BeatmapCarousel::clearHoveredRow(CarouselButton *row) {
  
  void BeatmapCarousel::updateInput(CBaseUIEventCtx &c) {
      this->updateWindow();
@@ -8866,6 +8866,9 @@ index ab6ba50..a2c5966 100644
 +                }
 +            }
 +            if(s_leftDragging) {
++                this->stealFocus();
++                for(auto *button : this->windowButtons) button->stealFocus();
++                c.consume_mouse();
 +                const f32 dy = mousePos.y - s_leftLastY;
 +                s_leftLastY = mousePos.y;
 +                if(std::abs(dy) > 0.f) {
@@ -8873,6 +8876,12 @@ index ab6ba50..a2c5966 100644
 +                }
 +            }
 +        } else {
++            if(s_leftDragging) {
++                // Prevent mouse-up after dragging over a song card from clicking/picking it!
++                this->stealFocus();
++                for(auto *button : this->windowButtons) button->stealFocus();
++                c.consume_mouse();
++            }
 +            s_leftDragArmed = false;
 +            s_leftDragging = false;
 +        }
@@ -8888,7 +8897,7 @@ index ab6ba50..a2c5966 100644
  
              bool isMouseInsideAnySongButton = false;
              for(auto *button : this->windowButtons) {
-@@ -243,19 +306,34 @@ void BeatmapCarousel::updateInput(CBaseUIEventCtx &c) {
+@@ -243,19 +315,34 @@ void BeatmapCarousel::updateInput(CBaseUIEventCtx &c) {
                  }
              }
  
