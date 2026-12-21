@@ -6262,14 +6262,15 @@ index 6c4757aa42f589ab182f270792c3ae82063899ce..b87cb5f26553926d3554c959d53584c4
      UIScreen::draw();
  }
 diff --git a/src/App/Neomod/RankingScreen.cpp b/src/App/Neomod/RankingScreen.cpp
-index ab7ef24..532afe1 100644
+index ab7ef24..d63cc7a 100644
 --- a/src/App/Neomod/RankingScreen.cpp
 +++ b/src/App/Neomod/RankingScreen.cpp
-@@ -1,15 +1,21 @@
+@@ -1,15 +1,22 @@
  // Copyright (c) 2016, PG, All rights reserved.
  #include "RankingScreen.h"
 +
 +#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerSongSelectStyle.h"
 +#include "Themes/Lazer/LazerResultsPauseStyle.h"
  #include "Algorithms.h"
  
@@ -6287,7 +6288,7 @@ index ab7ef24..532afe1 100644
  #include "BanchoApi.h"
  #include "BanchoSubmitter.h"
  #include "BeatmapInterface.h"
-@@ -18,11 +24,15 @@
+@@ -18,11 +25,15 @@
  #include "CBaseUILabel.h"
  #include "CBaseUIScrollView.h"
  #include "Chat.h"
@@ -6303,7 +6304,7 @@ index ab7ef24..532afe1 100644
  #include "GameRules.h"
  #include "i18n.h"
  #include "Font.h"
-@@ -47,6 +57,7 @@
+@@ -47,6 +58,7 @@
  #include "SString.h"
  #include "SyncStoptoken.h"
  #include "SpectatorScreen.h"
@@ -6311,7 +6312,7 @@ index ab7ef24..532afe1 100644
  #include "TooltipOverlay.h"
  #include "UI.h"
  #include "UIButton.h"
-@@ -59,6 +70,191 @@
+@@ -59,6 +71,191 @@
  namespace {
  constexpr vec2 RANKING_PANEL_STATS_SIZE{622, 505};
  
@@ -6503,7 +6504,7 @@ index ab7ef24..532afe1 100644
  class RankingScreenIndexLabel final : public CBaseUILabel {
     public:
      RankingScreenIndexLabel() : CBaseUILabel(-1, 0, 0, 0, "", _("You achieved the #1 score on local rankings!")) {
-@@ -192,6 +388,186 @@ class RankingScreenOnlinePanel final : public CBaseUIElement {
+@@ -192,6 +389,292 @@ class RankingScreenOnlinePanel final : public CBaseUIElement {
      std::array<Column, 2> columns;
      std::string rating;
  };
@@ -6574,6 +6575,112 @@ index ab7ef24..532afe1 100644
 +        if(!this->isVisible()) return;
 +        McFont *font = engine->getDefaultFont();
 +        if(!font) return;
++
++        if(ThemeManager::isLazer()) {
++            using namespace Lazer::SongSelectStyle;
++            const f32 x = this->getPos().x, width = this->getSize().x;
++            const f32 u = std::clamp(width / 560.f, 0.72f, 1.15f);
++            auto *semi = osu->getLazerFontSemi() ? osu->getLazerFontSemi() : font;
++            auto *bold = osu->getLazerFontBold() ? osu->getLazerFontBold() : semi;
++
++            f32 y = this->getPos().y + 6.f * u;
++            drawCell(semi, _("Multiplayer Results"), x + 4.f * u, y + 12.f * u, width * 0.55f, 15.f * u,
++                     rgb(0xF5F0F7));
++            const std::string rankedBy = tformat("Ranked by {}", multiplayerWinConditionName(this->condition));
++            drawCell(semi, rankedBy, x + width * 0.55f, y + 12.f * u, width * 0.45f - 8.f * u, 11.f * u,
++                     rgb(0xA6B4C0), true);
++            g->setColor(rgb(0x38D9C0));
++            g->fillRectf(x + 4.f * u, y + 23.f * u, 42.f * u, 2.f * u);
++            y += 32.f * u;
++
++            const f32 cardH = 54.f * u;
++            const f32 cardGap = 6.f * u;
++            constexpr f32 shear = 0.16f;
++            const f32 midShift = shear * cardH * 0.5f;
++            const f32 radius = 8.f * u;
++            const f32 cardW = std::max(100.f, width - midShift * 2.f - 4.f * u);
++            const f32 cardX = x + 2.f * u;
++
++            for(size_t index = 0; index < this->results.size(); ++index) {
++                const MultiplayerResultEntry &entry = this->results[index];
++                Color accent = rgb(0x8594A1);
++                const char *badge = "OUT";
++                switch(entry.status) {
++                    case MultiplayerResultStatus::FINISHED:
++                        accent = rgb(0x9BE810);
++                        badge = "PASS";
++                        break;
++                    case MultiplayerResultStatus::FAILED:
++                        accent = rgb(0xFF5252);
++                        badge = "FAIL";
++                        break;
++                    case MultiplayerResultStatus::INCOMPLETE:
++                        accent = rgb(0x8594A1);
++                        badge = "QUIT";
++                        break;
++                }
++
++                // Translucent slanted Lazer scoreboard card with grade/status right-edge wash & flush cap.
++                drawRoundedSheared(cardX, y, cardW, cardH, radius, shear, rgba(0x181A22, 0.68f), 0.f, accent, 0.9f,
++                                   1.f);
++                const f32 rankW = 36.f * u;
++                drawRoundedSheared(cardX + rankW, y, std::max(1.f, cardW - rankW), cardH, radius, shear,
++                                   rgba(0x11131B, 0.56f), 0.f, accent, 0.7f, 1.f);
++
++                const f32 capW = 48.f * u;
++                const f32 capX = cardX + cardW - capW;
++                drawRoundedSheared(capX, y, capW, cardH, radius, shear, argb(0.90f, accent.Rf(), accent.Gf(), accent.Bf()));
++
++                const f32 cy = y + cardH * 0.5f;
++                const auto rankValue = multiplayerRankValue(entry, this->condition);
++                const std::string rankText = rankValue ? fmt::format("#{}", index + 1) : "-";
++                drawCell(semi, rankText, cardX + midShift + 8.f * u, cy, rankW - 8.f * u, 14.f * u, rgb(0xDBE4EB));
++
++                const f32 bodyLeft = cardX + rankW + midShift + 10.f * u;
++                const f32 bodyRight = capX + midShift - 8.f * u;
++                const f32 avail = std::max(40.f, bodyRight - bodyLeft);
++                const f32 nameW = avail * 0.27f;
++                const f32 scoreW = avail * 0.22f;
++                const f32 comboW = avail * 0.16f;
++                const f32 accW = avail * 0.16f;
++                const f32 hitsW = avail * 0.19f;
++
++                drawCell(bold, entry.playerName, bodyLeft, cy - 2.f * u, nameW - 6.f * u, 14.f * u, rgb(0xE8EFF4));
++                if(this->condition == WinCondition::PP && entry.pp) {
++                    drawCell(semi, fmt::format("{:.0f}pp", *entry.pp), bodyLeft, cy + 13.f * u, nameW - 6.f * u,
++                             10.f * u, rgb(0xA6B4C0));
++                }
++
++                const auto statCol = [&](std::string_view lbl, std::string_view val, f32 cx, f32 cw) {
++                    drawCell(semi, lbl, cx, cy - 11.f * u, cw - 4.f * u, 8.5f * u, rgb(0xA6B4C0));
++                    drawCell(bold, val, cx, cy + 7.f * u, cw - 4.f * u, 13.f * u, rgb(0xF5F8FC));
++                };
++                const std::string scoreText = entry.score ? SString::thousands(*entry.score) : "-";
++                const std::string comboText = entry.maxCombo ? fmt::format("{}x", *entry.maxCombo) : "-";
++                const std::string accuracyText =
++                    entry.accuracy ? fmt::format("{:.2f}%", *entry.accuracy * 100.f) : "-";
++                std::string hitsText = "-";
++                if(entry.num300s && entry.num100s && entry.num50s && entry.numMisses) {
++                    hitsText = fmt::format("{}/{}/{}/{}", *entry.num300s, *entry.num100s, *entry.num50s,
++                                           *entry.numMisses);
++                }
++                f32 sx = bodyLeft + nameW;
++                statCol("SCORE", scoreText, sx, scoreW);
++                sx += scoreW;
++                statCol("MAX COMBO", comboText, sx, comboW);
++                sx += comboW;
++                statCol("ACCURACY", accuracyText, sx, accW);
++                sx += accW;
++                statCol("HITS", hitsText, sx, hitsW);
++
++                const f32 bw = bold->getHeight() > 0.f ? bold->getStringWidth(badge) * 12.f * u / bold->getHeight() : 30.f;
++                drawCell(bold, badge, capX + midShift + std::max(0.f, (capW - bw) * 0.5f), cy, capW, 12.f * u,
++                         rgb(0x141820));
++
++                y += cardH + cardGap;
++            }
++            return;
++        }
 +
 +        const f32 dpiScale = Osu::getUIScale();
 +        const f32 padding = 12.f * dpiScale;
@@ -6690,13 +6797,15 @@ index ab7ef24..532afe1 100644
  }  // namespace
  
  struct RankingScreen::RankingScreenImpl {
-@@ -204,6 +580,14 @@ struct RankingScreen::RankingScreenImpl {
+@@ -204,6 +687,16 @@ struct RankingScreen::RankingScreenImpl {
          this->rankings->setDrawScrollbars(false);
          parent->addBaseUIElement(this->rankings);
  
 +        this->multiplayerResultsView = new CBaseUIScrollView(0, 0, 0, 0, "multiplayerResults");
-+        this->multiplayerResultsView->setHorizontalScrolling(false)->setVerticalScrolling(true)->setDrawBackground(true);
-+        this->multiplayerResultsView->setDrawFrame(true)->setDrawScrollbars(true);
++        this->multiplayerResultsView->setHorizontalScrolling(false)->setVerticalScrolling(true);
++        this->multiplayerResultsView->setDrawBackground(!ThemeManager::isLazer());
++        this->multiplayerResultsView->setBackgroundColor(rgba(0x000000, 0xaa));
++        this->multiplayerResultsView->setDrawFrame(!ThemeManager::isLazer())->setDrawScrollbars(true);
 +        this->multiplayerResultsView->setVisible(false);
 +        this->multiplayerResultsContent = new MultiplayerResultsContent();
 +        this->multiplayerResultsView->container.addBaseUIElement(this->multiplayerResultsContent);
@@ -6705,7 +6814,7 @@ index ab7ef24..532afe1 100644
          this->songInfo = new UIRankingScreenInfoLabel(5, 5, 0, 0, "");
          parent->addBaseUIElement(this->songInfo);
  
-@@ -238,6 +622,42 @@ struct RankingScreen::RankingScreenImpl {
+@@ -238,6 +731,42 @@ struct RankingScreen::RankingScreenImpl {
          this->watch_btn->setClickCallback(SA::MakeDelegate<&RankingScreen::onWatchClicked>(parent));
          this->rankings->container.addBaseUIElement(this->watch_btn);
  
@@ -6748,7 +6857,7 @@ index ab7ef24..532afe1 100644
          this->onlinePanel = new RankingScreenOnlinePanel();
          this->rankings->container.addBaseUIElement(this->onlinePanel);
  
-@@ -258,6 +678,8 @@ struct RankingScreen::RankingScreenImpl {
+@@ -258,6 +787,8 @@ struct RankingScreen::RankingScreenImpl {
          this->bIsUnranked = false;
      }
      CBaseUIScrollView *rankings;
@@ -6757,7 +6866,7 @@ index ab7ef24..532afe1 100644
  
      UIRankingScreenInfoLabel *songInfo;
      UIRankingScreenRankingPanel *rankingPanel;
-@@ -268,6 +690,41 @@ struct RankingScreen::RankingScreenImpl {
+@@ -268,6 +799,41 @@ struct RankingScreen::RankingScreenImpl {
  
      UIButton *retry_btn;
      UIButton *watch_btn;
@@ -6799,7 +6908,7 @@ index ab7ef24..532afe1 100644
  
      RankingScreenOnlinePanel *onlinePanel;
      UIButton *like_btn;
-@@ -287,6 +744,7 @@ struct RankingScreen::RankingScreenImpl {
+@@ -287,6 +853,7 @@ struct RankingScreen::RankingScreenImpl {
      float fHitErrorAvgMax;
  
      std::string sMods;
@@ -6807,7 +6916,7 @@ index ab7ef24..532afe1 100644
      std::vector<SkinImage Skin::*> modImages;
      std::vector<std::string> extraMods;
  
-@@ -302,6 +760,138 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
+@@ -302,6 +869,138 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
  void RankingScreen::draw() {
      if(!this->bVisible) return;
  
@@ -6946,7 +7055,7 @@ index ab7ef24..532afe1 100644
      // draw background image
      if(cv::draw_rankingscreen_background_image.getBool()) {
          osu->getBackgroundImageHandler()->draw(db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash));
-@@ -423,8 +1013,11 @@ void RankingScreen::updateInput(CBaseUIEventCtx &c) {
+@@ -423,8 +1122,11 @@ void RankingScreen::updateInput(CBaseUIEventCtx &c) {
  
      // tooltip (pp + accuracy + unstable rate), while the score is in view
      const bool scoreInView = m_impl->rankings->getRelPosY() > -m_impl->rankings->getSize().y * 0.25;
@@ -6960,7 +7069,7 @@ index ab7ef24..532afe1 100644
          auto *tto = ui->getTooltipOverlay();
          tto->begin();
          {
-@@ -478,6 +1071,7 @@ CBaseUIContainer *RankingScreen::setVisible(bool visible) {
+@@ -478,6 +1180,7 @@ CBaseUIContainer *RankingScreen::setVisible(bool visible) {
      if(this->bVisible) {
          this->backButton->resetAnimation();
          m_impl->rankings->scrollToY(0, false);
@@ -6968,7 +7077,7 @@ index ab7ef24..532afe1 100644
  
          this->updateLayout();
      } else {
-@@ -503,7 +1097,16 @@ void RankingScreen::onRetryClicked() {
+@@ -503,7 +1206,16 @@ void RankingScreen::onRetryClicked() {
  
  void RankingScreen::onWatchClicked() { Replay::load_and_watch(m_impl->storedScore); }
  
@@ -6985,7 +7094,7 @@ index ab7ef24..532afe1 100644
      m_impl->storedScore = newscore;
      auto &sc = m_impl->storedScore;
  
-@@ -547,11 +1150,50 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -547,11 +1259,50 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setGrade(sc.calculate_grade());
      this->setIndex(-1);
  
@@ -7036,7 +7145,7 @@ index ab7ef24..532afe1 100644
      if(modsString.length() > 0) {
          m_impl->sMods = _("Mods: ");
          m_impl->sMods.append(modsString);
-@@ -575,6 +1217,13 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -575,6 +1326,13 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setOnlinePanelText();
  }
  
@@ -7050,7 +7159,7 @@ index ab7ef24..532afe1 100644
  void RankingScreen::onScoreSubmitted(const FinishedScore &score, const BANCHO::Net::SubmissionResult &result) {
      if(m_impl->online != RankingScreenImpl::Online::SUBMITTING || !(m_impl->storedScore == score)) return;
  
-@@ -696,8 +1345,95 @@ void RankingScreen::updateLayout() {
+@@ -696,8 +1454,95 @@ void RankingScreen::updateLayout() {
      const float uiScale = Osu::getRawUIScale();
      const float dpiScale = Osu::getUIScale();
  
@@ -7146,7 +7255,7 @@ index ab7ef24..532afe1 100644
      m_impl->rankingTitle->setImage(osu->getSkin()->i_ranking_title);
      m_impl->rankingTitle->setScale(Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale,
                                     Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale);
-@@ -757,9 +1493,34 @@ void RankingScreen::updateLayout() {
+@@ -757,9 +1602,34 @@ void RankingScreen::updateLayout() {
  
      this->setGrade(m_impl->grade);
  
