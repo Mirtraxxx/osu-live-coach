@@ -46,11 +46,12 @@ LazerToolbar::LazerToolbar() {
 
 void LazerToolbar::rebuildLayout() {
     const float w = osu->getVirtScreenWidth();
-    McFont *font = osu->getSubTitleFont();
+    McFont *font = osu->getLazerFontSemi();
     McFont *iconFont = osu->getFontIcons();
+    if(!font || !iconFont || font->getHeight() <= 0.f || iconFont->getHeight() <= 0.f) return;
 
-    const float iconScale = 0.68f;
-    const float textScale = 0.76f;
+    const float iconScale = 21.f / iconFont->getHeight();
+    const float textScale = 14.f / font->getHeight();
     for(auto &item : this->items) {
         if(item.id == "user") {
             const float iconW = (iconFont && item.icon != 0)
@@ -199,11 +200,12 @@ void LazerToolbar::draw() {
     g->setColor(Color(Lazer::OsuColour::Gray(0.1f)).setA(0.98f));
     g->fillRectf(0.0f, this->slideY, w, HEIGHT);
 
-    McFont *font = osu->getSubTitleFont();
+    McFont *font = osu->getLazerFontSemi();
     McFont *iconFont = osu->getFontIcons();
-    const float iconScale = 0.68f;
-    const float textScale = 0.76f;
-    const float subScale = 0.56f;
+    if(!font || !iconFont || font->getHeight() <= 0.f || iconFont->getHeight() <= 0.f) return;
+    const float iconScale = 21.f / iconFont->getHeight();
+    const float textScale = 14.f / font->getHeight();
+    const float subScale = 10.f / font->getHeight();
     const ToolbarItem *hoveredItem = nullptr;
 
     // Runtime display for ToolbarClock (MM:SS)
@@ -231,66 +233,35 @@ void LazerToolbar::draw() {
         const Color fgCol = item.hovered ? Lazer::OsuColour::GrayF : Lazer::OsuColour::GrayC;
         g->setColor(fgCol);
 
-        if(item.id == "clock" && font) {
-            const float tw = font->getStringWidth(item.label) * textScale;
-            const float rw = font->getStringWidth(runBuf) * subScale;
+        const auto centered = [&](McFont *face, std::string_view text, float scale, float cx, float cy) {
+            const auto ink = face->getStringInkBounds(text);
+            if(!ink) return;
             g->pushTransform();
-            g->scale(textScale, textScale);
-            g->translate(item.x + (item.width - tw) * 0.5f, this->slideY + 19.0f);
-            g->drawString(font, item.label);
+            g->scale(scale, scale);
+            g->translate(cx - (ink->left + ink->right) * scale * .5f,
+                         this->slideY + cy - (ink->top + ink->bottom) * scale * .5f);
+            g->drawString(face, text);
             g->popTransform();
-
-            g->setColor(rgba(0xA0A0A0, 0.75f));
-            g->pushTransform();
-            g->scale(subScale, subScale);
-            g->translate(item.x + (item.width - rw) * 0.5f, this->slideY + 33.0f);
-            g->drawString(font, runBuf);
-            g->popTransform();
-        } else if(item.icon != 0 && iconFont && !item.label.empty() && font) {
-            const std::string iconUtf8 = UniString::to_utf8(std::u32string_view{&item.icon, 1});
-            const float iw = iconFont->getStringWidth(iconUtf8) * iconScale;
-            const float ih = iconFont->getHeight() * iconScale;
-            const float tw = font->getStringWidth(item.label) * textScale;
-            const float th = font->getHeight() * textScale;
-            const float totalW = iw + 7.0f + tw;
-            const float startX = item.x + (item.width - totalW) * 0.5f;
-
-            g->pushTransform();
-            g->scale(iconScale, iconScale);
-            g->translate(startX, this->slideY + (HEIGHT + ih) * 0.5f - 2.0f);
-            g->drawString(iconFont, iconUtf8);
-            g->popTransform();
-
-            g->pushTransform();
-            g->scale(textScale, textScale);
-            g->translate(startX + iw + 7.0f, this->slideY + (HEIGHT + th) * 0.5f - 2.0f);
-            g->drawString(font, item.label);
-            g->popTransform();
-        } else if(item.icon != 0 && iconFont) {
-            const std::string iconUtf8 = UniString::to_utf8(std::u32string_view{&item.icon, 1});
-            const float iw = iconFont->getStringWidth(iconUtf8) * iconScale;
-            const float ih = iconFont->getHeight() * iconScale;
-            g->pushTransform();
-            g->scale(iconScale, iconScale);
-            g->translate(item.x + (item.width - iw) * 0.5f, this->slideY + (HEIGHT + ih) * 0.5f - 2.0f);
-            g->drawString(iconFont, iconUtf8);
-            g->popTransform();
-        } else if(font && !item.label.empty()) {
-            const float textW = font->getStringWidth(item.label) * textScale;
-            const float textH = font->getHeight() * textScale;
-            const float tx = item.x + (item.width - textW) * 0.5f;
-            const float ty = this->slideY + (HEIGHT + textH) * 0.5f - 2.0f;
-            g->pushTransform();
-            g->scale(textScale, textScale);
-            g->translate(tx, ty);
-            g->drawString(font, item.label);
-            g->popTransform();
+        };
+        const float cx = item.x + item.width * .5f;
+        if(item.id == "clock") {
+            centered(font, item.label, textScale, cx, 12.f);
+            g->setColor(rgba(0xBEBEBE, .85f));
+            centered(font, runBuf, subScale, cx, 29.f);
+        } else if(item.icon != 0) {
+            const auto glyph = UniString::to_utf8(std::u32string_view{&item.icon, 1});
+            const float iw = iconFont->getStringWidth(glyph) * iconScale;
+            const float tw = item.label.empty() ? 0.f : font->getStringWidth(item.label) * textScale + 8.f;
+            centered(iconFont, glyph, iconScale, cx - tw * .5f, HEIGHT * .5f);
+            if(!item.label.empty()) centered(font, item.label, textScale, cx + (iw + 8.f) * .5f, HEIGHT * .5f);
+        } else if(!item.label.empty()) {
+            centered(font, item.label, textScale, cx, HEIGHT * .5f);
         }
     }
 
     // ToolbarButton.cs style description under toolbar when hovering an item
     if(hoveredItem != nullptr && font && !hoveredItem->tooltip.empty()) {
-        const float tipScale = 0.92f;
+        const float tipScale = 17.f / font->getHeight();
         const float tw = font->getStringWidth(hoveredItem->tooltip) * tipScale;
         const float tx = hoveredItem->isRightAligned ? std::max(10.0f, (hoveredItem->x + hoveredItem->width) - tw - 4.0f)
                                                      : std::max(10.0f, hoveredItem->x + 4.0f);

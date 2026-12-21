@@ -82,6 +82,21 @@ inline void drawShearedParallelogram(float x, float y, float w, float h, float s
     vao->addVertex(bl.x, bl.y, 0.0f);
     vao->addColor(color);
 
+    if(shear != 0.f && h > 0.f) {
+        const float aa = 1.25f * std::hypot(h, shear) / h;
+        const Color clear = rgba(color.r, color.g, color.b, 0.f);
+        const auto fringe = [&](vec2 a, vec2 b, float dx) {
+            const vec2 offset{dx, 0.f};
+            const auto vertex = [&](vec2 p, Color c) {
+                vao->addVertex(p.x, p.y, 0.f);
+                vao->addColor(c);
+            };
+            vertex(a, color); vertex(b, color); vertex(b + offset, clear);
+            vertex(a, color); vertex(b + offset, clear); vertex(a + offset, clear);
+        };
+        fringe(tl, bl, -aa);
+        fringe(tr, br, aa);
+    }
     g->drawVAO(vao.get());
 }
 
@@ -105,7 +120,10 @@ inline void drawCell(McFont* font, std::string_view text, float x, float cy, flo
         text = shortened;
     }
     if(right) x += width - font->getStringWidth(text) * scale;
-    drawScaledText(font, text, x, cy - font->getHeight() * scale * .5f, scale, color);
+    const auto ink = font->getStringInkBounds(text);
+    if(!ink) return;
+    const float baseline = cy - (ink->top + ink->bottom) * scale * .5f;
+    drawScaledText(font, text, x, baseline - font->getHeight() * scale, scale, color);
 }
 
 inline void drawRoundedSheared(float x, float y, float w, float h, float radius, float shear, Color fill,
@@ -479,7 +497,8 @@ inline void drawRoundedSheared(float x, float y, float w, float h, float radius,
         drawShearedParallelogram(x + shear * h, y, w, h, -shear * h, fill);
         return;
     }
-    const float pad = shadow;
+    // Leave room for the outside half of the shader's smoothstep even without a shadow.
+    const float pad = std::max(1.25f, shadow);
     const float padX = std::abs(shear) * h + pad;
     const float padY = pad;
     const McRect bounds{x - padX, y - padY, w + 2.f * padX, h + 2.f * padY};
@@ -492,7 +511,7 @@ inline void drawRoundedSheared(float x, float y, float w, float h, float radius,
     shader->setUniform2f("u_inset", padX, padY);
     shader->setUniform1f("u_radius", radius);
     shader->setUniform1f("u_shear", shear);
-    shader->setUniform1f("u_shadow", pad > 0.f ? 1.f : 0.f);
+    shader->setUniform1f("u_shadow", shadow > 0.f ? 1.f : 0.f);
     shader->setUniform1f("u_tex", 0.f);
     shader->setUniform3f("u_tint", tint.Rf(), tint.Gf(), tint.Bf());
     shader->setUniform1f("u_tintAmt", tintAmt);

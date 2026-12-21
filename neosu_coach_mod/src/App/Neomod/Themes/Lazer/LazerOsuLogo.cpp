@@ -244,12 +244,46 @@ void LazerOsuLogo::drawTriangles(vec2 center, float radius, float alpha) {
         const u8 cg = static_cast<u8>(0x78 + (0x34 - 0x78) * yNorm);
         const u8 cb = static_cast<u8>(0xB8 + (0x6F - 0xB8) * yNorm);
         const Color col = rgba(cr, cg, cb, std::min(0.24f, t.alpha * 1.6f) * alpha);
-        vao->addVertex(px, py - triHalf, 0.0f);
-        vao->addColor(col);
-        vao->addVertex(px - triHalf * 0.866f, py + triHalf * 0.5f, 0.0f);
-        vao->addColor(col);
-        vao->addVertex(px + triHalf * 0.866f, py + triHalf * 0.5f, 0.0f);
-        vao->addColor(col);
+        const Color clear = rgba(cr, cg, cb, 0.f);
+        const vec2 directions[]{{0.f, -1.f}, {-.8660254f, .5f}, {.8660254f, .5f}};
+        const auto vertex = [&](int i, float r, Color color) {
+            vao->addVertex(px + directions[i].x * r, py + directions[i].y * r, 0.f);
+            vao->addColor(color);
+        };
+        for(int i = 0; i < 3; ++i) vertex(i, triHalf, col);
+        // The inradius is half the circumradius, so +2.5 gives 1.25px normal to each side.
+        const float outer = triHalf + 2.5f;
+        for(int i = 0; i < 3; ++i) {
+            const int j = (i + 1) % 3;
+            vertex(i, triHalf, col); vertex(j, triHalf, col); vertex(j, outer, clear);
+            vertex(i, triHalf, col); vertex(j, outer, clear); vertex(i, outer, clear);
+        }
+    }
+    g->drawVAO(vao.get());
+}
+
+static void drawWhiteBand(vec2 center, float innerRadius, float ringRadius, float alpha) {
+    constexpr float aa = 1.25f;
+    const Color col = rgba(0xFFFFFF, alpha);
+    const Color clear = rgba(0xFFFFFF, 0.0f);
+    const int segs = 128;
+    auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
+    auto addBand = [&](float rIn, Color cIn, float rOut, Color cOut, float c0, float s0, float c1, float s1) {
+        vao->addVertex(center.x + c0 * rIn, center.y + s0 * rIn, 0.0f); vao->addColor(cIn);
+        vao->addVertex(center.x + c0 * rOut, center.y + s0 * rOut, 0.0f); vao->addColor(cOut);
+        vao->addVertex(center.x + c1 * rOut, center.y + s1 * rOut, 0.0f); vao->addColor(cOut);
+        vao->addVertex(center.x + c0 * rIn, center.y + s0 * rIn, 0.0f); vao->addColor(cIn);
+        vao->addVertex(center.x + c1 * rOut, center.y + s1 * rOut, 0.0f); vao->addColor(cOut);
+        vao->addVertex(center.x + c1 * rIn, center.y + s1 * rIn, 0.0f); vao->addColor(cIn);
+    };
+    for(int i = 0; i < segs; i++) {
+        const float a0 = (static_cast<float>(i) / static_cast<float>(segs)) * 2.0f * 3.14159265f;
+        const float a1 = (static_cast<float>(i + 1) / static_cast<float>(segs)) * 2.0f * 3.14159265f;
+        const float c0 = std::cos(a0), s0 = std::sin(a0);
+        const float c1 = std::cos(a1), s1 = std::sin(a1);
+        if(innerRadius > aa) addBand(innerRadius - aa, clear, innerRadius, col, c0, s0, c1, s1);
+        addBand(innerRadius, col, ringRadius, col, c0, s0, c1, s1);
+        addBand(ringRadius, col, ringRadius + aa, clear, c0, s0, c1, s1);
     }
     g->drawVAO(vao.get());
 }
@@ -260,30 +294,7 @@ void LazerOsuLogo::drawRings(vec2 center, float radius, float alpha) {
         const float ease = 1.0f - std::pow(1.0f - p, 3.0f);
         const float ringRadius = radius * (SCALE_ADJUST + (1.12f - SCALE_ADJUST) * ease);
         const float innerRadius = std::max(0.0f, ringRadius - 5.0f);
-        const float aa = 1.25f;
-        const float ringAlpha = (1.0f - p) * alpha;
-        const Color col = rgba(0xFFFFFF, ringAlpha);
-        const Color clear = rgba(0xFFFFFF, 0.0f);
-        const int segs = 128;
-        auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
-        auto addBand = [&](float rIn, Color cIn, float rOut, Color cOut, float c0, float s0, float c1, float s1) {
-            vao->addVertex(center.x + c0 * rIn, center.y + s0 * rIn, 0.0f); vao->addColor(cIn);
-            vao->addVertex(center.x + c0 * rOut, center.y + s0 * rOut, 0.0f); vao->addColor(cOut);
-            vao->addVertex(center.x + c1 * rOut, center.y + s1 * rOut, 0.0f); vao->addColor(cOut);
-            vao->addVertex(center.x + c0 * rIn, center.y + s0 * rIn, 0.0f); vao->addColor(cIn);
-            vao->addVertex(center.x + c1 * rOut, center.y + s1 * rOut, 0.0f); vao->addColor(cOut);
-            vao->addVertex(center.x + c1 * rIn, center.y + s1 * rIn, 0.0f); vao->addColor(cIn);
-        };
-        for(int i = 0; i < segs; i++) {
-            const float a0 = (static_cast<float>(i) / static_cast<float>(segs)) * 2.0f * 3.14159265f;
-            const float a1 = (static_cast<float>(i + 1) / static_cast<float>(segs)) * 2.0f * 3.14159265f;
-            const float c0 = std::cos(a0), s0 = std::sin(a0);
-            const float c1 = std::cos(a1), s1 = std::sin(a1);
-            if(innerRadius > aa) addBand(innerRadius - aa, clear, innerRadius, col, c0, s0, c1, s1);
-            addBand(innerRadius, col, ringRadius, col, c0, s0, c1, s1);
-            addBand(ringRadius, col, ringRadius + aa, clear, c0, s0, c1, s1);
-        }
-        g->drawVAO(vao.get());
+        drawWhiteBand(center, innerRadius, ringRadius, (1.f - p) * alpha);
     }
 }
 
@@ -319,21 +330,8 @@ void LazerOsuLogo::draw(vec2 center, float baseRadius, float alpha) {
     const float totalFlash = std::min(1.0f, this->clickFlash + this->kiaiFlash);
     if(totalFlash > 0.001f) {
         const float discRadius = radius * SCALE_ADJUST;
-        const Color col = rgba(0xFFFFFF, totalFlash * alpha);
         g->setBlendMode(DrawBlendMode::ADDITIVE);
-        auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
-        const int segs = 48;
-        for(int i = 0; i < segs; i++) {
-            const float a0 = (static_cast<float>(i) / static_cast<float>(segs)) * 2.0f * 3.14159265f;
-            const float a1 = (static_cast<float>(i + 1) / static_cast<float>(segs)) * 2.0f * 3.14159265f;
-            vao->addVertex(center.x, center.y, 0.0f);
-            vao->addColor(col);
-            vao->addVertex(center.x + std::cos(a0) * discRadius, center.y + std::sin(a0) * discRadius, 0.0f);
-            vao->addColor(col);
-            vao->addVertex(center.x + std::cos(a1) * discRadius, center.y + std::sin(a1) * discRadius, 0.0f);
-            vao->addColor(col);
-        }
-        g->drawVAO(vao.get());
+        drawWhiteBand(center, 0.f, discRadius, totalFlash * alpha);
         g->setBlendMode(DrawBlendMode::ALPHA);
     }
 
@@ -350,30 +348,7 @@ void LazerOsuLogo::draw(vec2 center, float baseRadius, float alpha) {
     } else {
         const float ringRadius = radius * SCALE_ADJUST;
         const float innerRadius = std::max(0.0f, ringRadius - 6.0f);
-        const Color col = rgba(0xFFFFFF, alpha);
-        const int segs = 64;
-        auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
-        for(int i = 0; i < segs; i++) {
-            const float a0 = (static_cast<float>(i) / static_cast<float>(segs)) * 2.0f * 3.14159265f;
-            const float a1 = (static_cast<float>(i + 1) / static_cast<float>(segs)) * 2.0f * 3.14159265f;
-            const float c0 = std::cos(a0), s0 = std::sin(a0);
-            const float c1 = std::cos(a1), s1 = std::sin(a1);
-
-            vao->addVertex(center.x + c0 * innerRadius, center.y + s0 * innerRadius, 0.0f);
-            vao->addColor(col);
-            vao->addVertex(center.x + c0 * ringRadius, center.y + s0 * ringRadius, 0.0f);
-            vao->addColor(col);
-            vao->addVertex(center.x + c1 * ringRadius, center.y + s1 * ringRadius, 0.0f);
-            vao->addColor(col);
-
-            vao->addVertex(center.x + c0 * innerRadius, center.y + s0 * innerRadius, 0.0f);
-            vao->addColor(col);
-            vao->addVertex(center.x + c1 * ringRadius, center.y + s1 * ringRadius, 0.0f);
-            vao->addColor(col);
-            vao->addVertex(center.x + c1 * innerRadius, center.y + s1 * innerRadius, 0.0f);
-            vao->addColor(col);
-        }
-        g->drawVAO(vao.get());
+        drawWhiteBand(center, innerRadius, ringRadius, alpha);
     }
 
     // 7. Impact ring (Initial -> TopLevel)

@@ -195,7 +195,7 @@ void LazerMainMenu::drawSideFlashes(float w, float h) {
 }
 
 void LazerMainMenu::drawTipDisplay(float w, float h) {
-    McFont *font = osu->getSubTitleFont();
+    McFont *font = osu->getLazerFontSemi();
     if(font == nullptr) return;
 
     static const char *TIPS_INITIAL[] = {
@@ -212,19 +212,19 @@ void LazerMainMenu::drawTipDisplay(float w, float h) {
     };
     const bool isInitial = this->isInInitialState();
     const std::string tip = isInitial ? TIPS_INITIAL[this->tipIndex % 4] : TIPS_OPEN[this->tipIndex % 4];
-    const float scale = 0.76f;
+    const float scale = 14.f / font->getHeight();
     const float tw = font->getStringWidth(tip) * scale;
-    const float th = font->getHeight() * scale;
+    const auto ink = font->getStringInkBounds(tip);
     const float pillW = tw + 32.0f;
     const float pillH = 26.0f;
     const float pillX = (w - pillW) * 0.5f;
     const float pillY = h - 42.0f;
 
     g->setColor(rgba(0x000000, 0.34f));
-    g->fillRectf(pillX, pillY, pillW, pillH);
+    g->fillRectf(Graphics::FillRectOptions{.x = pillX, .y = pillY, .width = pillW, .height = pillH, .cornerRadius = pillH * .5f});
 
     const float tx = (w - tw) * 0.5f;
-    const float ty = pillY + (pillH + th) * 0.5f - 2.0f;
+    const float ty = pillY + pillH * .5f - (ink ? (ink->top + ink->bottom) * scale * .5f : -7.f);
 
     g->setColor(rgba(0x000000, 0.45f));
     g->pushTransform();
@@ -244,18 +244,18 @@ void LazerMainMenu::drawTipDisplay(float w, float h) {
 void LazerMainMenu::drawSongTicker(float w, float /*h*/) {
     if(!osu->getMapInterface() || !osu->getMapInterface()->getBeatmap()) return;
     const DatabaseBeatmap *bm = osu->getMapInterface()->getBeatmap();
-    McFont *font = osu->getSubTitleFont();
+    McFont *font = osu->getLazerFontSemi();
     if(font == nullptr || bm == nullptr) return;
 
-    const std::string title(bm->getTitle());
-    const std::string artist(bm->getArtist());
+    const std::string title = font->ellipsize(std::string(bm->getTitle()), (w - 36.f) * font->getHeight() / 19.f);
+    const std::string artist = font->ellipsize(std::string(bm->getArtist()), (w - 36.f) * font->getHeight() / 14.f);
     if(title.empty() && artist.empty()) return;
 
     const float topBase = this->isInInitialState() ? 28.0f : (LazerToolbar::HEIGHT + 28.0f);
     const float rightEdge = w - 18.0f;
 
     if(!title.empty()) {
-        const float titleScale = 1.02f;
+        const float titleScale = 19.f / font->getHeight();
         const float tw = font->getStringWidth(title) * titleScale;
         const float tx = rightEdge - tw;
         const float ty = topBase;
@@ -276,7 +276,7 @@ void LazerMainMenu::drawSongTicker(float w, float /*h*/) {
     }
 
     if(!artist.empty()) {
-        const float artistScale = 0.74f;
+        const float artistScale = 14.f / font->getHeight();
         const float aw = font->getStringWidth(artist) * artistScale;
         const float ax = rightEdge - aw;
         const float ay = topBase + 21.0f;

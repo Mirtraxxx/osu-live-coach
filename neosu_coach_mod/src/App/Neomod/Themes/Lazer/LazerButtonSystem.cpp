@@ -384,8 +384,10 @@ void LazerButtonSystem::draw(vec2 logoCenter, float logoRadius, float alpha) {
     float rightX = logoCenter.x + logoRadius - tuck;
     bool firstRight = true;
 
-    McFont *font = osu->getSubTitleFont();
-    McFont *iconFont = osu->getFontIcons();
+    McFont *font = osu->getLazerFontSemi();
+    // These marks reach 51px at 1080p. Keep the shared toolbar and Neomod atlas unchanged.
+    McFont *iconFont = resourceManager->getFont("FONT_LAZER_MENU_ICONS");
+    if(!iconFont) iconFont = resourceManager->loadFont("forkawesome", "FONT_LAZER_MENU_ICONS", Icons::icons, 64, true, 96);
 
     for(const auto &b : this->buttons) {
         float bx = 0.0f;
@@ -438,12 +440,12 @@ void LazerButtonSystem::draw(vec2 logoCenter, float logoRadius, float alpha) {
         // Icon + Label with crisp osu!lazer proportions & drop shadow
         const float bounceY = -this->beatBounce * 3.0f;
         if(iconFont != nullptr && b.icon != 0) {
-            const float iconScale = areaH * .34f / iconFont->getHeight();
             const std::string iconStr = UniString::to_utf8(std::u32string_view{&b.icon, 1});
-            const float iw = iconFont->getStringWidth(iconStr) * iconScale;
-            const float ih = iconFont->getHeight() * iconScale;
-            const float ix = contentCenterX - iw * 0.5f + WEDGE_WIDTH * 0.5f;
-            const float iy = topY + areaH * 0.44f + ih * 0.25f + bounceY;
+            const auto ink = iconFont->getStringInkBounds(iconStr);
+            if(!ink) continue;
+            const float iconScale = areaH * .34f / std::max(ink->bottom - ink->top, ink->right - ink->left);
+            const float ix = contentCenterX + WEDGE_WIDTH * .5f - (ink->left + ink->right) * iconScale * .5f;
+            const float iy = topY + areaH * .36f - (ink->top + ink->bottom) * iconScale * .5f + bounceY;
 
             g->setColor(rgba(0x000000, 0.45f * alpha));
             g->pushTransform();
@@ -464,9 +466,10 @@ void LazerButtonSystem::draw(vec2 logoCenter, float logoRadius, float alpha) {
             const float labelScale = std::min(areaH * .17f / font->getHeight(),
                                               width * .86f / std::max(1.f, (float)font->getStringWidth(b.label)));
             const std::string &labelStr = b.label;
-            const float tw = font->getStringWidth(labelStr) * labelScale;
-            const float tx = contentCenterX - tw * 0.5f + WEDGE_WIDTH * 0.4f;
-            const float ty = topY + areaH * 0.84f;
+            const auto ink = font->getStringInkBounds(labelStr);
+            if(!ink) continue;
+            const float tx = contentCenterX + WEDGE_WIDTH * .5f - (ink->left + ink->right) * labelScale * .5f;
+            const float ty = topY + areaH * .76f - (ink->top + ink->bottom) * labelScale * .5f;
 
             g->setColor(rgba(0x000000, 0.45f * alpha));
             g->pushTransform();

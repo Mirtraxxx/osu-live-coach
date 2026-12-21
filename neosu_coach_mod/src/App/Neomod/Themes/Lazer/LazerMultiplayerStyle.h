@@ -136,7 +136,9 @@ inline void stroke(float x, float y, float length, float thickness, float angle,
     g->pushTransform();
     g->rotate(angle);
     g->translate(x, y);
-    rounded(-length / 2, -thickness / 2, length, thickness, color, thickness / 2);
+    // A feathered strip keeps even the 1px room motifs visible through rotation.
+    SongSelectStyle::drawAALine({-length * .5f, 0.f}, {length * .5f, 0.f},
+                                std::max(.35f, thickness - 1.f), color, 1.f);
     g->popTransform();
 }
 
@@ -196,6 +198,11 @@ inline void drawRoomCard(float x, float y, float w, float h, bool hasPassword, b
     // Keep the ribbon inside the rounded outer corner.
     loungeRect(r - 20*u, y, 20*u, 20*u, ribbon, 10*u);
     g->drawQuad({r-44*u,y}, {r-10*u,y}, {r,y+10*u}, {r,y+44*u}, ribbon,ribbon,ribbon,ribbon);
+    // Feather the exposed diagonal into the card (1.25px along its normal).
+    constexpr float aa = 1.25f * .707107f;
+    const Color clear = rgba(0xA59BA1, 0.f);
+    g->drawQuad({r-44*u,y}, {r,y+44*u}, {r-aa,y+44*u+aa}, {r-44*u-aa,y+aa},
+                ribbon, ribbon, clear, clear);
     const float cx = r - 13*u;
     loungeRect(cx-4*u,y+5*u,8*u,10*u,Plum::background5,4*u);
     loungeRect(cx-2*u,y+7*u,4*u,7*u,ribbon,2*u);
