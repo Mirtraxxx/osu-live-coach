@@ -10060,7 +10060,7 @@ index 82a3c43..8f22fa6 100644
 +    bool is_self_score{false};
  };
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-index d6d1ea9..38e576a 100644
+index d6d1ea9..80f8d8d 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
 +++ b/src/App/Neomod/SongBrowser/SongBrowser.cpp
 @@ -1,6 +1,8 @@
@@ -10626,7 +10626,26 @@ index d6d1ea9..38e576a 100644
  
      // handle async random beatmap selection
      if(this->bRandomBeatmapScheduled) {
-@@ -1741,6 +1929,7 @@ void SongBrowserImpl::navigateCarousel(const KeyboardEvent &key) {
+@@ -1672,6 +1860,18 @@ void SongBrowserImpl::updateInput(CBaseUIEventCtx &c) {
+     this->scoreBrowser->updateInput(c);
+     this->topbarLeft->updateInput(c);
+ 
++    // When browsing Song Select from a multiplayer room, moving the mouse onto the
++    // scoreboard smoothly scrolls the carousel back to the currently selected map.
++    static bool s_wasOverScoreboard = false;
++    const bool overScoreboard = this->scoreBrowser && this->scoreBrowser->isVisible() &&
++                                (this->scoreBrowser->isMouseInside() ||
++                                 (this->personalBestButton && this->personalBestButton->isVisible() &&
++                                  this->personalBestButton->isMouseInside()));
++    if(BanchoState::is_in_a_multi_room() && overScoreboard && !s_wasOverScoreboard && !this->bSongButtonsNeedSorting) {
++        this->scrollToBestButton(true);
++    }
++    s_wasOverScoreboard = overScoreboard;
++
+     this->carousel->updateInput(c);
+ }
+ 
+@@ -1741,6 +1941,7 @@ void SongBrowserImpl::navigateCarousel(const KeyboardEvent &key) {
          for(sSz i = cursor == rows.size() ? (dir > 0 ? 0 : numRows - 1) : static_cast<sSz>(cursor) + dir;
              i >= 0 && i < numRows; i += dir) {
              const CarouselNode row = rows[i];
@@ -10634,7 +10653,7 @@ index d6d1ea9..38e576a 100644
              if(!row.isGroup()) {
                  if(!this->isSelected(row) && stops(row)) return this->select(row, opts);
                  continue;
-@@ -1750,6 +1939,7 @@ void SongBrowserImpl::navigateCarousel(const KeyboardEvent &key) {
+@@ -1750,6 +1951,7 @@ void SongBrowserImpl::navigateCarousel(const KeyboardEvent &key) {
              this->select(row);
              size_t child = this->carousel->findRow(row) + 1;
              while(dir < 0 && child + 1 < rows.size() && !rows[child + 1].isGroup()) child++;
@@ -10642,7 +10661,7 @@ index d6d1ea9..38e576a 100644
              if(child < rows.size() && !rows[child].isGroup() && !this->isSelected(rows[child]))
                  this->select(rows[child], opts);
              return;
-@@ -1792,7 +1982,12 @@ void SongBrowserImpl::onResolutionChange(vec2 newResolution) {
+@@ -1792,7 +1994,12 @@ void SongBrowserImpl::onResolutionChange(vec2 newResolution) {
      // (size delta * number of buttons above it), while the scroll position is an absolute offset into that content:
      // keep the button closest to the carousel's center at the same relative height instead
      const auto centerY = [this](size_t row) -> f64 {
@@ -10656,7 +10675,7 @@ index d6d1ea9..38e576a 100644
      };
  
      std::optional<size_t> anchor;
-@@ -1812,9 +2007,21 @@ void SongBrowserImpl::onResolutionChange(vec2 newResolution) {
+@@ -1812,9 +2019,21 @@ void SongBrowserImpl::onResolutionChange(vec2 newResolution) {
          if(std::abs(anchorPct - 0.5) * this->carousel->getSize().y < 1.0) anchorPct = 0.5;
      }
  
@@ -10678,7 +10697,7 @@ index d6d1ea9..38e576a 100644
      if(anchor) {
          this->carousel->scrollToY((i32)std::round(anchorPct * this->carousel->getSize().y - centerY(*anchor)), false);
      }
-@@ -1942,6 +2149,9 @@ void SongBrowserImpl::playPreviewMusic(DatabaseBeatmap *map) {
+@@ -1942,6 +2161,9 @@ void SongBrowserImpl::playPreviewMusic(DatabaseBeatmap *map) {
  }
  
  void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
@@ -10688,7 +10707,7 @@ index d6d1ea9..38e576a 100644
      // deselect = unload
      osu->getMapInterface()->deselectBeatmap();
  
-@@ -1958,8 +2168,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
+@@ -1958,8 +2180,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
              // update last play time (TODO: should this only be stored if a certain amount of playtime is reached?)
              map->setLastPlayTime(Timing::getUnixTime());
              db->update_overrides(map);  // save peppy overrides
@@ -10699,7 +10718,7 @@ index d6d1ea9..38e576a 100644
                  // XXX: slow!
                  this->bSongButtonsNeedSorting = true;
              }
-@@ -2053,6 +2263,14 @@ class BeatmapLoadingOverlay final : public LoadingScreen {
+@@ -2053,6 +2275,14 @@ class BeatmapLoadingOverlay final : public LoadingScreen {
  };
  }  // namespace
  
@@ -10714,7 +10733,7 @@ index d6d1ea9..38e576a 100644
  void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      if(osu->isInPlayMode()) return;
  
-@@ -2107,6 +2325,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
+@@ -2107,6 +2337,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      this->creatorCollectionButtons.clear();
      this->dateaddedCollectionButtons.clear();
      this->lengthCollectionButtons.clear();
@@ -10722,7 +10741,7 @@ index d6d1ea9..38e576a 100644
      this->titleCollectionButtons.clear();
  
      this->visibleGroups.clear();
-@@ -2120,6 +2339,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
+@@ -2120,6 +2351,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      this->scoreBrowser->container.addBaseUIElement(this->scoreBrowserNoRecordsSetElement);
      this->personalBestContainer->invalidate();
      this->personalBestContainer->setVisible(false);
@@ -10730,7 +10749,7 @@ index d6d1ea9..38e576a 100644
      SAFE_DELETE(this->personalBestButton);
      this->pendingScores.reset();
  
-@@ -2311,6 +2531,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
+@@ -2311,6 +2543,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
              return &this->bpmCollectionButtons;
          case GroupType::DATEADDED:
              return &this->dateaddedCollectionButtons;
@@ -10739,7 +10758,7 @@ index d6d1ea9..38e576a 100644
          case GroupType::COLLECTIONS:
              return &this->collectionButtons;
          default:
-@@ -2363,17 +2585,18 @@ bool SongBrowserImpl::scrollToSongButton(CarouselNode songButton, bool alignOnTo
+@@ -2363,17 +2597,18 @@ bool SongBrowserImpl::scrollToSongButton(CarouselNode songButton, bool alignOnTo
      const std::optional<f32> y = this->getNodeY(songButton);
      if(!y) return false;
  
@@ -10761,7 +10780,7 @@ index d6d1ea9..38e576a 100644
      const auto addShown = [&] {
          const std::vector<u32> &shown = this->shownDiffs;
          for(size_t i = 0; i < shown.size();) {
-@@ -2381,9 +2604,14 @@ bool SongBrowserImpl::rebuildSongButtons() {
+@@ -2381,9 +2616,14 @@ bool SongBrowserImpl::rebuildSongButtons() {
              size_t end = i + 1;
              while(end < shown.size() && this->data.diffSet[shown[end]] == set) end++;
  
@@ -10779,7 +10798,7 @@ index d6d1ea9..38e576a 100644
              }
              for(; i < end; i++) rows.push_back(CarouselNode::diff(shown[i]));
          }
-@@ -2410,12 +2638,25 @@ std::vector<f32> SongBrowserImpl::layoutRows(const std::vector<CarouselNode> &ro
+@@ -2410,12 +2650,25 @@ std::vector<f32> SongBrowserImpl::layoutRows(const std::vector<CarouselNode> &ro
      const f32 buttonHeight = CarouselButton::getScaledBaseSize().y;
      const f32 actualButtonHeight = CarouselButton::getScaledRowStep();
  
@@ -10808,7 +10827,7 @@ index d6d1ea9..38e576a 100644
      bool isSelected = false;
      bool inOpenCollection = false;
      for(const CarouselNode carouselButton : rows) {
-@@ -2458,47 +2699,92 @@ void SongBrowserImpl::updateLayout() {
+@@ -2458,47 +2711,92 @@ void SongBrowserImpl::updateLayout() {
  
      const float dpiScale = Osu::getUIScale();
      const f32 margin = 5 * dpiScale;
@@ -10921,7 +10940,7 @@ index d6d1ea9..38e576a 100644
      const f32 topbar_width = this->topbarRight->getSize().x;
      const f32 topbar_height = this->topbarRight->getSize().y;
  
-@@ -2525,16 +2811,14 @@ void SongBrowserImpl::updateLayout() {
+@@ -2525,16 +2823,14 @@ void SongBrowserImpl::updateLayout() {
      const bool labels_fit_inline = topbar_width - labelled_spacing >= 2 * dropdown_min_width;
  
      // group buttons below that row need room for their text
@@ -10940,7 +10959,7 @@ index d6d1ea9..38e576a 100644
      const f32 widest_label = Mc::max(this->groupLabel->getSize().x, this->sortLabel->getSize().x);
      const f32 dropdown_width =
          Mc::clamp<f32>(show_group_btns ? (topbar_width - labelled_spacing) / 2
-@@ -2544,14 +2828,28 @@ void SongBrowserImpl::updateLayout() {
+@@ -2544,14 +2840,28 @@ void SongBrowserImpl::updateLayout() {
      const f32 bottom_row_y = topbar_height - topbar_button_height;
  
      this->sortButton->setSize(dropdown_width, topbar_button_height);
@@ -10976,7 +10995,7 @@ index d6d1ea9..38e576a 100644
  
      for(auto [label, dropdown] :
          {std::pair{this->groupLabel, this->groupButton}, {this->sortLabel, this->sortButton}}) {
-@@ -2563,12 +2861,26 @@ void SongBrowserImpl::updateLayout() {
+@@ -2563,12 +2873,26 @@ void SongBrowserImpl::updateLayout() {
                           dropdown->getRelPos().y + dropdownBaseline + xHeightOffset - label->getSize().y);
      }
  
@@ -11009,7 +11028,7 @@ index d6d1ea9..38e576a 100644
      }
  
      this->topbarRight->update_pos();
-@@ -2577,16 +2889,26 @@ void SongBrowserImpl::updateLayout() {
+@@ -2577,16 +2901,26 @@ void SongBrowserImpl::updateLayout() {
      this->updateScoreBrowserLayout();
  
      // song browser
@@ -11043,7 +11062,7 @@ index d6d1ea9..38e576a 100644
      this->search->setSize((f32)osu->getVirtScreenWidth() / 2, 20 * dpiScale);
  }
  
-@@ -2622,31 +2944,122 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
+@@ -2622,31 +2956,122 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
      if(shouldScoreBrowserBeVisible != this->scoreBrowser->isVisible())
          this->scoreBrowser->setVisible(shouldScoreBrowserBeVisible);
  
@@ -11178,7 +11197,7 @@ index d6d1ea9..38e576a 100644
          }
      }
  
-@@ -2654,18 +3067,25 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
+@@ -2654,18 +3079,25 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
      for(size_t i = 0; i < elements.size(); i++) {
          CBaseUIElement *scoreButton = elements[i];
          scoreButton->setSize(this->scoreBrowser->getSize().x, (f32)scoreHeight);
@@ -11210,7 +11229,7 @@ index d6d1ea9..38e576a 100644
      } else {
          this->scoreBrowserNoRecordsSetElement->setRelPos(
              this->scoreBrowser->getSize().x / 2 - this->scoreBrowserScoresStillLoadingElement->getSize().x / 2, 45);
-@@ -2707,6 +3127,7 @@ void SongBrowserImpl::rebuildScoreButtons() {
+@@ -2707,6 +3139,7 @@ void SongBrowserImpl::rebuildScoreButtons() {
      this->scoreBrowser->invalidate();
      this->personalBestContainer->invalidate();
      this->personalBestContainer->setVisible(false);
@@ -11218,7 +11237,7 @@ index d6d1ea9..38e576a 100644
      SAFE_DELETE(this->personalBestButton);
      // (a menu opened from a score button would act on a deleted button, or one that shows another score below)
      this->contextMenu->setVisible2(false);
-@@ -2720,14 +3141,30 @@ void SongBrowserImpl::rebuildScoreButtons() {
+@@ -2720,14 +3153,30 @@ void SongBrowserImpl::rebuildScoreButtons() {
      pending->map = osu->getMapInterface()->getBeatmap();
      if(const auto *map = pending->map) {
          const MD5Hash &mapHash = map->getMD5();
@@ -11252,7 +11271,7 @@ index d6d1ea9..38e576a 100644
                  return;
              }
              pending->lb = search->second;
-@@ -2735,15 +3172,19 @@ void SongBrowserImpl::rebuildScoreButtons() {
+@@ -2735,15 +3184,19 @@ void SongBrowserImpl::rebuildScoreButtons() {
              auto &scores = pending->lb.scores;
  
              // show passes that are still being submitted where the server will list them
@@ -11275,7 +11294,7 @@ index d6d1ea9..38e576a 100644
                      continue;
                  }
                  scores.push_back(std::move(sc));
-@@ -2808,13 +3249,91 @@ void SongBrowserImpl::buildScoreButtons() {
+@@ -2808,13 +3261,91 @@ void SongBrowserImpl::buildScoreButtons() {
          }
      }
  
@@ -11367,7 +11386,7 @@ index d6d1ea9..38e576a 100644
          for(int i = 0; i < numScores; i++) {
              ScoreButton *button = this->scoreButtonCache[i];
              button->setScore(scores[i], map, i + 1);
-@@ -2826,10 +3345,16 @@ void SongBrowserImpl::buildScoreButtons() {
+@@ -2826,10 +3357,16 @@ void SongBrowserImpl::buildScoreButtons() {
  
      if(pending->personal_best_box) {
          this->personalBestContainer->addBaseUIElement(this->personalBestLabel);
@@ -11384,7 +11403,7 @@ index d6d1ea9..38e576a 100644
              this->personalBestButton->resetHighlight();
              this->personalBestButton->setDrawsOnTop(true);
              this->personalBestContainer->addBaseUIElement(this->personalBestButton);
-@@ -2936,6 +3461,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
+@@ -2936,6 +3473,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
          datebtns[4] = mkcbtn(_("Over 6 months ago"));
      }
  
@@ -11403,7 +11422,7 @@ index d6d1ea9..38e576a 100644
      // length
      if(auto &lenbtns = this->lengthCollectionButtons; lenbtns.size() != 7) {
          lenbtns.resize(7);
-@@ -3134,7 +3671,7 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
+@@ -3134,7 +3683,7 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
      // use flagged search matches to rebuild what the carousel shows
      const auto show = [this](const std::vector<u32> &diffs) {
          for(const u32 diff : diffs) {
@@ -11412,7 +11431,7 @@ index d6d1ea9..38e576a 100644
          }
      };
  
-@@ -3148,10 +3685,12 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
+@@ -3148,10 +3697,12 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
      for(const u32 groupButton : *groups) {
          CarouselGroup &group = this->data.groups[groupButton];
          group.numVisibleChildren =
@@ -11426,7 +11445,7 @@ index d6d1ea9..38e576a 100644
          }
          this->visibleGroups.push_back(groupButton);
          if(this->openGroup == CarouselNode::group(groupButton)) show(group.diffs);
-@@ -3177,22 +3716,39 @@ void SongBrowserImpl::rebuildSearchResults(bool scrollToTop) {
+@@ -3177,22 +3728,39 @@ void SongBrowserImpl::rebuildSearchResults(bool scrollToTop) {
  }
  
  void SongBrowserImpl::onFilterScoresClicked(CBaseUIButton *button) {
@@ -11473,7 +11492,7 @@ index d6d1ea9..38e576a 100644
          }
      }
      this->contextMenu->end(false, false);
-@@ -3235,6 +3791,7 @@ void SongBrowserImpl::onFilterScoresChange(std::string_view text, int id) {
+@@ -3235,6 +3803,7 @@ void SongBrowserImpl::onFilterScoresChange(std::string_view text, int id) {
      if(id == SongBrowser::LOGIN_STATE_FILTER_ID) this->refreshGrades();
  
      this->filterScoresDropdown->setText(text_to_set);
@@ -11481,7 +11500,7 @@ index d6d1ea9..38e576a 100644
      db->getOnlineLeaderboards().clear();
      this->rebuildScoreButtons();
      this->scoreBrowser->scrollToTop();
-@@ -3298,36 +3855,71 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
+@@ -3298,36 +3867,71 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
      this->contextMenu->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onGroupChange>(this));
  }
  
@@ -11575,7 +11594,7 @@ index d6d1ea9..38e576a 100644
  }
  
  void SongBrowserImpl::onSortClicked(CBaseUIButton *button) {
-@@ -3425,6 +4017,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3425,6 +4029,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
          }
      }
  
@@ -11587,7 +11606,7 @@ index d6d1ea9..38e576a 100644
      // the shown difficulties follow the new order at once, a running search only holds back the rows
      this->rebuildVisibleSongButtons();
  
-@@ -3437,7 +4034,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3437,7 +4046,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
  
      if(!rowsMoved) return;
  
@@ -11598,7 +11617,7 @@ index d6d1ea9..38e576a 100644
          this->scrollToBestButton(false);
      } else {
          // (can't call it right here because we maybe have async)
-@@ -3534,6 +4133,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+@@ -3534,6 +4145,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
  
          cmenu->addButtonJustified("[+Set] Add to Collection", TEXT_JUSTIFICATION::LEFT, 2);
  
@@ -11609,7 +11628,7 @@ index d6d1ea9..38e576a 100644
          if(this->curGroup == GroupType::COLLECTIONS) {
              CBaseUIButton *spacer = cmenu->addButtonJustified("---", TEXT_JUSTIFICATION::CENTERED);
              spacer->setEnabled(false);
-@@ -3587,6 +4190,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+@@ -3587,6 +4202,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
  void SongBrowserImpl::onSongContextMenu(std::string_view text, int id) {
      auto *cmenu{this->contextMenu};
  
