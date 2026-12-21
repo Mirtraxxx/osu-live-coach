@@ -7455,7 +7455,7 @@ index 366240168ff26c5abf9c821ae39e4684b70bfe86..f18aa8ad3c3aaf4a7b34e9bd68972421
          }
  
 diff --git a/src/App/Neomod/RoomScreen.cpp b/src/App/Neomod/RoomScreen.cpp
-index f9aa6c9..e0b0472 100644
+index f9aa6c9..02d0b2a 100644
 --- a/src/App/Neomod/RoomScreen.cpp
 +++ b/src/App/Neomod/RoomScreen.cpp
 @@ -1,5 +1,7 @@
@@ -7466,15 +7466,16 @@ index f9aa6c9..e0b0472 100644
  #include "Algorithms.h"
  
  #include <cmath>
-@@ -41,6 +43,7 @@
+@@ -41,6 +43,8 @@
  #include "NotificationOverlay.h"
  #include "OsuDirectScreen.h"
  #include "PromptOverlay.h"
 +#include "CoachHabits.h"
++#include "Collections.h"
  #include "RankingScreen.h"
  #include "ResourceManager.h"
  #include "RichPresence.h"
-@@ -61,9 +64,74 @@
+@@ -61,9 +65,74 @@
  #include "UIIconButton.h"
  #include "UIUserContextMenu.h"
  #include "DatabaseBeatmap.h"
@@ -7549,7 +7550,7 @@ index f9aa6c9..e0b0472 100644
  // pointers-to-members MSVC shenanigans
  // see https://learn.microsoft.com/en-us/cpp/preprocessor/pointers-to-members?view=msvc-170
  
-@@ -120,6 +188,7 @@ void UIModList::draw() {
+@@ -120,6 +189,7 @@ void UIModList::draw() {
          float scaling_factor = target_height / mod_icon.getSize().y;
          float target_width = mod_icon.getSize().x * scaling_factor;
  
@@ -7557,7 +7558,7 @@ index f9aa6c9..e0b0472 100644
          vec2 fixed_pos = mod_pos;
          fixed_pos.x += (target_width / 2);
          fixed_pos.y += (target_height / 2);
-@@ -173,7 +242,7 @@ bool UIModList::isVisible() { return this->bVisible && this->mods != Replay::Mod
+@@ -173,7 +243,7 @@ bool UIModList::isVisible() { return this->bVisible && this->mods != Replay::Mod
      do {                                                         \
          (element)->onResized();                                  \
          (element)->setSizeToContent(x_padding, y_padding);       \
@@ -7566,7 +7567,7 @@ index f9aa6c9..e0b0472 100644
          this->settings->container.addBaseUIElement(element);     \
          settings_y += (element)->getSize().y;                    \
      } while(0)
-@@ -189,7 +258,7 @@ RoomScreen::RoomScreen() : UIScreen() {
+@@ -189,7 +259,7 @@ RoomScreen::RoomScreen() : UIScreen() {
      this->font = engine->getDefaultFont();
      this->lfont = osu->getSubTitleFont();
  
@@ -7575,7 +7576,7 @@ index f9aa6c9..e0b0472 100644
      this->pauseButton->setIconHeight(0.8f);
      this->addBaseUIElement(this->pauseButton);
  
-@@ -204,26 +273,26 @@ RoomScreen::RoomScreen() : UIScreen() {
+@@ -204,26 +274,26 @@ RoomScreen::RoomScreen() : UIScreen() {
      INIT_LABEL(this->host, _("Host: None"), false);  // XXX: make it an UIUserLabel
  
      INIT_LABEL(this->room_name_iptl, _("Room name"), false);
@@ -7607,7 +7608,7 @@ index f9aa6c9..e0b0472 100644
      this->online_maps_btn->setColor(rgb(0x0c7c99));
      this->online_maps_btn->setUseDefaultSkin();
      this->online_maps_btn->setClickCallback(SA::MakeDelegate<&RoomScreen::onDownloadMapsClicked>(this));
-@@ -233,18 +302,18 @@ RoomScreen::RoomScreen() : UIScreen() {
+@@ -233,18 +303,18 @@ RoomScreen::RoomScreen() : UIScreen() {
      INIT_LABEL(this->map_diff_info, "", false);
  
      INIT_LABEL(mods_label, _("Mods"), true);
@@ -7629,7 +7630,7 @@ index f9aa6c9..e0b0472 100644
      this->ready_btn->setColor(rgb(0x00d900));
      this->ready_btn->setUseDefaultSkin();
      this->ready_btn->setClickCallback(SA::MakeDelegate<&RoomScreen::onReadyButtonClick>(this));
-@@ -264,8 +333,18 @@ RoomScreen::RoomScreen() : UIScreen() {
+@@ -264,8 +334,18 @@ RoomScreen::RoomScreen() : UIScreen() {
      this->slotlist->setHorizontalScrolling(false);
      this->addBaseUIElement(this->slotlist);
  
@@ -7648,7 +7649,7 @@ index f9aa6c9..e0b0472 100644
      this->contextMenu = new UIContextMenu(50, 50, 150, 0, "", this->settings);
      this->addBaseUIElement(this->contextMenu);
  
-@@ -317,6 +396,12 @@ void RoomScreen::draw() {
+@@ -317,6 +397,12 @@ void RoomScreen::draw() {
          this->updateMapInfo();
      }
  
@@ -7661,7 +7662,7 @@ index f9aa6c9..e0b0472 100644
      // XXX: Add convar for toggling room backgrounds
      osu->getBackgroundImageHandler()->draw(osu->getMapInterface()->getBeatmap());
  
-@@ -329,6 +414,121 @@ void RoomScreen::draw() {
+@@ -329,6 +415,152 @@ void RoomScreen::draw() {
      UIScreen::draw();
  }
  
@@ -7734,6 +7735,37 @@ index f9aa6c9..e0b0472 100644
 +            line(map_diff_info->getText(),57,9.5f,Colors::WHITE);
 +        } else if(!room.map_name.empty()) line(room.map_name,40,10.5f,Colors::WHITE);
 +
++        // "Save to collection" button for EVERYONE (host: right half beside Download maps;
++        // non-host: full-width right below the beatmap card/mods).
++        {
++            const float pad = 0.f;
++            const float colBtnX = room.is_host() ? (left + (l.width - 6.f * u) * 0.5f + 6.f * u) : (left + pad);
++            const float colBtnW = room.is_host() ? ((l.width - 6.f * u) * 0.5f) : l.width;
++            const float colBtnY = room.is_host()
++                                      ? (l.content + 112.f * u + (float)settings->getRelPosY())
++                                      : (l.content + (BanchoState::room.freemods ? 152.f : 114.f) * u +
++                                         (float)settings->getRelPosY());
++            const float colBtnH = 26.f * u;
++            const bool colHov = McRect(colBtnX, colBtnY, colBtnW, colBtnH).contains(mouse->getPos());
++            const auto curMap = db->getBeatmapDifficulty(BanchoState::room.map_md5);
++            bool savedAnywhere = false;
++            if(curMap) {
++                const MD5Hash md5 = curMap->getMD5();
++                for(const auto &col : Collections::get_loaded()) {
++                    if(col.get_maps().contains(md5)) {
++                        savedAnywhere = true;
++                        break;
++                    }
++                }
++            }
++            const Color colBg = savedAnywhere ? (colHov ? rgb(0x3D6E55) : rgb(0x2E5542))
++                                              : (colHov ? rgb(0x524660) : Plum::background3);
++            loungeRect(colBtnX, colBtnY, colBtnW, colBtnH, colBg, 6.f * u);
++            centered(semi(), savedAnywhere ? "Saved in collection" : "+ Save to collection",
++                     colBtnX + colBtnW * 0.5f, colBtnY + colBtnH * 0.5f, colBtnW - 10.f * u, 10.5f * u,
++                     savedAnywhere ? rgb(0xC8FFE2) : Colors::WHITE);
++        }
++
 +        // Host-only "Find similar map" coach panel (Auto / Jump / Stream / Tech), synced with Song Select.
 +        if(room.is_host()) {
 +            const float boxY = l.content + 216.f * u + (float)settings->getRelPosY();
@@ -7783,7 +7815,7 @@ index f9aa6c9..e0b0472 100644
  void RoomScreen::tick() {
      UIScreen::tick();
  
-@@ -365,6 +565,69 @@ void RoomScreen::updateInput(CBaseUIEventCtx &c) {
+@@ -365,6 +597,140 @@ void RoomScreen::updateInput(CBaseUIEventCtx &c) {
  
      this->contextMenu->updateInput(c);
  
@@ -7792,16 +7824,87 @@ index f9aa6c9..e0b0472 100644
 +    const bool leftDown = mouse->isLeftDown();
 +    const bool leftClick = leftDown && !s_prevLeftDown;
 +    s_prevLeftDown = leftDown;
-+    if(leftClick && ThemeManager::isLazer() && BanchoState::room.is_host() && !this->roomSettingsOpen) {
++    if(leftClick && ThemeManager::isLazer() && !this->roomSettingsOpen) {
 +        const Lazer::MultiplayerStyle::RoomLayout l(osu->getVirtScreenSize());
 +        const float u = l.u;
 +        const float left = l.x(1);
++        const vec2 mp = mouse->getPos();
++        const bool isHost = BanchoState::room.is_host();
++
++        // "Save to collection" button click (available to EVERYONE: host & non-host).
++        {
++            const float colBtnX = isHost ? (left + (l.width - 6.f * u) * 0.5f + 6.f * u) : left;
++            const float colBtnW = isHost ? ((l.width - 6.f * u) * 0.5f) : l.width;
++            const float colBtnY = isHost ? (l.content + 112.f * u + (float)this->settings->getRelPosY())
++                                         : (l.content + (BanchoState::room.freemods ? 152.f : 114.f) * u +
++                                            (float)this->settings->getRelPosY());
++            const McRect colR(colBtnX, colBtnY, colBtnW, 26.f * u);
++            if(colR.contains(mp)) {
++                auto *curMap = db->getBeatmapDifficulty(BanchoState::room.map_md5);
++                if(!curMap) {
++                    ui->getNotificationOverlay()->addToast("Download the map first.", rgb(0xFF8585));
++                } else {
++                    static MD5Hash s_pendingColMD5;
++                    static std::vector<std::string> s_colNames;
++                    s_pendingColMD5 = curMap->getMD5();
++                    s_colNames.clear();
++                    this->contextMenu->setVisible(false);
++                    this->contextMenu->begin();
++                    this->contextMenu->addButton(_("+ New collection..."), -1);
++                    const auto &loaded = Collections::get_loaded();
++                    for(size_t i = 0; i < loaded.size(); ++i) {
++                        const bool has = loaded[i].get_maps().contains(s_pendingColMD5);
++                        s_colNames.push_back(loaded[i].get_name());
++                        this->contextMenu->addButton(fmt::format("{}{}", has ? "\xE2\x9C\x93 " : "   ", loaded[i].get_name()),
++                                                     static_cast<int>(i));
++                    }
++                    this->contextMenu->end(false, false);
++                    this->contextMenu->setPos(mp);
++                    this->contextMenu->setClickCallback([](std::string_view /*text*/, int id) {
++                        if(id == -1) {
++                            (void)ui->getPromptOverlay()->prompt(
++                                _("New collection name:"), [](std::string_view name) {
++                                    const std::string colName{name};
++                                    if(colName.empty()) return;
++                                    auto &col = Collections::get_or_create_collection(colName);
++                                    col.add_map(s_pendingColMD5);
++                                    Collections::save_collections_async();
++                                    ui->getNotificationOverlay()->addToast(
++                                        fmt::format("Saved to '{}'", colName), rgb(0x38D9C0));
++                                });
++                            return;
++                        }
++                        if(id >= 0 && static_cast<size_t>(id) < s_colNames.size()) {
++                            const std::string &colName = s_colNames[static_cast<size_t>(id)];
++                            auto &col = Collections::get_or_create_collection(colName);
++                            if(col.get_maps().contains(s_pendingColMD5)) {
++                                col.remove_map(s_pendingColMD5);
++                                ui->getNotificationOverlay()->addToast(
++                                    fmt::format("Removed from '{}'", colName), rgb(0xA6B4C0));
++                            } else {
++                                col.add_map(s_pendingColMD5);
++                                ui->getNotificationOverlay()->addToast(
++                                    fmt::format("Saved to '{}'", colName), rgb(0x38D9C0));
++                            }
++                            Collections::save_collections_async();
++                        }
++                    });
++                    this->contextMenu->setVisible(true);
++                }
++                c.consume_mouse();
++                return;
++            }
++        }
++
++        if(!isHost) {
++            UIScreen::updateInput(c);
++            return;
++        }
 +        const float boxY = l.content + 216.f * u + (float)this->settings->getRelPosY();
 +        const float pad = 5.f * u;
 +        const float gap = 4.f * u;
 +        const float pillH = 22.f * u;
 +        const float pillW = (l.width - pad * 2.f - gap * 3.f) * 0.25f;
-+        const vec2 mp = mouse->getPos();
 +        static constexpr std::array<CoachHabits::CoachMapStyle, 4> kStyles{
 +            CoachHabits::CoachMapStyle::AUTO, CoachHabits::CoachMapStyle::JUMP,
 +            CoachHabits::CoachMapStyle::STREAM, CoachHabits::CoachMapStyle::TECH};
@@ -7853,7 +7956,7 @@ index f9aa6c9..e0b0472 100644
      UIScreen::updateInput(c);
  }
  
-@@ -424,12 +687,131 @@ CBaseUIContainer *RoomScreen::setVisible(bool visible) {
+@@ -424,12 +790,133 @@ CBaseUIContainer *RoomScreen::setVisible(bool visible) {
  void RoomScreen::updateSettingsLayout(vec2 newResolution) {
      const f32 button_padding = 10.f * Osu::getUIScale();
      const bool is_host = BanchoState::room.is_host();
@@ -7928,7 +8031,9 @@ index f9aa6c9..e0b0472 100644
 +            if(is_host) {
 +                add(select_map_btn,0,26);
 +                tintButton(select_map_btn,Plum::action);
-+                add(online_maps_btn,112,26);
++                const float halfW = (w - 6*u) * 0.5f;
++                place(online_maps_btn, 0, 112*u, halfW, 26*u);
++                settings->container.addBaseUIElement(online_maps_btn);
 +                tintButton(online_maps_btn,Plum::background3);
 +                row = 144;
 +            }
@@ -7988,7 +8093,7 @@ index f9aa6c9..e0b0472 100644
  
      // buttons go right of their label and wrap below it when the panel is too narrow
      const auto add_buttons = [&](CBaseUILabel *label, std::initializer_list<UIButton *> buttons) {
-@@ -442,8 +824,8 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
+@@ -442,8 +929,8 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
          for(auto *button : buttons) {
              button->onResized();
              button->setSizeToContent(button_padding, button_padding);
@@ -7999,7 +8104,7 @@ index f9aa6c9..e0b0472 100644
                  row_y = settings_y;
                  row_height = button->getSize().y;
                  settings_y += row_height + button_padding / 2.f;
-@@ -456,6 +838,14 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
+@@ -456,6 +943,14 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
  
      // Room name (title)
      this->room_name->setText(BanchoState::room.name);
@@ -8014,7 +8119,7 @@ index f9aa6c9..e0b0472 100644
      this->room_name->setSizeToContent();
      ADD_ELEMENT(this->room_name);
      if(is_host) {
-@@ -463,38 +853,28 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
+@@ -463,38 +958,28 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
      }
  
      // Host name
@@ -8065,7 +8170,7 @@ index f9aa6c9..e0b0472 100644
      if(is_host) {
          this->change_win_condition_btn->setText(std::string{this->win_condition->getText()});
          this->change_win_condition_btn->setSizeToContent(button_padding, button_padding);
-@@ -529,37 +909,17 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
+@@ -529,37 +1014,17 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
          ADD_ELEMENT(this->no_mods_selected);
      } else {
          this->mods->setMods(BanchoState::room.mods);
@@ -8108,7 +8213,7 @@ index f9aa6c9..e0b0472 100644
      this->settings->setScrollSizeToContent();
  }
  
-@@ -574,39 +934,152 @@ void RoomScreen::updateMapInfo() {
+@@ -574,39 +1039,152 @@ void RoomScreen::updateMapInfo() {
      update(this->map_diff_info, InfoLabel::buildDiffInfoString());
  }
  
@@ -8282,7 +8387,7 @@ index f9aa6c9..e0b0472 100644
              Color color = Colors::WHITE;
              std::string username = user_info->name;
              if(slot.is_player_playing()) {
-@@ -616,6 +1089,9 @@ void RoomScreen::updateLayout(vec2 newResolution) {
+@@ -616,6 +1194,9 @@ void RoomScreen::updateLayout(vec2 newResolution) {
              } else if(slot.is_ready()) {
                  color = Colors::GREEN;
              }
@@ -8292,7 +8397,7 @@ index f9aa6c9..e0b0472 100644
  
              const f32 SLOT_HEIGHT = 40.f * dpiScale;
              auto avatar =
-@@ -650,6 +1126,13 @@ void RoomScreen::updateLayout(vec2 newResolution) {
+@@ -650,6 +1231,13 @@ void RoomScreen::updateLayout(vec2 newResolution) {
          others->setSizeToContent(0, 0);
          this->slotlist->container.addBaseUIElement(others);
      }
@@ -8306,7 +8411,7 @@ index f9aa6c9..e0b0472 100644
      this->slotlist->setScrollSizeToContent();
  }
  
-@@ -718,6 +1201,9 @@ void RoomScreen::showActivityOverlay() {
+@@ -718,6 +1306,9 @@ void RoomScreen::showActivityOverlay() {
  
  // Exit to the lobby (or to the main menu, without a server to be in a lobby of)
  void RoomScreen::ragequit(bool play_sound) {
@@ -8316,7 +8421,7 @@ index f9aa6c9..e0b0472 100644
      BanchoState::match_started = false;
      ui->getHUD()->updateScoringMetric();
  
-@@ -787,6 +1273,8 @@ void RoomScreen::on_map_change() {
+@@ -787,6 +1378,8 @@ void RoomScreen::on_map_change() {
  }
  
  void RoomScreen::on_room_joined(const Room &room) {
@@ -8325,7 +8430,7 @@ index f9aa6c9..e0b0472 100644
      BanchoState::room = room;
  
      // the host would otherwise rename the room the server made for the activity to what's in the textbox
-@@ -843,7 +1331,7 @@ void RoomScreen::onModsChanged() {
+@@ -843,7 +1436,7 @@ void RoomScreen::onModsChanged() {
      Replay::Mods mods = Replay::Mods::from_cvars();
      mods.flags &= ~(ModFlags::NoHP | ModFlags::FPoSu | ModFlags::NoPausing | ModFlags::RelaxInputs);
      mods.notelock_type = Replay::Mods{}.notelock_type;
@@ -8334,7 +8439,7 @@ index f9aa6c9..e0b0472 100644
          mods = Replay::Mods::from_legacy(mods.to_legacy());
      }
  
-@@ -858,7 +1346,14 @@ void RoomScreen::onModsChanged() {
+@@ -858,7 +1451,14 @@ void RoomScreen::onModsChanged() {
      Packet packet;
      packet.id = OUTP_MATCH_CHANGE_MODS;
      packet.write<LegacyFlags>(mods.to_legacy());
@@ -8350,7 +8455,7 @@ index f9aa6c9..e0b0472 100644
      BANCHO::Net::send_packet(packet);
  
      // Don't wait on server response to update UI (that also takes back what the room has no room for)
-@@ -886,6 +1381,13 @@ void RoomScreen::on_room_updated(const Room &room) {
+@@ -886,6 +1486,13 @@ void RoomScreen::on_room_updated(const Room &room) {
      bool was_host = BanchoState::room.is_host();
      bool map_changed = BanchoState::room.map_md5 != room.map_md5;
      BanchoState::room = room;
@@ -8364,7 +8469,7 @@ index f9aa6c9..e0b0472 100644
  
      Slot *player_slot = nullptr;
      for(auto &slot : BanchoState::room.slots) {
-@@ -925,7 +1427,22 @@ void RoomScreen::on_room_updated(const Room &room) {
+@@ -925,7 +1532,22 @@ void RoomScreen::on_room_updated(const Room &room) {
  }
  
  void RoomScreen::on_match_started(const Room &room) {
@@ -8387,7 +8492,7 @@ index f9aa6c9..e0b0472 100644
      if(osu->getMapInterface()->getBeatmap() == nullptr) {
          debugLog("We received MATCH_STARTED without being ready, wtf!");
          return;
-@@ -950,6 +1467,13 @@ void RoomScreen::on_match_started(const Room &room) {
+@@ -950,6 +1572,13 @@ void RoomScreen::on_match_started(const Room &room) {
  
  namespace {
  void set_slot_score(Slot &slot, const ScoreFrame &frame) {
@@ -8401,7 +8506,7 @@ index f9aa6c9..e0b0472 100644
      slot.last_update_tms = frame.time;
      slot.num300 = frame.num300;
      slot.num100 = frame.num100;
-@@ -962,6 +1486,7 @@ void set_slot_score(Slot &slot, const ScoreFrame &frame) {
+@@ -962,6 +1591,7 @@ void set_slot_score(Slot &slot, const ScoreFrame &frame) {
      slot.current_combo = frame.current_combo;
      slot.is_perfect = frame.is_perfect;
      slot.current_hp = frame.current_hp;
@@ -8409,7 +8514,7 @@ index f9aa6c9..e0b0472 100644
      slot.tag = frame.tag;
  
      // hit_score != total_score: total_score also accounts for spinner bonus & mods
-@@ -979,6 +1504,10 @@ void RoomScreen::on_match_score_updated(PacketReader &packet) {
+@@ -979,6 +1609,10 @@ void RoomScreen::on_match_score_updated(PacketReader &packet) {
      // our own score is always more recent here
      if(slot->player_id == BanchoState::get_uid()) return;
      set_slot_score(*slot, frame);
@@ -8420,7 +8525,7 @@ index f9aa6c9..e0b0472 100644
  
      bool is_scorev2 = packet.read<u8>();
      if(is_scorev2) {
-@@ -1021,13 +1550,39 @@ void RoomScreen::on_match_scores(PacketReader &packet) {
+@@ -1021,13 +1655,39 @@ void RoomScreen::on_match_scores(PacketReader &packet) {
  
          slot->total_score = (i32)total_score;
          slot->max_combo = max_combo;
@@ -8460,7 +8565,7 @@ index f9aa6c9..e0b0472 100644
          }
      }
  
-@@ -1051,7 +1606,12 @@ void RoomScreen::on_room_players_updated(PacketReader &packet) {
+@@ -1051,7 +1711,12 @@ void RoomScreen::on_room_players_updated(PacketReader &packet) {
  
  void RoomScreen::on_player_failed(i32 slot_id) {
      if(slot_id < 0 || slot_id >= BanchoState::room.slots.size()) return;
@@ -8474,7 +8579,7 @@ index f9aa6c9..e0b0472 100644
  }
  
  FinishedScore RoomScreen::get_approximate_score() {
-@@ -1061,6 +1621,8 @@ FinishedScore RoomScreen::get_approximate_score() {
+@@ -1061,6 +1726,8 @@ FinishedScore RoomScreen::get_approximate_score() {
      score.playerName = BanchoState::get_username();
  
      score.map = osu->getMapInterface()->getBeatmap();
@@ -8483,7 +8588,7 @@ index f9aa6c9..e0b0472 100644
  
      for(const auto &slot : BanchoState::room.slots) {
          if(slot.player_id != BanchoState::get_uid()) continue;
-@@ -1087,7 +1649,81 @@ FinishedScore RoomScreen::get_approximate_score() {
+@@ -1087,7 +1754,81 @@ FinishedScore RoomScreen::get_approximate_score() {
  // All players have finished.
  void RoomScreen::on_match_finished() {
      if(!BanchoState::is_playing_a_multi_map()) return;
@@ -8566,7 +8671,7 @@ index f9aa6c9..e0b0472 100644
  
      BanchoState::match_started = false;
      ui->getHUD()->updateScoringMetric();
-@@ -1107,6 +1743,8 @@ void RoomScreen::on_player_skip(i32 user_id) {
+@@ -1107,6 +1848,8 @@ void RoomScreen::on_player_skip(i32 user_id) {
  }
  
  void RoomScreen::on_match_aborted() {
@@ -8575,7 +8680,7 @@ index f9aa6c9..e0b0472 100644
      if(!BanchoState::is_playing_a_multi_map()) return;
      if(osu->isInPlayMode()) {
          osu->getMapInterface()->stop(true);
-@@ -1119,6 +1757,10 @@ void RoomScreen::on_match_aborted() {
+@@ -1119,6 +1862,10 @@ void RoomScreen::on_match_aborted() {
      RichPresence::onMultiplayerLobby();
  }
  
@@ -8586,7 +8691,7 @@ index f9aa6c9..e0b0472 100644
  void RoomScreen::onClientScoreChange(bool force) {
      if(!BanchoState::is_playing_a_multi_map()) return;
  
-@@ -1128,6 +1770,14 @@ void RoomScreen::onClientScoreChange(bool force) {
+@@ -1128,6 +1875,14 @@ void RoomScreen::onClientScoreChange(bool force) {
      auto &slots = BanchoState::room.slots;
      if(const auto own = Mc::ranges::find(slots, BanchoState::get_uid(), &Slot::player_id); own != slots.end()) {
          set_slot_score(*own, frame);
@@ -8601,7 +8706,7 @@ index f9aa6c9..e0b0472 100644
      }
  
      // Update at most once every 500ms, which is how often the server passes scores on
-@@ -1238,6 +1888,100 @@ void RoomScreen::onChangeWinConditionClicked() {
+@@ -1238,6 +1993,100 @@ void RoomScreen::onChangeWinConditionClicked() {
      this->contextMenu->setVisible(true);
  }
  
@@ -8702,7 +8807,7 @@ index f9aa6c9..e0b0472 100644
  void RoomScreen::onWinConditionSelected(std::string_view /*win_condition_str*/, int win_condition) {
      assert(win_condition >= 0 && win_condition <= 255);
  
-@@ -1269,6 +2013,8 @@ void RoomScreen::set_current_map(const DatabaseBeatmap *map) {
+@@ -1269,6 +2118,8 @@ void RoomScreen::set_current_map(const DatabaseBeatmap *map) {
          fmt::format("{:s} - {:s} [{:s}]", map->getArtistLatin(), map->getTitleLatin(), map->getDifficultyName());
      BanchoState::room.map_md5 = map->getMD5();
      BanchoState::room.map_id = map->getID();
@@ -8711,7 +8816,7 @@ index f9aa6c9..e0b0472 100644
  
      Packet packet;
      packet.id = OUTP_MATCH_CHANGE_SETTINGS;
-@@ -1276,6 +2022,7 @@ void RoomScreen::set_current_map(const DatabaseBeatmap *map) {
+@@ -1276,6 +2127,7 @@ void RoomScreen::set_current_map(const DatabaseBeatmap *map) {
      BANCHO::Net::send_packet(packet);
  
      this->on_map_change();
