@@ -7345,7 +7345,7 @@ index 366240168ff26c5abf9c821ae39e4684b70bfe86..f18aa8ad3c3aaf4a7b34e9bd68972421
          }
  
 diff --git a/src/App/Neomod/RoomScreen.cpp b/src/App/Neomod/RoomScreen.cpp
-index f9aa6c9..da58136 100644
+index f9aa6c9..3a3ef4e 100644
 --- a/src/App/Neomod/RoomScreen.cpp
 +++ b/src/App/Neomod/RoomScreen.cpp
 @@ -1,5 +1,7 @@
@@ -7673,7 +7673,7 @@ index f9aa6c9..da58136 100644
  void RoomScreen::tick() {
      UIScreen::tick();
  
-@@ -365,6 +565,56 @@ void RoomScreen::updateInput(CBaseUIEventCtx &c) {
+@@ -365,6 +565,69 @@ void RoomScreen::updateInput(CBaseUIEventCtx &c) {
  
      this->contextMenu->updateInput(c);
  
@@ -7715,7 +7715,20 @@ index f9aa6c9..da58136 100644
 +                if(!picked.map) {
 +                    ui->getNotificationOverlay()->addToast("No fresh similar map is available.", rgb(0x38D9C0));
 +                } else {
++                    // Match onSelectMapClicked() transition first so servers that require
++                    // clearing the active map before accepting a new pick always apply it.
++                    {
++                        Packet clearPkt;
++                        clearPkt.id = OUTP_MATCH_CHANGE_SETTINGS;
++                        BanchoState::room.map_id = -1;
++                        BanchoState::room.map_name = "";
++                        BanchoState::room.map_md5 = {};
++                        BanchoState::room.pack(clearPkt);
++                        BANCHO::Net::send_packet(clearPkt);
++                    }
++                    this->map_fetcher.clear();
 +                    this->set_current_map(picked.map);
++                    this->updateLayout(osu->getVirtScreenSize());
 +                    ui->getNotificationOverlay()->addToast(
 +                        fmt::format("Room similar ({}): {} [{}]", CoachHabits::mapStyleLabel(picked.matchedStyle),
 +                                    picked.map->getTitle(), picked.map->getDifficultyName()),
@@ -7730,7 +7743,7 @@ index f9aa6c9..da58136 100644
      UIScreen::updateInput(c);
  }
  
-@@ -424,12 +674,131 @@ CBaseUIContainer *RoomScreen::setVisible(bool visible) {
+@@ -424,12 +687,131 @@ CBaseUIContainer *RoomScreen::setVisible(bool visible) {
  void RoomScreen::updateSettingsLayout(vec2 newResolution) {
      const f32 button_padding = 10.f * Osu::getUIScale();
      const bool is_host = BanchoState::room.is_host();
@@ -7865,7 +7878,7 @@ index f9aa6c9..da58136 100644
  
      // buttons go right of their label and wrap below it when the panel is too narrow
      const auto add_buttons = [&](CBaseUILabel *label, std::initializer_list<UIButton *> buttons) {
-@@ -442,8 +811,8 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
+@@ -442,8 +824,8 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
          for(auto *button : buttons) {
              button->onResized();
              button->setSizeToContent(button_padding, button_padding);
@@ -7876,7 +7889,7 @@ index f9aa6c9..da58136 100644
                  row_y = settings_y;
                  row_height = button->getSize().y;
                  settings_y += row_height + button_padding / 2.f;
-@@ -456,6 +825,14 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
+@@ -456,6 +838,14 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
  
      // Room name (title)
      this->room_name->setText(BanchoState::room.name);
@@ -7891,7 +7904,7 @@ index f9aa6c9..da58136 100644
      this->room_name->setSizeToContent();
      ADD_ELEMENT(this->room_name);
      if(is_host) {
-@@ -463,38 +840,28 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
+@@ -463,38 +853,28 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
      }
  
      // Host name
@@ -7942,7 +7955,7 @@ index f9aa6c9..da58136 100644
      if(is_host) {
          this->change_win_condition_btn->setText(std::string{this->win_condition->getText()});
          this->change_win_condition_btn->setSizeToContent(button_padding, button_padding);
-@@ -529,37 +896,17 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
+@@ -529,37 +909,17 @@ void RoomScreen::updateSettingsLayout(vec2 newResolution) {
          ADD_ELEMENT(this->no_mods_selected);
      } else {
          this->mods->setMods(BanchoState::room.mods);
@@ -7985,7 +7998,7 @@ index f9aa6c9..da58136 100644
      this->settings->setScrollSizeToContent();
  }
  
-@@ -574,39 +921,150 @@ void RoomScreen::updateMapInfo() {
+@@ -574,39 +934,150 @@ void RoomScreen::updateMapInfo() {
      update(this->map_diff_info, InfoLabel::buildDiffInfoString());
  }
  
@@ -8157,7 +8170,7 @@ index f9aa6c9..da58136 100644
              Color color = Colors::WHITE;
              std::string username = user_info->name;
              if(slot.is_player_playing()) {
-@@ -616,6 +1074,9 @@ void RoomScreen::updateLayout(vec2 newResolution) {
+@@ -616,6 +1087,9 @@ void RoomScreen::updateLayout(vec2 newResolution) {
              } else if(slot.is_ready()) {
                  color = Colors::GREEN;
              }
@@ -8167,7 +8180,7 @@ index f9aa6c9..da58136 100644
  
              const f32 SLOT_HEIGHT = 40.f * dpiScale;
              auto avatar =
-@@ -650,6 +1111,13 @@ void RoomScreen::updateLayout(vec2 newResolution) {
+@@ -650,6 +1124,13 @@ void RoomScreen::updateLayout(vec2 newResolution) {
          others->setSizeToContent(0, 0);
          this->slotlist->container.addBaseUIElement(others);
      }
@@ -8181,7 +8194,7 @@ index f9aa6c9..da58136 100644
      this->slotlist->setScrollSizeToContent();
  }
  
-@@ -718,6 +1186,9 @@ void RoomScreen::showActivityOverlay() {
+@@ -718,6 +1199,9 @@ void RoomScreen::showActivityOverlay() {
  
  // Exit to the lobby (or to the main menu, without a server to be in a lobby of)
  void RoomScreen::ragequit(bool play_sound) {
@@ -8191,7 +8204,7 @@ index f9aa6c9..da58136 100644
      BanchoState::match_started = false;
      ui->getHUD()->updateScoringMetric();
  
-@@ -787,6 +1258,8 @@ void RoomScreen::on_map_change() {
+@@ -787,6 +1271,8 @@ void RoomScreen::on_map_change() {
  }
  
  void RoomScreen::on_room_joined(const Room &room) {
@@ -8200,7 +8213,7 @@ index f9aa6c9..da58136 100644
      BanchoState::room = room;
  
      // the host would otherwise rename the room the server made for the activity to what's in the textbox
-@@ -843,7 +1316,7 @@ void RoomScreen::onModsChanged() {
+@@ -843,7 +1329,7 @@ void RoomScreen::onModsChanged() {
      Replay::Mods mods = Replay::Mods::from_cvars();
      mods.flags &= ~(ModFlags::NoHP | ModFlags::FPoSu | ModFlags::NoPausing | ModFlags::RelaxInputs);
      mods.notelock_type = Replay::Mods{}.notelock_type;
@@ -8209,7 +8222,7 @@ index f9aa6c9..da58136 100644
          mods = Replay::Mods::from_legacy(mods.to_legacy());
      }
  
-@@ -858,7 +1331,14 @@ void RoomScreen::onModsChanged() {
+@@ -858,7 +1344,14 @@ void RoomScreen::onModsChanged() {
      Packet packet;
      packet.id = OUTP_MATCH_CHANGE_MODS;
      packet.write<LegacyFlags>(mods.to_legacy());
@@ -8225,7 +8238,7 @@ index f9aa6c9..da58136 100644
      BANCHO::Net::send_packet(packet);
  
      // Don't wait on server response to update UI (that also takes back what the room has no room for)
-@@ -886,6 +1366,13 @@ void RoomScreen::on_room_updated(const Room &room) {
+@@ -886,6 +1379,13 @@ void RoomScreen::on_room_updated(const Room &room) {
      bool was_host = BanchoState::room.is_host();
      bool map_changed = BanchoState::room.map_md5 != room.map_md5;
      BanchoState::room = room;
@@ -8239,7 +8252,7 @@ index f9aa6c9..da58136 100644
  
      Slot *player_slot = nullptr;
      for(auto &slot : BanchoState::room.slots) {
-@@ -925,7 +1412,22 @@ void RoomScreen::on_room_updated(const Room &room) {
+@@ -925,7 +1425,22 @@ void RoomScreen::on_room_updated(const Room &room) {
  }
  
  void RoomScreen::on_match_started(const Room &room) {
@@ -8262,7 +8275,7 @@ index f9aa6c9..da58136 100644
      if(osu->getMapInterface()->getBeatmap() == nullptr) {
          debugLog("We received MATCH_STARTED without being ready, wtf!");
          return;
-@@ -950,6 +1452,13 @@ void RoomScreen::on_match_started(const Room &room) {
+@@ -950,6 +1465,13 @@ void RoomScreen::on_match_started(const Room &room) {
  
  namespace {
  void set_slot_score(Slot &slot, const ScoreFrame &frame) {
@@ -8276,7 +8289,7 @@ index f9aa6c9..da58136 100644
      slot.last_update_tms = frame.time;
      slot.num300 = frame.num300;
      slot.num100 = frame.num100;
-@@ -962,6 +1471,7 @@ void set_slot_score(Slot &slot, const ScoreFrame &frame) {
+@@ -962,6 +1484,7 @@ void set_slot_score(Slot &slot, const ScoreFrame &frame) {
      slot.current_combo = frame.current_combo;
      slot.is_perfect = frame.is_perfect;
      slot.current_hp = frame.current_hp;
@@ -8284,7 +8297,7 @@ index f9aa6c9..da58136 100644
      slot.tag = frame.tag;
  
      // hit_score != total_score: total_score also accounts for spinner bonus & mods
-@@ -979,6 +1489,10 @@ void RoomScreen::on_match_score_updated(PacketReader &packet) {
+@@ -979,6 +1502,10 @@ void RoomScreen::on_match_score_updated(PacketReader &packet) {
      // our own score is always more recent here
      if(slot->player_id == BanchoState::get_uid()) return;
      set_slot_score(*slot, frame);
@@ -8295,7 +8308,7 @@ index f9aa6c9..da58136 100644
  
      bool is_scorev2 = packet.read<u8>();
      if(is_scorev2) {
-@@ -1021,13 +1535,39 @@ void RoomScreen::on_match_scores(PacketReader &packet) {
+@@ -1021,13 +1548,39 @@ void RoomScreen::on_match_scores(PacketReader &packet) {
  
          slot->total_score = (i32)total_score;
          slot->max_combo = max_combo;
@@ -8335,7 +8348,7 @@ index f9aa6c9..da58136 100644
          }
      }
  
-@@ -1051,7 +1591,12 @@ void RoomScreen::on_room_players_updated(PacketReader &packet) {
+@@ -1051,7 +1604,12 @@ void RoomScreen::on_room_players_updated(PacketReader &packet) {
  
  void RoomScreen::on_player_failed(i32 slot_id) {
      if(slot_id < 0 || slot_id >= BanchoState::room.slots.size()) return;
@@ -8349,7 +8362,7 @@ index f9aa6c9..da58136 100644
  }
  
  FinishedScore RoomScreen::get_approximate_score() {
-@@ -1061,6 +1606,8 @@ FinishedScore RoomScreen::get_approximate_score() {
+@@ -1061,6 +1619,8 @@ FinishedScore RoomScreen::get_approximate_score() {
      score.playerName = BanchoState::get_username();
  
      score.map = osu->getMapInterface()->getBeatmap();
@@ -8358,7 +8371,7 @@ index f9aa6c9..da58136 100644
  
      for(const auto &slot : BanchoState::room.slots) {
          if(slot.player_id != BanchoState::get_uid()) continue;
-@@ -1087,7 +1634,81 @@ FinishedScore RoomScreen::get_approximate_score() {
+@@ -1087,7 +1647,81 @@ FinishedScore RoomScreen::get_approximate_score() {
  // All players have finished.
  void RoomScreen::on_match_finished() {
      if(!BanchoState::is_playing_a_multi_map()) return;
@@ -8441,7 +8454,7 @@ index f9aa6c9..da58136 100644
  
      BanchoState::match_started = false;
      ui->getHUD()->updateScoringMetric();
-@@ -1107,6 +1728,8 @@ void RoomScreen::on_player_skip(i32 user_id) {
+@@ -1107,6 +1741,8 @@ void RoomScreen::on_player_skip(i32 user_id) {
  }
  
  void RoomScreen::on_match_aborted() {
@@ -8450,7 +8463,7 @@ index f9aa6c9..da58136 100644
      if(!BanchoState::is_playing_a_multi_map()) return;
      if(osu->isInPlayMode()) {
          osu->getMapInterface()->stop(true);
-@@ -1119,6 +1742,10 @@ void RoomScreen::on_match_aborted() {
+@@ -1119,6 +1755,10 @@ void RoomScreen::on_match_aborted() {
      RichPresence::onMultiplayerLobby();
  }
  
@@ -8461,7 +8474,7 @@ index f9aa6c9..da58136 100644
  void RoomScreen::onClientScoreChange(bool force) {
      if(!BanchoState::is_playing_a_multi_map()) return;
  
-@@ -1128,6 +1755,14 @@ void RoomScreen::onClientScoreChange(bool force) {
+@@ -1128,6 +1768,14 @@ void RoomScreen::onClientScoreChange(bool force) {
      auto &slots = BanchoState::room.slots;
      if(const auto own = Mc::ranges::find(slots, BanchoState::get_uid(), &Slot::player_id); own != slots.end()) {
          set_slot_score(*own, frame);
@@ -8476,7 +8489,7 @@ index f9aa6c9..da58136 100644
      }
  
      // Update at most once every 500ms, which is how often the server passes scores on
-@@ -1238,6 +1873,100 @@ void RoomScreen::onChangeWinConditionClicked() {
+@@ -1238,6 +1886,100 @@ void RoomScreen::onChangeWinConditionClicked() {
      this->contextMenu->setVisible(true);
  }
  
@@ -8577,14 +8590,23 @@ index f9aa6c9..da58136 100644
  void RoomScreen::onWinConditionSelected(std::string_view /*win_condition_str*/, int win_condition) {
      assert(win_condition >= 0 && win_condition <= 255);
  
-@@ -1269,6 +1998,7 @@ void RoomScreen::set_current_map(const DatabaseBeatmap *map) {
+@@ -1269,6 +2011,8 @@ void RoomScreen::set_current_map(const DatabaseBeatmap *map) {
          fmt::format("{:s} - {:s} [{:s}]", map->getArtistLatin(), map->getTitleLatin(), map->getDifficultyName());
      BanchoState::room.map_md5 = map->getMD5();
      BanchoState::room.map_id = map->getID();
 +    this->current_map_md5 = map->getMD5();
++    this->map_fetcher.clear();
  
      Packet packet;
      packet.id = OUTP_MATCH_CHANGE_SETTINGS;
+@@ -1276,6 +2020,7 @@ void RoomScreen::set_current_map(const DatabaseBeatmap *map) {
+     BANCHO::Net::send_packet(packet);
+ 
+     this->on_map_change();
++    this->updateLayout(osu->getVirtScreenSize());
+ }
+ 
+ void RoomScreen::onFreemodCheckboxChanged(CBaseUICheckbox *checkbox) {
 diff --git a/src/App/Neomod/RoomScreen.h b/src/App/Neomod/RoomScreen.h
 index f3981f8846b3e0bae8aa2df60c815c6a1820c3c2..d8f75c4c56e7a2c8fc9ed4d98d1d25f9cf03e857 100644
 --- a/src/App/Neomod/RoomScreen.h
