@@ -10165,7 +10165,7 @@ index 82a3c43..8f22fa6 100644
 +    bool is_self_score{false};
  };
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-index d6d1ea9..80f8d8d 100644
+index d6d1ea9..529419c 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
 +++ b/src/App/Neomod/SongBrowser/SongBrowser.cpp
 @@ -1,6 +1,8 @@
@@ -10735,14 +10735,14 @@ index d6d1ea9..80f8d8d 100644
      this->scoreBrowser->updateInput(c);
      this->topbarLeft->updateInput(c);
  
-+    // When browsing Song Select from a multiplayer room, moving the mouse onto the
-+    // scoreboard smoothly scrolls the carousel back to the currently selected map.
++    // Moving the mouse onto the scoreboard smoothly scrolls the carousel back
++    // to the currently selected map (in both normal and multiplayer Song Select).
 +    static bool s_wasOverScoreboard = false;
 +    const bool overScoreboard = this->scoreBrowser && this->scoreBrowser->isVisible() &&
 +                                (this->scoreBrowser->isMouseInside() ||
 +                                 (this->personalBestButton && this->personalBestButton->isVisible() &&
 +                                  this->personalBestButton->isMouseInside()));
-+    if(BanchoState::is_in_a_multi_room() && overScoreboard && !s_wasOverScoreboard && !this->bSongButtonsNeedSorting) {
++    if(overScoreboard && !s_wasOverScoreboard && !this->bSongButtonsNeedSorting) {
 +        this->scrollToBestButton(true);
 +    }
 +    s_wasOverScoreboard = overScoreboard;
