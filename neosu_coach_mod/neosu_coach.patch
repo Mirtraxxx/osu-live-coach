@@ -7345,7 +7345,7 @@ index 366240168ff26c5abf9c821ae39e4684b70bfe86..f18aa8ad3c3aaf4a7b34e9bd68972421
          }
  
 diff --git a/src/App/Neomod/RoomScreen.cpp b/src/App/Neomod/RoomScreen.cpp
-index f9aa6c9..08b9192 100644
+index f9aa6c9..da58136 100644
 --- a/src/App/Neomod/RoomScreen.cpp
 +++ b/src/App/Neomod/RoomScreen.cpp
 @@ -1,5 +1,7 @@
@@ -7612,26 +7612,26 @@ index f9aa6c9..08b9192 100644
 +        loungeRect(left,l.panel+38*u,28*u,1.5f*u,Plum::pink,u*.75f);
 +    }
 +    if(!roomSettingsOpen) {
-+        const float left = l.x(1), top = l.content+(room.is_host()? 40 : 0)*u+(float)settings->getRelPosY();
++        const float left = l.x(1), top = l.content+(room.is_host()? 32 : 0)*u+(float)settings->getRelPosY();
 +        g->pushClipRect(McRect(l.x(1),l.content,l.width,l.height));
-+        artwork(left,top,l.width,88*u);
++        artwork(left,top,l.width,74*u);
 +        const auto line = [&](std::string_view text,float dy,float height,Color color) {
 +            drawCell(semi(),text,left+10*u,top+dy*u,l.width-20*u,height*u,color);
 +        };
-+        line(title,20,13,Colors::WHITE);
++        line(title,16,12.5f,Colors::WHITE);
 +        if(!ready_btn->is_loading) {
-+            line(map_song_info->getText(),45,10,Plum::open);
-+            line(map_diff_info->getText(),66,10,Colors::WHITE);
-+        } else if(!room.map_name.empty()) line(room.map_name,48,11,Colors::WHITE);
++            line(map_song_info->getText(),38,9.5f,Plum::open);
++            line(map_diff_info->getText(),57,9.5f,Colors::WHITE);
++        } else if(!room.map_name.empty()) line(room.map_name,40,10.5f,Colors::WHITE);
 +
 +        // Host-only "Find similar map" coach panel (Auto / Jump / Stream / Tech), synced with Song Select.
 +        if(room.is_host()) {
-+            const float boxY = l.content + 272.f * u + (float)settings->getRelPosY();
-+            const float boxH = 74.f * u;
-+            const float pad = 6.f * u;
++            const float boxY = l.content + 216.f * u + (float)settings->getRelPosY();
++            const float boxH = 62.f * u;
++            const float pad = 5.f * u;
 +            const float gap = 4.f * u;
 +            loungeRect(left, boxY, l.width, boxH, rgb(0x1A161D), 7.f * u);
-+            const float pillH = 26.f * u;
++            const float pillH = 22.f * u;
 +            const float pillW = (l.width - pad * 2.f - gap * 3.f) * 0.25f;
 +            const vec2 mp = mouse->getPos();
 +            static constexpr std::array<const char *, 4> kNames{"Auto", "Jump", "Stream", "Tech"};
@@ -7653,16 +7653,16 @@ index f9aa6c9..08b9192 100644
 +                    g->setColor(isJump ? rgb(0xFF66AB) : rgb(0x38D9C0));
 +                    g->fillRectf(px + 5.f * u, py + pillH - 2.f * u, pillW - 10.f * u, 2.f * u);
 +                }
-+                centered(semi(), kNames[i], px + pillW * 0.5f, py + pillH * 0.5f, pillW - 4.f * u, 11.f * u, fg);
++                centered(semi(), kNames[i], px + pillW * 0.5f, py + pillH * 0.5f, pillW - 4.f * u, 10.5f * u, fg);
 +            }
 +            const float btnX = left + pad;
-+            const float btnY = boxY + pad + pillH + 6.f * u;
++            const float btnY = boxY + pad + pillH + 4.f * u;
 +            const float btnW = l.width - pad * 2.f;
-+            const float btnH = 30.f * u;
++            const float btnH = 26.f * u;
 +            const bool btnHov = McRect(btnX, btnY, btnW, btnH).contains(mp);
 +            loungeRect(btnX, btnY, btnW, btnH, btnHov ? rgb(0x2EB3A5) : rgb(0x20857C), 6.f * u);
 +            const std::string label = fmt::format("Find similar map ({})", CoachHabits::mapStyleLabel(active));
-+            centered(bold(), label, btnX + btnW * 0.5f, btnY + btnH * 0.5f, btnW - 12.f * u, 11.5f * u,
++            centered(bold(), label, btnX + btnW * 0.5f, btnY + btnH * 0.5f, btnW - 12.f * u, 11.f * u,
 +                     rgb(0xF0FFFC));
 +        }
 +        g->popClipRect();
@@ -7686,10 +7686,10 @@ index f9aa6c9..08b9192 100644
 +        const Lazer::MultiplayerStyle::RoomLayout l(osu->getVirtScreenSize());
 +        const float u = l.u;
 +        const float left = l.x(1);
-+        const float boxY = l.content + 272.f * u + (float)this->settings->getRelPosY();
-+        const float pad = 6.f * u;
++        const float boxY = l.content + 216.f * u + (float)this->settings->getRelPosY();
++        const float pad = 5.f * u;
 +        const float gap = 4.f * u;
-+        const float pillH = 26.f * u;
++        const float pillH = 22.f * u;
 +        const float pillW = (l.width - pad * 2.f - gap * 3.f) * 0.25f;
 +        const vec2 mp = mouse->getPos();
 +        static constexpr std::array<CoachHabits::CoachMapStyle, 4> kStyles{
@@ -7703,7 +7703,7 @@ index f9aa6c9..08b9192 100644
 +                return;
 +            }
 +        }
-+        const McRect btnR(left + pad, boxY + pad + pillH + 6.f * u, l.width - pad * 2.f, 30.f * u);
++        const McRect btnR(left + pad, boxY + pad + pillH + 4.f * u, l.width - pad * 2.f, 26.f * u);
 +        if(btnR.contains(mp)) {
 +            DatabaseBeatmap *cur = const_cast<DatabaseBeatmap *>(osu->getMapInterface()->getBeatmap());
 +            if(!cur) {
@@ -7801,39 +7801,39 @@ index f9aa6c9..08b9192 100644
 +        roomSettingsOpen = false;
 +        roomSettingsButton->setVisible(false);
 +        {
-+            float row = 98;
++            float row = 80;
 +            if(is_host) {
-+                add(select_map_btn,0,30);
++                add(select_map_btn,0,26);
 +                tintButton(select_map_btn,Plum::action);
-+                add(online_maps_btn,138,32);
++                add(online_maps_btn,112,26);
 +                tintButton(online_maps_btn,Plum::background3);
-+                row = 180;
++                row = 144;
 +            }
 +            if(is_host || BanchoState::room.freemods) {
-+                add(select_mods_btn,row,32);
++                add(select_mods_btn,row,26);
 +                tintButton(select_mods_btn,Plum::action);
-+                row += 42;
++                row += 32;
 +            }
 +            if(BanchoState::room.mods != Replay::Mods{}) {
 +                mods->setMods(BanchoState::room.mods);
-+                add(mods,row,42);
++                add(mods,row,34);
 +            } else {
-+                no_mods_selected->setScale(11*u/no_mods_selected->getFont()->getHeight());
-+                add(no_mods_selected,row,30);
++                no_mods_selected->setScale(10.5f*u/no_mods_selected->getFont()->getHeight());
++                add(no_mods_selected,row,26);
 +            }
 +            if(is_host) {
-+                const float sy = 358.f;
-+                room_name_iptl->setScale(10.5f*u/std::max(1.f,(float)room_name_iptl->getFont()->getHeight()));
-+                add(room_name_iptl, sy, 18);
-+                add(room_name_ipt, sy + 20, 32);
++                const float sy = 286.f;
++                room_name_iptl->setScale(10.f*u/std::max(1.f,(float)room_name_iptl->getFont()->getHeight()));
++                add(room_name_iptl, sy, 16);
++                add(room_name_ipt, sy + 18, 28);
 +                const float halfW = (w - 6*u) * 0.5f;
-+                place(change_password_btn, 0, (sy + 60)*u, halfW, 30*u);
++                place(change_password_btn, 0, (sy + 52)*u, halfW, 26*u);
 +                settings->container.addBaseUIElement(change_password_btn);
 +                change_win_condition_btn->setText(std::string(win_condition->getText()));
-+                place(change_win_condition_btn, halfW + 6*u, (sy + 60)*u, halfW, 30*u);
++                place(change_win_condition_btn, halfW + 6*u, (sy + 52)*u, halfW, 26*u);
 +                settings->container.addBaseUIElement(change_win_condition_btn);
 +                freemod->setChecked(BanchoState::room.freemods);
-+                add(freemod, sy + 98, 28);
++                add(freemod, sy + 84, 24);
 +                tintButton(change_password_btn, Plum::action);
 +                tintButton(change_win_condition_btn, Plum::action);
 +            }
