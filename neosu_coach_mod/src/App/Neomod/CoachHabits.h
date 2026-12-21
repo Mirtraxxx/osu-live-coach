@@ -120,6 +120,12 @@ struct CoachPickResult {
 
 CoachMapStyleProfile analyzeMapPatternProfile(const std::vector<CoachPatternNote> &notes, float mostCommonBPM);
 const char *mapStyleLabel(CoachMapStyle style);
+inline CoachMapStyle &preferredSimilarStyleRef() {
+    static CoachMapStyle style{CoachMapStyle::AUTO};
+    return style;
+}
+inline CoachMapStyle getPreferredSimilarStyle() { return preferredSimilarStyleRef(); }
+inline void setPreferredSimilarStyle(CoachMapStyle style) { preferredSimilarStyleRef() = style; }
 CoachPickResult pickFreshSimilarMapWithStyle(DatabaseBeatmap *currentMap, const Replay::Mods &mods,
                                              SessionTracker &tracker, CoachMapStyle requestedStyle);
 
