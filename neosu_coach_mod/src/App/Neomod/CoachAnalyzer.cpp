@@ -442,6 +442,34 @@ std::pair<u32, u32> normalizeSmartSliceRange(u32 startMS, u32 endMS, u32 mapLeng
     return {normalizedStart, normalizedStart + minDurationMS};
 }
 
+std::pair<u32, u32> sliceWindowForMiss(u32 missMS, u32 currentStartMS, u32 currentEndMS, u32 mapLengthMS,
+                                       u32 minDurationMS, u32 leadInMS, u32 defaultWindowMS) {
+    if(mapLengthMS == 0) return {0u, 0u};
+    currentStartMS = Mc::min(currentStartMS, mapLengthMS);
+    currentEndMS = Mc::min(currentEndMS, mapLengthMS);
+    if(currentStartMS > currentEndMS) std::swap(currentStartMS, currentEndMS);
+    const u32 curSpan = currentEndMS - currentStartMS;
+    u32 width = 0;
+    if(curSpan >= mapLengthMS) {
+        width = Mc::min(defaultWindowMS, mapLengthMS);
+    } else {
+        width = Mc::clamp(curSpan, Mc::min(minDurationMS, mapLengthMS), mapLengthMS);
+    }
+    const u32 effectiveLeadIn = Mc::min(leadInMS, width / 2u);
+    const u32 clampedMiss = Mc::min(missMS, mapLengthMS);
+    const u32 maxStart = mapLengthMS - width;
+    const u32 start = clampedMiss > effectiveLeadIn ? Mc::min(clampedMiss - effectiveLeadIn, maxStart) : 0u;
+    return {start, start + width};
+}
+
+std::array<f32, 3> sliceSpeedPresetsForClockRate(f32 clockRate) {
+    const f32 validRate = (std::isfinite(clockRate) && clockRate >= 0.05f) ? clockRate : 1.0f;
+    const f32 base = Mc::clamp(std::round(validRate * 20.0f) / 20.0f, 0.50f, 2.00f);
+    return {Mc::clamp(std::round((base - 0.10f) * 100.0f) / 100.0f, 0.50f, 2.00f),
+            Mc::clamp(std::round((base - 0.05f) * 100.0f) / 100.0f, 0.50f, 2.00f),
+            base};
+}
+
 CoachReport analyzeReplay(const FinishedScore &score, const DatabaseBeatmap *map) {
     return analyzeReplayDetailed(score, map, nullptr);
 }

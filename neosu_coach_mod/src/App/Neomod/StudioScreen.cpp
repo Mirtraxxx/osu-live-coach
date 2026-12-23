@@ -1341,6 +1341,7 @@ class StudioScreen::TimelineElement final : public CBaseUIElement {
             this->owner->sliceEndMS = newOut;
             this->owner->currentTimeMS = (f64)this->owner->sliceStartMS;
             this->owner->syncStudioMusic(true);
+            this->owner->updateFullMapButton();
             return;
         }
 
@@ -1360,6 +1361,9 @@ class StudioScreen::TimelineElement final : public CBaseUIElement {
             this->owner->currentTimeMS = (f64)ms;
         }
         this->owner->syncStudioMusic(true);
+        if(this->dragMode == DragMode::SLICE_IN || this->dragMode == DragMode::SLICE_OUT) {
+            this->owner->updateFullMapButton();
+        }
     }
 
     StudioScreen *owner{nullptr};
@@ -1490,6 +1494,14 @@ StudioScreen::StudioScreen() : ScreenBackable() {
     });
     this->addBaseUIElement(this->playSliceBtn);
 
+    this->fullMapSliceBtn = new FlatButton("Full Map");
+    this->fullMapSliceBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, COL_TEXT, 6.f, 0.94f);
+    this->fullMapSliceBtn->setClickCallback([this] {
+        soundEngine->play(osu->getSkin()->s_click_button);
+        this->setFullMapSlice();
+    });
+    this->addBaseUIElement(this->fullMapSliceBtn);
+
     this->sliceWorstChokeBtn = new FlatButton("Worst Choke");
     this->sliceWorstChokeBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, COL_TEXT, 6.f, 0.94f);
     this->sliceWorstChokeBtn->setClickCallback([this] {
@@ -1513,14 +1525,11 @@ StudioScreen::StudioScreen() : ScreenBackable() {
         this->addBaseUIElement(btn);
     }
 
-    const std::array<const char *, 3> sliceSpeedLabels{"0.90x", "0.95x", "1.00x"};
-    const std::array<f32, 3> sliceSpeedValues{0.90f, 0.95f, 1.00f};
     for(size_t i = 0; i < this->sliceSpeedPresetBtns.size(); ++i) {
-        auto *btn = new FlatButton(sliceSpeedLabels[i]);
-        const f32 speed = sliceSpeedValues[i];
-        btn->setClickCallback([this, speed] {
+        auto *btn = new FlatButton(fmt::format("{:.2f}x", this->sliceSpeedPresetValues[i]));
+        btn->setClickCallback([this, i] {
             soundEngine->play(osu->getSkin()->s_click_button);
-            this->setSliceSpeedPreset(speed);
+            this->setSliceSpeedPreset(this->sliceSpeedPresetValues[i]);
         });
         this->sliceSpeedPresetBtns[i] = btn;
         this->addBaseUIElement(btn);
@@ -1856,8 +1865,15 @@ void StudioScreen::openForScore(const FinishedScore &newScore,
     if(this->sliceEndMS < this->sliceStartMS + 1000u) {
         this->sliceEndMS = Mc::min(this->totalLengthMS, this->sliceStartMS + 1000u);
     }
+    this->updateFullMapButton();
 
-    this->sliceSpeed = 0.90f;
+    this->sliceSpeedPresetValues = CoachAnalyzer::sliceSpeedPresetsForClockRate(this->clockRate);
+    for(size_t i = 0; i < this->sliceSpeedPresetBtns.size(); ++i) {
+        if(this->sliceSpeedPresetBtns[i] != nullptr) {
+            this->sliceSpeedPresetBtns[i]->setText(fmt::format("{:.2f}x", this->sliceSpeedPresetValues[i]));
+        }
+    }
+    this->sliceSpeed = this->sliceSpeedPresetValues[0];
     this->sliceLoop = true;
     this->sliceSpeedSlider->setValue(this->sliceSpeed, false, false);
     this->updateSliceSpeedPresetButtons();
@@ -2228,21 +2244,25 @@ void StudioScreen::jumpToMiss(bool next) {
         for(const auto &m : this->misses) {
             if(m.clickTimeMS > cur + 150) {
                 this->currentTimeMS = (f64)Mc::max(0, m.clickTimeMS);
+                this->moveSliceToMiss(static_cast<u32>(Mc::max(0, m.clickTimeMS)));
                 this->syncStudioMusic(true);
                 return;
             }
         }
         this->currentTimeMS = (f64)Mc::max(0, this->misses.front().clickTimeMS);
+        this->moveSliceToMiss(static_cast<u32>(Mc::max(0, this->misses.front().clickTimeMS)));
         this->syncStudioMusic(true);
     } else {
         for(auto it = this->misses.rbegin(); it != this->misses.rend(); ++it) {
             if(it->clickTimeMS < cur - 150) {
                 this->currentTimeMS = (f64)Mc::max(0, it->clickTimeMS);
+                this->moveSliceToMiss(static_cast<u32>(Mc::max(0, it->clickTimeMS)));
                 this->syncStudioMusic(true);
                 return;
             }
         }
         this->currentTimeMS = (f64)Mc::max(0, this->misses.back().clickTimeMS);
+        this->moveSliceToMiss(static_cast<u32>(Mc::max(0, this->misses.back().clickTimeMS)));
         this->syncStudioMusic(true);
     }
 }
@@ -2256,26 +2276,56 @@ void StudioScreen::jumpToMissCategory(CoachMissKind kind) {
         if(firstMatch == nullptr) firstMatch = &m;
         if(m.clickTimeMS > cur + 150) {
             this->currentTimeMS = (f64)Mc::max(0, m.clickTimeMS);
+            this->moveSliceToMiss(static_cast<u32>(Mc::max(0, m.clickTimeMS)));
             this->syncStudioMusic(true);
             return;
         }
     }
     if(firstMatch != nullptr) {
         this->currentTimeMS = (f64)Mc::max(0, firstMatch->clickTimeMS);
+        this->moveSliceToMiss(static_cast<u32>(Mc::max(0, firstMatch->clickTimeMS)));
         this->syncStudioMusic(true);
     }
 }
 
 void StudioScreen::setSmartSliceRange(u32 startMS, u32 endMS) {
-    u32 mapLengthMS = this->beatmap != nullptr ? this->beatmap->getLengthMS() : this->totalLengthMS;
-    if(mapLengthMS == 0) mapLengthMS = this->totalLengthMS;
-    const auto range = CoachAnalyzer::normalizeSmartSliceRange(startMS, endMS, mapLengthMS);
+    const auto range = CoachAnalyzer::normalizeSmartSliceRange(startMS, endMS, this->getEffectiveSliceMapLengthMS());
     this->sliceStartMS = range.first;
     this->sliceEndMS = range.second;
     this->currentTimeMS = static_cast<f64>(this->sliceStartMS);
     this->isPlaying = false;
     this->updatePlayPauseLabel();
     this->syncStudioMusic(true);
+    this->updateFullMapButton();
+}
+
+u32 StudioScreen::getEffectiveSliceMapLengthMS() const {
+    u32 mapLengthMS = this->beatmap != nullptr ? this->beatmap->getLengthMS() : this->totalLengthMS;
+    if(mapLengthMS == 0) mapLengthMS = this->totalLengthMS;
+    return mapLengthMS;
+}
+
+void StudioScreen::moveSliceToMiss(u32 targetMS) {
+    const auto range = CoachAnalyzer::sliceWindowForMiss(
+        targetMS, this->sliceStartMS, this->sliceEndMS, this->getEffectiveSliceMapLengthMS());
+    this->sliceStartMS = range.first;
+    this->sliceEndMS = range.second;
+    this->updateFullMapButton();
+}
+
+void StudioScreen::setFullMapSlice() {
+    this->setSmartSliceRange(0u, this->getEffectiveSliceMapLengthMS());
+}
+
+void StudioScreen::updateFullMapButton() {
+    if(this->fullMapSliceBtn == nullptr) return;
+    const u32 mapLengthMS = this->getEffectiveSliceMapLengthMS();
+    const bool active = (mapLengthMS > 0u && this->sliceStartMS == 0u && this->sliceEndMS >= mapLengthMS);
+    if(active) {
+        this->fullMapSliceBtn->setStyle(COL_GREEN_BTN, COL_GREEN, COL_GREEN_DARK, 6.f, 1.00f);
+    } else {
+        this->fullMapSliceBtn->setStyle(COL_BTN_BG, COL_BTN_BORDER, COL_TEXT, 6.f, 0.94f);
+    }
 }
 
 void StudioScreen::setSliceSpeedPreset(f32 speed) {
@@ -2285,10 +2335,9 @@ void StudioScreen::setSliceSpeedPreset(f32 speed) {
 }
 
 void StudioScreen::updateSliceSpeedPresetButtons() {
-    const std::array<f32, 3> speeds{0.90f, 0.95f, 1.00f};
     for(size_t i = 0; i < this->sliceSpeedPresetBtns.size(); ++i) {
         if(this->sliceSpeedPresetBtns[i] == nullptr) continue;
-        const bool active = std::abs(this->sliceSpeed - speeds[i]) < 0.001f;
+        const bool active = std::abs(this->sliceSpeed - this->sliceSpeedPresetValues[i]) < 0.001f;
         this->sliceSpeedPresetBtns[i]->setStyle(active ? COL_GREEN_BTN : COL_BTN_BG,
                                                 active ? COL_GREEN : COL_BTN_BORDER,
                                                 active ? COL_GREEN_DARK : COL_TEXT, 6.f, active ? 1.00f : 0.94f);
@@ -2699,12 +2748,17 @@ void StudioScreen::updateLayout() {
     this->timeline->setRelPos(leftX + trPad, tlY);
     this->timeline->setSize(leftW - trPad * 2.f, tlH);
 
-    // Transport Row 3: Slice range pill + Speed slider + Loop + Play Slice button
+    // Transport Row 3: Slice range pill + Full Map + Speed slider + Loop + Play Slice button
     const f32 row3Y = tlY + tlH + trRowGap;
     const f32 row3H = 38.f * s;
     const f32 pillH = 34.f * s;
-    const f32 slicePillW = Mc::min(210.f * s, (leftW - trPad * 2.f) * 0.30f);
+    const f32 slicePillW = Mc::min(200.f * s, (leftW - trPad * 2.f) * 0.26f);
     this->slicePillRect = McRect{leftX + trPad, row3Y + (row3H - pillH) * 0.5f, slicePillW, pillH};
+
+    const f32 fullMapW = 86.f * s;
+    const f32 fullMapX = this->slicePillRect.getMaxX() + 8.f * s;
+    this->fullMapSliceBtn->setRelPos(fullMapX, this->slicePillRect.getY());
+    this->fullMapSliceBtn->setSize(fullMapW, pillH);
 
     const f32 playSliceW = 128.f * s;
     this->playSliceBtn->setRelPos(leftX + leftW - trPad - playSliceW, row3Y);
@@ -2718,7 +2772,8 @@ void StudioScreen::updateLayout() {
 
     const f32 speedLblW = 54.f * s;
     const f32 speedValW = 52.f * s;
-    const f32 speedAreaX = leftX + trPad + slicePillW + 10.f * s;
+    const f32 speedAreaX = fullMapX + fullMapW + 10.f * s;
+    this->sliceSpeedLabelRect = McRect{speedAreaX, row3Y, speedLblW, row3H};
     const f32 sliderX = speedAreaX + speedLblW;
     const f32 sliderW = Mc::max(64.f * s, loopX - 8.f * s - speedValW - sliderX);
     const f32 sliderH = 34.f * s;
@@ -3050,8 +3105,8 @@ void StudioScreen::draw() {
         // Speed label & bold live readout
         const f32 r3Baseline =
             this->slicePillRect.getY() + (this->slicePillRect.getHeight() + smallFont->getHeight() * 0.92f) * 0.5f - 1.f;
-        drawTextFit(smallFont, "Speed:", this->slicePillRect.getMaxX() + 10.f * s, r3Baseline, 50.f * s, COL_MUTED,
-                    0.92f, false);
+        drawTextFit(smallFont, "Speed:", this->sliceSpeedLabelRect.getX(), r3Baseline,
+                    this->sliceSpeedLabelRect.getWidth(), COL_MUTED, 0.92f, false);
         McFont *valFont = boldFont ? boldFont : smallFont;
         const f32 valScale = boldFont ? 0.54f : 0.96f;
         const f32 valBaseline =

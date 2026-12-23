@@ -163,6 +163,10 @@ namespace CoachAnalyzer {
 [[nodiscard]] std::optional<size_t> pickLongestKiaiSection(const std::vector<CoachKiaiSection> &sections);
 [[nodiscard]] std::pair<u32, u32> normalizeSmartSliceRange(u32 startMS, u32 endMS, u32 mapLengthMS,
                                                            u32 minDurationMS = 2000);
+[[nodiscard]] std::pair<u32, u32> sliceWindowForMiss(u32 missMS, u32 currentStartMS, u32 currentEndMS,
+                                                     u32 mapLengthMS, u32 minDurationMS = 2000,
+                                                     u32 leadInMS = 3000, u32 defaultWindowMS = 20000);
+[[nodiscard]] std::array<f32, 3> sliceSpeedPresetsForClockRate(f32 clockRate);
 [[nodiscard]] CoachReport analyzeReplay(const FinishedScore &score, const DatabaseBeatmap *map);
 [[nodiscard]] CoachReport analyzeReplayDetailed(const FinishedScore &score, const DatabaseBeatmap *map,
                                                 std::vector<CoachMissDetail> *outMisses = nullptr);
