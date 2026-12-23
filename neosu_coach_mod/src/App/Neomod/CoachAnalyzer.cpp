@@ -462,6 +462,14 @@ std::pair<u32, u32> sliceWindowForMiss(u32 missMS, u32 currentStartMS, u32 curre
     return {start, start + width};
 }
 
+std::array<f32, 3> sliceSpeedPresetsForClockRate(f32 clockRate) {
+    const f32 validRate = (std::isfinite(clockRate) && clockRate >= 0.05f) ? clockRate : 1.0f;
+    const f32 base = Mc::clamp(std::round(validRate * 20.0f) / 20.0f, 0.50f, 2.00f);
+    return {Mc::clamp(std::round((base - 0.10f) * 100.0f) / 100.0f, 0.50f, 2.00f),
+            Mc::clamp(std::round((base - 0.05f) * 100.0f) / 100.0f, 0.50f, 2.00f),
+            base};
+}
+
 CoachReport analyzeReplay(const FinishedScore &score, const DatabaseBeatmap *map) {
     return analyzeReplayDetailed(score, map, nullptr);
 }

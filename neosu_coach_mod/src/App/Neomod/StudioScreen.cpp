@@ -1525,14 +1525,11 @@ StudioScreen::StudioScreen() : ScreenBackable() {
         this->addBaseUIElement(btn);
     }
 
-    const std::array<const char *, 3> sliceSpeedLabels{"0.90x", "0.95x", "1.00x"};
-    const std::array<f32, 3> sliceSpeedValues{0.90f, 0.95f, 1.00f};
     for(size_t i = 0; i < this->sliceSpeedPresetBtns.size(); ++i) {
-        auto *btn = new FlatButton(sliceSpeedLabels[i]);
-        const f32 speed = sliceSpeedValues[i];
-        btn->setClickCallback([this, speed] {
+        auto *btn = new FlatButton(fmt::format("{:.2f}x", this->sliceSpeedPresetValues[i]));
+        btn->setClickCallback([this, i] {
             soundEngine->play(osu->getSkin()->s_click_button);
-            this->setSliceSpeedPreset(speed);
+            this->setSliceSpeedPreset(this->sliceSpeedPresetValues[i]);
         });
         this->sliceSpeedPresetBtns[i] = btn;
         this->addBaseUIElement(btn);
@@ -1870,7 +1867,13 @@ void StudioScreen::openForScore(const FinishedScore &newScore,
     }
     this->updateFullMapButton();
 
-    this->sliceSpeed = 0.90f;
+    this->sliceSpeedPresetValues = CoachAnalyzer::sliceSpeedPresetsForClockRate(this->clockRate);
+    for(size_t i = 0; i < this->sliceSpeedPresetBtns.size(); ++i) {
+        if(this->sliceSpeedPresetBtns[i] != nullptr) {
+            this->sliceSpeedPresetBtns[i]->setText(fmt::format("{:.2f}x", this->sliceSpeedPresetValues[i]));
+        }
+    }
+    this->sliceSpeed = this->sliceSpeedPresetValues[0];
     this->sliceLoop = true;
     this->sliceSpeedSlider->setValue(this->sliceSpeed, false, false);
     this->updateSliceSpeedPresetButtons();
@@ -2332,10 +2335,9 @@ void StudioScreen::setSliceSpeedPreset(f32 speed) {
 }
 
 void StudioScreen::updateSliceSpeedPresetButtons() {
-    const std::array<f32, 3> speeds{0.90f, 0.95f, 1.00f};
     for(size_t i = 0; i < this->sliceSpeedPresetBtns.size(); ++i) {
         if(this->sliceSpeedPresetBtns[i] == nullptr) continue;
-        const bool active = std::abs(this->sliceSpeed - speeds[i]) < 0.001f;
+        const bool active = std::abs(this->sliceSpeed - this->sliceSpeedPresetValues[i]) < 0.001f;
         this->sliceSpeedPresetBtns[i]->setStyle(active ? COL_GREEN_BTN : COL_BTN_BG,
                                                 active ? COL_GREEN : COL_BTN_BORDER,
                                                 active ? COL_GREEN_DARK : COL_TEXT, 6.f, active ? 1.00f : 0.94f);

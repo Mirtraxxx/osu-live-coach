@@ -76,6 +76,7 @@ void CoachFeaturesTest::update() {
 void CoachFeaturesTest::runTests() {
     using CoachAnalyzer::extractKiaiSections;
     using CoachAnalyzer::normalizeSmartSliceRange;
+    using CoachAnalyzer::sliceSpeedPresetsForClockRate;
     using CoachAnalyzer::sliceWindowForMiss;
     using CoachAnalyzer::pickLongestKiaiSection;
 
@@ -324,6 +325,18 @@ void CoachFeaturesTest::runTests() {
                    "handles zero-length map safely");
         checkRange(normalizeSmartSliceRange(0, 120000, 120000), 0u, 120000u,
                    "Full Map range survives normalizeSmartSliceRange");
+
+        auto checkSpeeds = [&](f32 rate, f32 e0, f32 e1, f32 e2, const char *label) {
+            const auto s = sliceSpeedPresetsForClockRate(rate);
+            TEST_ASSERT(std::abs(s[0] - e0) < 0.001f && std::abs(s[1] - e1) < 0.001f && std::abs(s[2] - e2) < 0.001f,
+                        label);
+        };
+        checkSpeeds(1.00f, 0.90f, 0.95f, 1.00f, "NoMod defaults to 0.90x / 0.95x / 1.00x");
+        checkSpeeds(1.50f, 1.40f, 1.45f, 1.50f, "DT defaults to 1.40x / 1.45x / 1.50x");
+        checkSpeeds(0.75f, 0.65f, 0.70f, 0.75f, "HT adapts to 0.65x / 0.70x / 0.75x");
+        checkSpeeds(1.20f, 1.10f, 1.15f, 1.20f, "Custom 1.20x adapts to 1.10x / 1.15x / 1.20x");
+        checkSpeeds(0.50f, 0.50f, 0.50f, 0.50f, "Low clockRate clamps safely at 0.50x");
+        checkSpeeds(0.00f, 0.90f, 0.95f, 1.00f, "Invalid clockRate falls back to NoMod presets");
     }
 
     TEST_SECTION("Retry streak tracking");

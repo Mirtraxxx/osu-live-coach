@@ -233,6 +233,7 @@ class StudioScreen final : public ScreenBackable {
     FlatButton *sliceWorstChokeBtn{nullptr};
     std::array<FlatButton *, 4> sliceKiaiBtns{};
     std::array<FlatButton *, 3> sliceSpeedPresetBtns{};
+    std::array<f32, 3> sliceSpeedPresetValues{0.90f, 0.95f, 1.00f};
     CoachHabits::CoachMapStyle freshMapStyle{CoachHabits::CoachMapStyle::AUTO};
     std::array<FlatButton *, 4> freshStyleBtns{};
     FlatButton *freshSimilarMapBtn{nullptr};
