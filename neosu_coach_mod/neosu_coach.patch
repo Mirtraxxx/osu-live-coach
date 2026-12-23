@@ -1,6 +1,6 @@
 diff --git a/assets/shaders/VK_roundedshear_f.glsl b/assets/shaders/VK_roundedshear_f.glsl
 new file mode 100644
-index 0000000000000000000000000000000000000000..e460a939d564676d04aae5a93901f2bd97d38d44
+index 0000000..17d5025
 --- /dev/null
 +++ b/assets/shaders/VK_roundedshear_f.glsl
 @@ -0,0 +1,51 @@
@@ -58,7 +58,7 @@ index 0000000000000000000000000000000000000000..e460a939d564676d04aae5a93901f2bd
 \ No newline at end of file
 diff --git a/assets/shaders/VK_roundedshear_v.glsl b/assets/shaders/VK_roundedshear_v.glsl
 new file mode 100644
-index 0000000000000000000000000000000000000000..563aef1187973e8a23374f72910be24358ae277a
+index 0000000..609901c
 --- /dev/null
 +++ b/assets/shaders/VK_roundedshear_v.glsl
 @@ -0,0 +1,18 @@
@@ -82,7 +82,7 @@ index 0000000000000000000000000000000000000000..563aef1187973e8a23374f72910be243
 +}
 \ No newline at end of file
 diff --git a/src/App/AppRegistry.cpp b/src/App/AppRegistry.cpp
-index 0260a76042d773c6acf7dea8900211b011b7103c..2fad38e449fe85b852586e83622ffe573710cf37 100644
+index 0260a76..2fad38e 100644
 --- a/src/App/AppRegistry.cpp
 +++ b/src/App/AppRegistry.cpp
 @@ -15,12 +15,20 @@
@@ -128,7 +128,7 @@ index 0260a76042d773c6acf7dea8900211b011b7103c..2fad38e449fe85b852586e83622ffe57
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
 diff --git a/src/App/Neomod/AboutScreen.cpp b/src/App/Neomod/AboutScreen.cpp
-index 7fbf2c8..405c38f 100644
+index 7fbf2c8..e0dad3b 100644
 --- a/src/App/Neomod/AboutScreen.cpp
 +++ b/src/App/Neomod/AboutScreen.cpp
 @@ -1,5 +1,8 @@
@@ -174,10 +174,14 @@ index 7fbf2c8..405c38f 100644
  
              const int margin = 0;
              const int marginX = margin + 10;
-@@ -83,6 +104,34 @@ class ChangelogTitleLabel final : public CBaseUILabel {
+@@ -83,6 +104,38 @@ class ChangelogTitleLabel final : public CBaseUILabel {
          : CBaseUILabel(0, 0, 0, 0, "", std::string{text}) {
          if(text.empty()) return;
  
++        if(text.starts_with("DesgracadaoOsu! 0.0.8 beta")) {
++            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.0.8-beta";
++            return;
++        }
 +        if(text.starts_with("DesgracadaoOsu! 0.0.7 beta")) {
 +            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.0.7-beta";
 +            return;
@@ -209,7 +213,7 @@ index 7fbf2c8..405c38f 100644
          const auto [curVerStr, curVerNum] = parseVerFromText(text);
  
          // NOTE: PACKAGE_URL should point to https://github.com/neomodnet/neomod
-@@ -104,7 +153,7 @@ class ChangelogTitleLabel final : public CBaseUILabel {
+@@ -104,7 +157,7 @@ class ChangelogTitleLabel final : public CBaseUILabel {
      void draw() override {
          if(this->bVisible && this->isMouseInside() && !this->clickableURL.empty()) {
              // highlight if we have a clickable url
@@ -218,7 +222,7 @@ index 7fbf2c8..405c38f 100644
  
              const int marginY = 10;
              const int marginX = 10;
-@@ -131,6 +180,8 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
+@@ -131,6 +184,8 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
      const float dpiScale = Osu::getUIScale();
  
      for(CBaseUIButton *line : lines) {
@@ -227,7 +231,7 @@ index 7fbf2c8..405c38f 100644
          line->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
          line->setSizeToContent();
          line->setSizeY(line->getSize().y * 2.0f);
-@@ -143,6 +194,7 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
+@@ -143,6 +198,7 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
  
  AboutScreen::AboutScreen() : ScreenBackable() {
      this->setPos(-1, -1);
@@ -235,7 +239,7 @@ index 7fbf2c8..405c38f 100644
  
      // the pages themselves are filled in lazily, on first selection of their tab
      const auto makeTab = [this](Tab tab, const std::string &name, std::string text) {
-@@ -203,7 +255,6 @@ void AboutScreen::setActiveTab(Tab tab) {
+@@ -203,7 +259,6 @@ void AboutScreen::setActiveTab(Tab tab) {
  
      for(size_t i = 0; i < NUM_TABS; i++) {
          const bool active = (i == static_cast<size_t>(tab));
@@ -243,7 +247,7 @@ index 7fbf2c8..405c38f 100644
          this->tabs[i].view->setVisible(active);
      }
  }
-@@ -304,13 +355,17 @@ void AboutScreen::updateLayout() {
+@@ -304,13 +359,17 @@ void AboutScreen::updateLayout() {
      const float dpiScale = Osu::getUIScale();
      const float margin = TAB_MARGIN * dpiScale;
      const float stripHeight = TAB_HEIGHT * dpiScale;
@@ -262,7 +266,7 @@ index 7fbf2c8..405c38f 100644
          page.button->onResized();  // HACKHACK: framework, setWidthToContent() does not update string metrics
          page.button->setWidthToContent(static_cast<int>(20 * dpiScale));
          tabWidth = Mc::max(tabWidth, page.button->getSize().x);
-@@ -318,9 +373,16 @@ void AboutScreen::updateLayout() {
+@@ -318,9 +377,16 @@ void AboutScreen::updateLayout() {
      tabWidth = Mc::min(tabWidth, (this->getSize().x - 2 * margin) / static_cast<f32>(NUM_TABS));
  
      for(size_t i = 0; i < NUM_TABS; i++) {
@@ -281,7 +285,7 @@ index 7fbf2c8..405c38f 100644
  
          // the pages start below the strip, so scrolled content gets clipped by it instead of
          // drawn underneath it
-@@ -342,13 +404,27 @@ void AboutScreen::layoutTab(Tab tab) {
+@@ -342,13 +408,27 @@ void AboutScreen::layoutTab(Tab tab) {
  
      float yCounter = 20 * dpiScale;
  
@@ -309,12 +313,23 @@ index 7fbf2c8..405c38f 100644
              changelog.title->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
              changelog.title->setSizeToContent();
  
-@@ -395,6 +471,90 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
+@@ -395,6 +475,101 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
  void AboutScreen::buildChangelog() {
      std::vector<CHANGELOG> changelogs;
  
++    CHANGELOG desgracadao_0_0_8_beta;
++    desgracadao_0_0_8_beta.title = "DesgracadaoOsu! 0.0.8 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_0_8_beta.changes = {
++        "- Cleaned up Lazer scoreboard mod tags: omitted redundant 1.5x/0.75x speed labels on DT/NC/HT/DC plays and fit 5+ mods cleanly.",
++        "- Locked Song Select sort order when switching grouping categories (Recently Played, Collections, By Difficulty, etc.).",
++        "- Added custom Speed/BPM multiplier presets to Mod Select (save up to 12 presets across sessions).",
++        "- Improved Studio practice slices: jumping to a miss shifts the slice onto it, added a Full Map button, and DT replays default to 1.40x with DT-friendly speed presets.",
++        "- Added Similar map buttons in Song Select and Multiplayer, Save to collection in Multiplayer rooms, scoreboard hover scroll-back to the selected map, and Lazer Multiplayer/visual polish.",
++    };
++    changelogs.push_back(std::move(desgracadao_0_0_8_beta));
++
 +    CHANGELOG desgracadao_0_0_7_beta;
-+    desgracadao_0_0_7_beta.title = "DesgracadaoOsu! 0.0.7 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_0_7_beta.title = "DesgracadaoOsu! 0.0.7 beta (2026-12-20)";
 +    desgracadao_0_0_7_beta.changes = {
 +        "- Redesigned Lazer Multiplayer Lounge and Room screens to match official osu!lazer (Plum palette, rounded cards, search and filters, collapsible #lobby chat, 3-column Room layout with embedded real chat).",
 +        "- Added toggleable host Room settings (rounded Room name input, Change password, Win condition, pink Freemod switch) and proportional 1080p/720p scaling.",
@@ -401,7 +416,7 @@ index 7fbf2c8..405c38f 100644
      v45_04.title = "45.04 (" CHANGELOG_TIMESTAMP ")";
      v45_04.changes = {
 diff --git a/src/App/Neomod/Bancho.cpp b/src/App/Neomod/Bancho.cpp
-index 0e0d422a68e191dcec0e79578a2a4176669745d4..6384b6ba8d44d13137ab4224affa693fb8256e33 100644
+index 0e0d422..6384b6b 100644
 --- a/src/App/Neomod/Bancho.cpp
 +++ b/src/App/Neomod/Bancho.cpp
 @@ -11,6 +11,7 @@
@@ -602,7 +617,7 @@ index 0e0d422a68e191dcec0e79578a2a4176669745d4..6384b6ba8d44d13137ab4224affa693f
      } else if(BanchoState::score_submission_policy == ServerPolicy::NO_PREFERENCE) {
          return cv::submit_scores.getBool();
 diff --git a/src/App/Neomod/Bancho.h b/src/App/Neomod/Bancho.h
-index fdf9f742da84b8d20ceb6ccbd26f183e3c828e48..110709ceb92cd3144214fd5d88ff53dd328c0e56 100644
+index fdf9f74..110709c 100644
 --- a/src/App/Neomod/Bancho.h
 +++ b/src/App/Neomod/Bancho.h
 @@ -16,7 +16,7 @@ enum class ServerPolicy : uint8_t {
@@ -643,7 +658,7 @@ index fdf9f742da84b8d20ceb6ccbd26f183e3c828e48..110709ceb92cd3144214fd5d88ff53dd
  
      // headless/offline testing: fake a logged-in session with NO server and NO network I/O,
 diff --git a/src/App/Neomod/BanchoLeaderboard.cpp b/src/App/Neomod/BanchoLeaderboard.cpp
-index 1e72e7d531193781e3d91acb48288cb85c88f3c0..a9541be0abd7afa2ce6d42b8b4fe194334fc0d0a 100644
+index 1e72e7d..a9541be 100644
 --- a/src/App/Neomod/BanchoLeaderboard.cpp
 +++ b/src/App/Neomod/BanchoLeaderboard.cpp
 @@ -79,10 +79,8 @@ std::optional<FinishedScore> parse_score(std::string_view score_line, i32 *rank
@@ -701,7 +716,7 @@ index 1e72e7d531193781e3d91acb48288cb85c88f3c0..a9541be0abd7afa2ce6d42b8b4fe1943
      std::string url = "osu." + BanchoState::endpoint;
      url.append("/web/osu-osz2-getscores.php?m=0&s=0&vv=4&a=0");
 diff --git a/src/App/Neomod/BanchoLeaderboard.h b/src/App/Neomod/BanchoLeaderboard.h
-index ccd28e429ee621a1222fc5c1ec9c6657781371b3..13d522ac40264e3b98ab44d6c6ab6f76a1704992 100644
+index ccd28e4..13d522a 100644
 --- a/src/App/Neomod/BanchoLeaderboard.h
 +++ b/src/App/Neomod/BanchoLeaderboard.h
 @@ -1,8 +1,11 @@
@@ -725,7 +740,7 @@ index ccd28e429ee621a1222fc5c1ec9c6657781371b3..13d522ac40264e3b98ab44d6c6ab6f76
  void fetch_online_scores(const DatabaseBeatmap *beatmap);
  }  // namespace BANCHO::Leaderboard
 diff --git a/src/App/Neomod/BanchoNetworking.cpp b/src/App/Neomod/BanchoNetworking.cpp
-index 9cfc405825c378c0ac25e9cd5faa8f23905da964..48c4e886159c5784199ed85b37ebefd00f4cdd28 100644
+index 9cfc405..48c4e88 100644
 --- a/src/App/Neomod/BanchoNetworking.cpp
 +++ b/src/App/Neomod/BanchoNetworking.cpp
 @@ -6,6 +6,7 @@
@@ -1131,7 +1146,7 @@ index 9cfc405825c378c0ac25e9cd5faa8f23905da964..48c4e886159c5784199ed85b37ebefd0
      BANCHO::Net::attempt_logging_in();
  }
 diff --git a/src/App/Neomod/BanchoNetworking.h b/src/App/Neomod/BanchoNetworking.h
-index 2887848e1a9265b7a96b4a1615a80f277c9a82cb..30f9a0e24aef844777e1d9e2052495c6c1441063 100644
+index 2887848..30f9a0e 100644
 --- a/src/App/Neomod/BanchoNetworking.h
 +++ b/src/App/Neomod/BanchoNetworking.h
 @@ -2,7 +2,9 @@
@@ -1168,7 +1183,7 @@ index 2887848e1a9265b7a96b4a1615a80f277c9a82cb..30f9a0e24aef844777e1d9e2052495c6
  void cleanup_networking();
  
 diff --git a/src/App/Neomod/BanchoProtocol.cpp b/src/App/Neomod/BanchoProtocol.cpp
-index f4a7e6addf771a9547c0c6c468745af30b63b0f3..badb29c996485b8a3d3f59fe3bf77b311f2f6bd0 100644
+index f4a7e6a..badb29c 100644
 --- a/src/App/Neomod/BanchoProtocol.cpp
 +++ b/src/App/Neomod/BanchoProtocol.cpp
 @@ -63,7 +63,7 @@ Room::Room(PacketReader &packet) {
@@ -1190,7 +1205,7 @@ index f4a7e6addf771a9547c0c6c468745af30b63b0f3..badb29c996485b8a3d3f59fe3bf77b31
              Packet blob;
              Replay::Mods::pack_and_write(blob, mods);
 diff --git a/src/App/Neomod/BanchoProtocol.h b/src/App/Neomod/BanchoProtocol.h
-index 201b12702de395f6dc2c7e44001a8584af3ce581..b5a14599ed3fa3a8f2f49eb34766d165f3be10ab 100644
+index 201b127..b5a1459 100644
 --- a/src/App/Neomod/BanchoProtocol.h
 +++ b/src/App/Neomod/BanchoProtocol.h
 @@ -173,7 +173,7 @@ enum MC_DEFINE_ENUM(IncomingPackets, uint8_t, INP_ENUM_VALS, IncomingPackets_to_
@@ -1220,7 +1235,7 @@ index 201b12702de395f6dc2c7e44001a8584af3ce581..b5a14599ed3fa3a8f2f49eb34766d165
      [[nodiscard]] inline bool is_locked() const { return (this->status & 0b00000010); }
  
 diff --git a/src/App/Neomod/BeatmapInstaller.cpp b/src/App/Neomod/BeatmapInstaller.cpp
-index 642c4f0445fe441a6aee8dea01fb780b69d865a5..1dcca11eda28ec65fc4575b36decfab50459d07d 100644
+index 642c4f0..1dcca11 100644
 --- a/src/App/Neomod/BeatmapInstaller.cpp
 +++ b/src/App/Neomod/BeatmapInstaller.cpp
 @@ -8,6 +8,7 @@
@@ -1452,7 +1467,7 @@ index 642c4f0445fe441a6aee8dea01fb780b69d865a5..1dcca11eda28ec65fc4575b36decfab5
                      e.diffs = std::move(x.diffs);
                      e.calculated = std::move(x.calculated);
 diff --git a/src/App/Neomod/BeatmapInstaller.h b/src/App/Neomod/BeatmapInstaller.h
-index 5d1e9faf5df8cdae40a97bcec49f82278e5f999f..ba4fcd218310adc52b3d16d320a69642c823279f 100644
+index 5d1e9fa..ba4fcd2 100644
 --- a/src/App/Neomod/BeatmapInstaller.h
 +++ b/src/App/Neomod/BeatmapInstaller.h
 @@ -7,6 +7,7 @@
@@ -1475,7 +1490,7 @@ index 5d1e9faf5df8cdae40a97bcec49f82278e5f999f..ba4fcd218310adc52b3d16d320a69642
      // same as resolve_and_extract_osz but reading from a path on disk instead of directly from memory
      static std::string read_and_extract_osz(std::string_view path);
 diff --git a/src/App/Neomod/BeatmapInterface.cpp b/src/App/Neomod/BeatmapInterface.cpp
-index e8ac795525eeefd5013abbb817d69d1d66ea8953..e141051d8e45fff99fe5851e4e304b6fdb8205c2 100644
+index e8ac795..e141051 100644
 --- a/src/App/Neomod/BeatmapInterface.cpp
 +++ b/src/App/Neomod/BeatmapInterface.cpp
 @@ -1,5 +1,7 @@
@@ -1924,7 +1939,7 @@ index e8ac795525eeefd5013abbb817d69d1d66ea8953..e141051d8e45fff99fe5851e4e304b6f
              // XXX: Save bancho_score_id after getting submission result
          }
 diff --git a/src/App/Neomod/BeatmapInterface.h b/src/App/Neomod/BeatmapInterface.h
-index 126038be8bc7cd453f009f7539118ca0b9b163de..bad451434b56f431affcb342450533c79f4e707a 100644
+index 126038b..bad4514 100644
 --- a/src/App/Neomod/BeatmapInterface.h
 +++ b/src/App/Neomod/BeatmapInterface.h
 @@ -155,6 +155,16 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
@@ -2597,8 +2612,26 @@ index 78712b0..5ad85ce 100644
      // the child/region checks are all within the chat panel, so they already imply the screen rect;
      // don't also require the screen's own bMouseInside, which the dispatcher does not set for a
      // clickthrough container that loses the top-most hover resolution to its own children
+diff --git a/src/App/Neomod/Chat.h b/src/App/Neomod/Chat.h
+index e9f7e4e..520b485 100644
+--- a/src/App/Neomod/Chat.h
++++ b/src/App/Neomod/Chat.h
+@@ -92,7 +92,13 @@ class Chat final : public UIScreen {
+     CBaseUIContainer *button_container;
+     CBaseUITextbox *input_box;
+ 
++    void toggleDashboard();
+     CBaseUIScrollView *user_list;
++    CBaseUITextbox *dashboardSearch;
++    CBaseUIButton *dashboardSort[2];
++    std::string dashboardQuery;
++    bool restoreChat = false;
++    void drawDashboard();
+ 
+     AnimFloat fAnimation;
+     bool user_wants_chat = false;
 diff --git a/src/App/Neomod/Collections.cpp b/src/App/Neomod/Collections.cpp
-index 121790565519a9725bcbf557cdb19b42491d4110..314348b14afae7376e5f8581cd791485ebf669fb 100644
+index 1217905..314348b 100644
 --- a/src/App/Neomod/Collections.cpp
 +++ b/src/App/Neomod/Collections.cpp
 @@ -26,6 +26,7 @@ std::vector<Collection> s_collections;
@@ -2610,7 +2643,7 @@ index 121790565519a9725bcbf557cdb19b42491d4110..314348b14afae7376e5f8581cd791485
  bool delete_collection(std::string_view collection_name) {
      if(collection_name.empty() || s_collections.empty()) return false;
 diff --git a/src/App/Neomod/Collections.h b/src/App/Neomod/Collections.h
-index bd2b4ce5160424f7cb8174ad822d018766ba95a6..eb4bbb9d70a6e79f7b758114362809f57064c63e 100644
+index bd2b4ce..eb4bbb9 100644
 --- a/src/App/Neomod/Collections.h
 +++ b/src/App/Neomod/Collections.h
 @@ -14,6 +14,7 @@ namespace Collections {
@@ -2622,7 +2655,7 @@ index bd2b4ce5160424f7cb8174ad822d018766ba95a6..eb4bbb9d70a6e79f7b758114362809f5
  [[nodiscard]] bool delete_collection(std::string_view collection_name);
  
 diff --git a/src/App/Neomod/Database.h b/src/App/Neomod/Database.h
-index 21f04e13262f592bfea884960b37231fb6c81874..7935c57170c5ddaf2fd410c1dfb5e87c19cd6131 100644
+index 21f04e1..7935c57 100644
 --- a/src/App/Neomod/Database.h
 +++ b/src/App/Neomod/Database.h
 @@ -90,6 +90,10 @@ struct OnlineLeaderboard {
@@ -2645,7 +2678,7 @@ index 21f04e13262f592bfea884960b37231fb6c81874..7935c57170c5ddaf2fd410c1dfb5e87c
  
      BeatmapDifficulty *getBeatmapDifficulty(const MD5Hash &md5hash) const;
 diff --git a/src/App/Neomod/DownloadHandle.h b/src/App/Neomod/DownloadHandle.h
-index ca1f92766fafc58ed68db39ae9fe186d3260b885..cbf339caccd7c20a0e0998a2d35f9349c9bbd9d4 100644
+index ca1f927..cbf339c 100644
 --- a/src/App/Neomod/DownloadHandle.h
 +++ b/src/App/Neomod/DownloadHandle.h
 @@ -3,6 +3,7 @@
@@ -2666,7 +2699,7 @@ index ca1f92766fafc58ed68db39ae9fe186d3260b885..cbf339caccd7c20a0e0998a2d35f9349
      // Move downloaded bytes out. Empty if !completed() or failed().
      [[nodiscard]] std::vector<u8> take_data();
 diff --git a/src/App/Neomod/Downloader.cpp b/src/App/Neomod/Downloader.cpp
-index 3a53780f9b384f3eaab80c85036f49747881d907..7590767e4fa1aef4eec21e5e360ab4ca345a1d1f 100644
+index 3a53780..7590767 100644
 --- a/src/App/Neomod/Downloader.cpp
 +++ b/src/App/Neomod/Downloader.cpp
 @@ -14,17 +14,27 @@
@@ -2977,7 +3010,7 @@ index 3a53780f9b384f3eaab80c85036f49747881d907..7590767e4fa1aef4eec21e5e360ab4ca
      if(!handle.completed()) return false;
      if(handle.failed() || handle.response_code() != 200) {
 diff --git a/src/App/Neomod/Downloader.h b/src/App/Neomod/Downloader.h
-index 86c936a4464df62bf40ed95376eb37fc8a413db8..845887c240a415a0d2611407ed44c4fd6a36e8d8 100644
+index 86c936a..845887c 100644
 --- a/src/App/Neomod/Downloader.h
 +++ b/src/App/Neomod/Downloader.h
 @@ -60,6 +60,13 @@ DownloadHandle download(std::string_view url);
@@ -2995,7 +3028,7 @@ index 86c936a4464df62bf40ed95376eb37fc8a413db8..845887c240a415a0d2611407ed44c4fd
  // - md5 (if non-empty) is looked up instead: it also resolves unsubmitted maps, which have no beatmap_id.
  // - set_id_hint > 0: cache and return immediately, skipping the network lookup.
 diff --git a/src/App/Neomod/EditorScreen.cpp b/src/App/Neomod/EditorScreen.cpp
-index 7a1def45ae6f67613dcc37d9955d749c3cc6ecd1..9194d395ede6484b9819d35bc15f51fb041adfbc 100644
+index 7a1def4..9194d39 100644
 --- a/src/App/Neomod/EditorScreen.cpp
 +++ b/src/App/Neomod/EditorScreen.cpp
 @@ -1,5 +1,9 @@
@@ -3041,7 +3074,7 @@ index 7a1def45ae6f67613dcc37d9955d749c3cc6ecd1..9194d395ede6484b9819d35bc15f51fb
      g->pushTransform();
      {
 diff --git a/src/App/Neomod/HUD.cpp b/src/App/Neomod/HUD.cpp
-index e6348755ad580acefa9303a5b1919b8c254b1b46..ca1f2156769e4f7c12dad987ca96c03bb5f96849 100644
+index e634875..ca1f215 100644
 --- a/src/App/Neomod/HUD.cpp
 +++ b/src/App/Neomod/HUD.cpp
 @@ -16,6 +16,7 @@
@@ -3411,7 +3444,7 @@ index e6348755ad580acefa9303a5b1919b8c254b1b46..ca1f2156769e4f7c12dad987ca96c03b
  
  McRect HUD::getSkipClickRect() {
 diff --git a/src/App/Neomod/HUD.h b/src/App/Neomod/HUD.h
-index 49f0e7c53d84c1cd0ca8802926e4e839e194484c..7fd6220987b8cbc3fa349966fd0c67840c8da3ae 100644
+index 49f0e7c..7fd6220 100644
 --- a/src/App/Neomod/HUD.h
 +++ b/src/App/Neomod/HUD.h
 @@ -1,6 +1,7 @@
@@ -3447,7 +3480,7 @@ index 49f0e7c53d84c1cd0ca8802926e4e839e194484c..7fd6220987b8cbc3fa349966fd0c6784
 +    CoachLiveTelemetry coachTelemetry;
  };
 diff --git a/src/App/Neomod/Icons.h b/src/App/Neomod/Icons.h
-index 35beded530885166f35fbbfd1b5a630f83341d0d..cdc83f263bc54d937660c1c54db8c4f800917224 100644
+index 35beded..cdc83f2 100644
 --- a/src/App/Neomod/Icons.h
 +++ b/src/App/Neomod/Icons.h
 @@ -40,6 +40,10 @@ inline constexpr char32_t MUSIC{0xf001};
@@ -3869,7 +3902,7 @@ index 7a8ac2d..af242b4 100644
      this->updateLayout(this->getSize());
  }
 diff --git a/src/App/Neomod/Lobby.h b/src/App/Neomod/Lobby.h
-index af56e20b15d91a22fb9409cb4a74e4105f465db5..29dd444f6a3264717fd19edcc91a1d21cdfd8fa3 100644
+index af56e20..29dd444 100644
 --- a/src/App/Neomod/Lobby.h
 +++ b/src/App/Neomod/Lobby.h
 @@ -12,8 +12,11 @@
@@ -3922,7 +3955,7 @@ index af56e20b15d91a22fb9409cb4a74e4105f465db5..29dd444f6a3264717fd19edcc91a1d21
      CBaseUIScrollView* list;
      i32 room_to_join{0};
 diff --git a/src/App/Neomod/MainMenu.cpp b/src/App/Neomod/MainMenu.cpp
-index 6a65d7d..57fd5ab 100644
+index 6a65d7d..0379ec6 100644
 --- a/src/App/Neomod/MainMenu.cpp
 +++ b/src/App/Neomod/MainMenu.cpp
 @@ -1,5 +1,6 @@
@@ -4024,7 +4057,7 @@ index 6a65d7d..57fd5ab 100644
 -        this->versionButton->setTextColor(rgb(255, 220, 220))->setText(versionString);
 -    } else {
 -        static std::string versionString = tformat("Version {:.2f}", cv::version.getFloat());
-+            tformat("DesgracadaoOsu! 0.0.7 beta ({:s})", cv::build_timestamp.getString());
++            tformat("DesgracadaoOsu! 0.0.8 beta ({:s})", cv::build_timestamp.getString());
          this->versionButton->setTextColor(rgb(255, 255, 255))->setText(versionString);
      }
  
@@ -4317,7 +4350,7 @@ index 6a65d7d..57fd5ab 100644
  
  void MainMenu::submitSongsFolderEnum() {
 diff --git a/src/App/Neomod/MainMenu.h b/src/App/Neomod/MainMenu.h
-index 08eaf0058e0afdc13700395534c3d64f6faf9286..e90384335c9b8e2cd79e7af193246a70bd8ba175 100644
+index 08eaf00..e903843 100644
 --- a/src/App/Neomod/MainMenu.h
 +++ b/src/App/Neomod/MainMenu.h
 @@ -1,4 +1,6 @@
@@ -4398,7 +4431,7 @@ index 08eaf0058e0afdc13700395534c3d64f6faf9286..e90384335c9b8e2cd79e7af193246a70
      const DatabaseBeatmap *storyboardMap{nullptr};
      const DatabaseBeatmap *shownStoryboardMap{nullptr};
 diff --git a/src/App/Neomod/MainMenuNowPlaying.cpp b/src/App/Neomod/MainMenuNowPlaying.cpp
-index 95ee7dc88a9d7bbb81d8059329d29fbdf4ce101e..4c6ff5e1f4202a5db898074b633a1989800fd749 100644
+index 95ee7dc..4c6ff5e 100644
 --- a/src/App/Neomod/MainMenuNowPlaying.cpp
 +++ b/src/App/Neomod/MainMenuNowPlaying.cpp
 @@ -27,16 +27,15 @@ namespace neomod::mainmenu {
@@ -4601,7 +4634,7 @@ index 95ee7dc88a9d7bbb81d8059329d29fbdf4ce101e..4c6ff5e1f4202a5db898074b633a1989
      const auto drawAt = [&](f32 x, f32 alpha) {
          g->pushTransform();
 diff --git a/src/App/Neomod/MainMenuNowPlaying.h b/src/App/Neomod/MainMenuNowPlaying.h
-index 67802b15456439f9b4d812119202fe054aa081df..589680637cbbcdf91cff6e1ea3c876b3397c901a 100644
+index 67802b1..5896806 100644
 --- a/src/App/Neomod/MainMenuNowPlaying.h
 +++ b/src/App/Neomod/MainMenuNowPlaying.h
 @@ -8,13 +8,12 @@
@@ -4631,7 +4664,7 @@ index 67802b15456439f9b4d812119202fe054aa081df..589680637cbbcdf91cff6e1ea3c876b3
      PinButton *pinButton;
      SeekBar *seekBar;
 diff --git a/src/App/Neomod/MapSettingsOverlay.cpp b/src/App/Neomod/MapSettingsOverlay.cpp
-index b1ee5b74c88f21d9f591fe67c3ad944fa893f309..7799ebdda555f65acb67b324ddd2a98ebaff3f4b 100644
+index b1ee5b7..7799ebd 100644
 --- a/src/App/Neomod/MapSettingsOverlay.cpp
 +++ b/src/App/Neomod/MapSettingsOverlay.cpp
 @@ -22,6 +22,8 @@
@@ -4676,10 +4709,10 @@ index b1ee5b74c88f21d9f591fe67c3ad944fa893f309..7799ebdda555f65acb67b324ddd2a98e
  
      const auto drawRow = [&](UISlider *slider, const std::string &label, const std::string &value) {
 diff --git a/src/App/Neomod/ModSelector.cpp b/src/App/Neomod/ModSelector.cpp
-index 03715cb83e9e5ed8079fe7230e6d715660b2e001..ad702656cc67de3c431bf1dd7ebacb7fb42b773e 100644
+index 03715cb..4cea193 100644
 --- a/src/App/Neomod/ModSelector.cpp
 +++ b/src/App/Neomod/ModSelector.cpp
-@@ -1,6 +1,8 @@
+@@ -1,9 +1,13 @@
  // Copyright (c) 2015, PG, All rights reserved.
  #include "ModSelector.h"
  #include "Algorithms.h"
@@ -4688,10 +4721,158 @@ index 03715cb83e9e5ed8079fe7230e6d715660b2e001..ad702656cc67de3c431bf1dd7ebacb7f
  
  #include <memory>
  #include <utility>
-@@ -486,6 +488,75 @@ void ModSelector::updateButtons(bool initial) {
- #undef MKIMGGETR
- }
++#include <algorithm>
++#include <fmt/format.h>
  
+ #include "AnimationHandler.h"
+ #include "Bancho.h"
+@@ -14,6 +18,7 @@
+ #include "CBaseUILabel.h"
+ #include "CBaseUIScrollView.h"
+ #include "CBaseUISlider.h"
++#include "CBaseUIButton.h"
+ #include "Chat.h"
+ #include "ContainerRanges.h"
+ #include "Logging.h"
+@@ -168,6 +173,100 @@ class OvrSliderLockButton final : public CBaseUICheckbox {
+     std::string sIconStrings[2];
+ };
+ 
++class SpeedPresetChip final : public CBaseUIButton {
++   public:
++    SpeedPresetChip(bool isSave) : CBaseUIButton(0.f, 0.f, 0.f, 0.f, "speed_preset_chip", "") {
++        this->isSaveButton = isSave;
++        this->setHandleRightMouse(!isSave);
++        this->setDrawBackground(false);
++        this->setDrawFrame(false);
++        this->setDrawShadow(false);
++        this->setVisible(false);
++    }
++
++    void draw() override {
++        if(!this->bVisible) return;
++        const vec2 pos = this->getPos();
++        const vec2 size = this->getSize();
++        if(size.x <= 0.f || size.y <= 0.f) return;
++        const float dpiScale = Osu::getUIScale();
++        const bool hover = this->bEnabled && this->isMouseInside();
++        Color fill{};
++        Color border{};
++        Color textColor{};
++        bool drawBorder = true;
++        if(!this->bEnabled) {
++            fill = rgba(38, 35, 50, 140);
++            border = rgba(255, 255, 255, 16);
++            textColor = rgba(145, 140, 165, 160);
++        } else if(this->isActiveChip && !this->isSaveButton) {
++            if(this->presetValue > 1.01f) {
++                fill = rgb(0xFF66AB);
++            } else if(this->presetValue < 0.99f) {
++                fill = rgb(0x66CCFF);
++            } else {
++                fill = rgb(0x9A95AC);
++            }
++            textColor = rgb(24, 20, 32);
++            drawBorder = false;
++        } else if(this->isSaveButton) {
++            fill = hover ? rgba(255, 102, 171, 64) : rgba(255, 102, 171, 34);
++            border = rgba(255, 102, 171, 150);
++            textColor = rgb(255, 185, 218);
++        } else {
++            fill = hover ? rgba(74, 67, 96, 245) : rgba(52, 47, 68, 235);
++            border = rgba(255, 255, 255, 34);
++            textColor = rgb(240, 238, 248);
++        }
++        const float radius = 6.f * dpiScale;
++        if(drawBorder) {
++            g->setColor(border);
++            g->fillRectf(Graphics::FillRectOptions{.x = pos.x - 1.f, .y = pos.y - 1.f, .width = size.x + 2.f,
++                                                   .height = size.y + 2.f, .cornerRadius = radius + 1.f});
++        }
++        g->setColor(fill);
++        g->fillRectf(Graphics::FillRectOptions{.x = pos.x, .y = pos.y, .width = size.x, .height = size.y,
++                                               .cornerRadius = radius});
++        if(this->font != nullptr && !this->getText().empty()) {
++            const float xPosAdd = size.x / 2.0f - this->fStringWidth / 2.0f;
++            g->setColor(textColor);
++            g->pushTransform();
++            {
++                g->translate((int)(pos.x + xPosAdd),
++                             (int)(pos.y + size.y / 2.0f + this->fStringHeight / 2.0f));
++                g->drawString(this->font, this->getText());
++            }
++            g->popTransform();
++        }
++    }
++
++    void updateInput(CBaseUIEventCtx &c) override {
++        if(!this->bVisible) return;
++        CBaseUIButton::updateInput(c);
++        const bool hovered = this->bEnabled ? this->isMouseInside() : this->getRect().contains(mouse->getPos());
++        if(hovered && !this->tooltipLines.empty()) {
++            TooltipOverlay *ttoverlay = ui->getTooltipOverlay();
++            ttoverlay->begin();
++            for(const auto &line : this->tooltipLines) ttoverlay->addLine(line);
++            ttoverlay->end();
++        }
++    }
++
++    void onMouseInside() override {
++        if(this->bEnabled) soundEngine->play(osu->getSkin()->s_hover_button);
++    }
++
++    void onClicked(MouseButtonFlags buttons = MouseButtonFlags::MF_LEFT) override {
++        if(this->bEnabled) soundEngine->play(osu->getSkin()->s_click_button);
++        CBaseUIButton::onClicked(buttons);
++    }
++
++    float presetValue{1.0f};
++    bool isSaveButton{false};
++    bool isActiveChip{false};
++    bool hasPreset{false};
++    std::vector<std::string> tooltipLines;
++};
+ void add_text_outlines(std::span<CBaseUIElement *const> elements) {
+     const f32 outline_size = 1.f * Osu::getUIScale();
+     for(auto *e : elements) {
+@@ -261,6 +360,30 @@ ModSelector::ModSelector() : UIScreen() {
+     this->speedSlider = overrideSpeed.slider;
+     this->speedSlider->setName("modsel_speed");
+ 
++    // build speed preset widgets (fixed pool: right-click deletes in place, no reallocation)
++    this->speedPresetsLabel = new CBaseUILabel(0.f, 0.f, 100.f, 20.f, "speed_presets", "Speed presets");
++    this->speedPresetsLabel->setDrawFrame(false)->setDrawBackground(false)->setVisible(false);
++    this->speedPresetsLabel->setTextColor(rgba(185, 178, 204, 215));
++    this->overrideSliderContainer->addBaseUIElement(this->speedPresetsLabel);
++    for(size_t i = 0; i < SpeedPresets::MAX_PRESETS; ++i) {
++        auto *chip = new SpeedPresetChip(false);
++        chip->setClickCallback([this, chip](CBaseUIButton *, MouseButtonFlags buttons) {
++            if(flags::has<MouseButtonFlags::MF_RIGHT>(buttons)) {
++                this->removeSpeedPreset(chip->presetValue);
++            } else if(flags::has<MouseButtonFlags::MF_LEFT>(buttons)) {
++                this->applySpeedPreset(chip->presetValue);
++            }
++        });
++        this->overrideSliderContainer->addBaseUIElement(chip);
++        this->speedPresetButtons[i] = chip;
++    }
++    this->saveSpeedPresetButton = new SpeedPresetChip(true);
++    this->saveSpeedPresetButton->setClickCallback([this](CBaseUIButton *, MouseButtonFlags buttons) {
++        if(flags::has<MouseButtonFlags::MF_LEFT>(buttons)) this->saveCurrentSpeedPreset();
++    });
++    this->overrideSliderContainer->addBaseUIElement(this->saveSpeedPresetButton);
++    this->refreshSpeedPresets();
++
+     // build experimental buttons
+     this->addExperimentalLabel(_(" Experimental mods"));
+     this->addExperimentalCheckbox(_("Flip Up/Down"),
+@@ -484,6 +607,76 @@ void ModSelector::updateButtons(bool initial) {
+     }
+ 
+ #undef MKIMGGETR
++    this->refreshSpeedPresets();
++}
++
 +bool ModSelector::canManuallyChange(const UIModSelectorModButton *button) const {
 +    if(button == nullptr || button->iState < 0 || static_cast<size_t>(button->iState) >= button->states.size()) return false;
 +    if(osu->isInPlayMode() && osu->getMapInterface()->isWatching()) return false;
@@ -4759,12 +4940,10 @@ index 03715cb83e9e5ed8079fe7230e6d715660b2e001..ad702656cc67de3c431bf1dd7ebacb7f
 +
 +    this->updateScoreMultiplierLabelText();
 +    this->updateOverrideSliderLabels();
-+}
-+
- void ModSelector::updateScoreMultiplierLabelText() {
-     const float scoreMultiplier = osu->getScoreMultiplier();
+ }
  
-@@ -514,6 +585,26 @@ void ModSelector::updateExperimentalButtons() {
+ void ModSelector::updateScoreMultiplierLabelText() {
+@@ -514,6 +707,26 @@ void ModSelector::updateExperimentalButtons() {
  
  ModSelector::~ModSelector() = default;
  
@@ -4791,7 +4970,7 @@ index 03715cb83e9e5ed8079fe7230e6d715660b2e001..ad702656cc67de3c431bf1dd7ebacb7f
  void ModSelector::draw() {
      if(!this->bVisible && !this->bScheduledHide) return;
  
-@@ -525,8 +616,29 @@ void ModSelector::draw() {
+@@ -525,8 +738,29 @@ void ModSelector::draw() {
  
      // outside of play mode the base screen stays visible beneath us, so dim it osu-style
      if(!this->isInCompactMode()) {
@@ -4823,7 +5002,7 @@ index 03715cb83e9e5ed8079fe7230e6d715660b2e001..ad702656cc67de3c431bf1dd7ebacb7f
      }
  
      if(this->showsGridOnly()) {
-@@ -780,7 +892,7 @@ void ModSelector::onKeyDown(KeyboardEvent &key) {
+@@ -780,7 +1014,7 @@ void ModSelector::onKeyDown(KeyboardEvent &key) {
      UIScreen::onKeyDown(key);  // only used for options menu
      if(!this->bVisible || key.isConsumed()) return;
  
@@ -4832,7 +5011,15 @@ index 03715cb83e9e5ed8079fe7230e6d715660b2e001..ad702656cc67de3c431bf1dd7ebacb7f
      if(key.isConsumed()) return;
  
      const SCANCODE scanCode = key.getScanCode();
-@@ -906,6 +1018,86 @@ void ModSelector::updateLayout() {
+@@ -827,6 +1061,7 @@ CBaseUIContainer *ModSelector::setVisible(bool visible) {
+         this->updateLayout();
+         this->updateScoreMultiplierLabelText();
+         this->updateOverrideSliderLabels();
++        this->refreshSpeedPresets();
+ 
+         this->fAnimation = 0.0f;
+         this->fAnimation.set(1.0f, 0.1f, anim::QuadOut);
+@@ -906,6 +1141,91 @@ void ModSelector::updateLayout() {
  
      if(!this->isInCompactMode())  // normal layout
      {
@@ -4895,6 +5082,11 @@ index 03715cb83e9e5ed8079fe7230e6d715660b2e001..ad702656cc67de3c431bf1dd7ebacb7f
 +
 +                curY += rowStep;
 +            }
++            this->speedPresetsLayoutVisible = !this->showsGridOnly();
++            this->speedPresetsOrigin = vec2{panelX + padX, curY + 4.f * dpiScale};
++            this->speedPresetsWidth = sliderW;
++            this->speedPresetsMaxY = colTop + grid.height - 14.f * dpiScale;
++            this->updateSpeedPresetsLayout();
 +
 +            // Action buttons side by side cleanly at bottom of left column
 +            const float actGap = std::min(12.0f * dpiScale, gridW * .05f);
@@ -4919,19 +5111,184 @@ index 03715cb83e9e5ed8079fe7230e6d715660b2e001..ad702656cc67de3c431bf1dd7ebacb7f
          vec2 center = osu->getVirtScreenSize() / 2.0f;
          vec2 size = osu->getSkin()->i_modselect_ez.getSizeBase() * uiScale;
          vec2 offset = vec2(size.x * 1.0f, size.y * 0.33f);
-@@ -1016,6 +1208,7 @@ void ModSelector::updateLayout() {
+@@ -1016,6 +1336,9 @@ void ModSelector::updateLayout() {
              this->scoreMultiplierLabel->setPos(
                  0, (this->nonSubmittableWarning->getPos().y + this->nonSubmittableWarning->getSize().y) + 20 * uiScale);
          }
++        this->speedPresetsLayoutVisible = false;
++        this->updateSpeedPresetsLayout();
 +        }
      } else  // compact in-beatmap mode
      {
          // mod grid buttons
+@@ -1077,6 +1400,8 @@ void ModSelector::updateLayout() {
+ 
+         // score multiplier info label
+         this->scoreMultiplierLabel->setVisible(false);
++        this->speedPresetsLayoutVisible = false;
++        this->updateSpeedPresetsLayout();
+     }
+ 
+     this->updateExperimentalLayout();
+@@ -1282,6 +1607,7 @@ void ModSelector::resetMods() {
+             if(cvar != nullptr) cvar->setValue(0.0f);
+         }
+     }
++    this->refreshSpeedPresets();
+ }
+ 
+ LegacyFlags ModSelector::getModFlags() const {
+@@ -1343,6 +1669,7 @@ void ModSelector::useCurrentMods() {
+     this->updateScoreMultiplierLabelText();
+     this->updateOverrideSliderLabels();
+     this->updateExperimentalButtons();
++    this->refreshSpeedPresets();
+ }
+ 
+ void ModSelector::close(bool force) {
+@@ -1401,6 +1728,7 @@ void ModSelector::onOverrideSliderChange(CBaseUISlider *slider) {
+ 
+     // (once the player lets go of it)
+     if(!slider->isBusy()) ui->getRoomScreen()->onModsChanged();
++    this->refreshSpeedPresets();
+ }
+ 
+ void ModSelector::onOverrideSliderLockChange(CBaseUICheckbox *checkbox) {
+@@ -1581,3 +1909,121 @@ void ModSelector::onResolutionChange(vec2 newResolution) {
+     this->allChildren.push_back(this->experimentalContainer.get());
+     return this->allChildren;
+ }
++
++void ModSelector::applySpeedPreset(float value) {
++    if(this->speedSlider == nullptr || !this->speedSlider->isEnabled()) return;
++    const float curOverride = cv::speed_override.getFloat();
++    const float target = SpeedPresets::isActive(value, curOverride) ? -1.0f : SpeedPresets::speedOverrideForPreset(value);
++    cv::speed_override.setValue(target);
++    osu->updateMods();
++    this->updateOverrideSliderLabels();
++    ui->getRoomScreen()->onModsChanged();
++    this->refreshSpeedPresets();
++}
++
++void ModSelector::saveCurrentSpeedPreset() {
++    if(this->speedSlider == nullptr || !this->speedSlider->isEnabled()) return;
++    const std::string raw = cv::speed_presets.getString();
++    auto presets = SpeedPresets::parsePresets(raw);
++    const float cur = SpeedPresets::effectiveSpeed(cv::speed_override.getFloat());
++    if(SpeedPresets::addPreset(presets, cur)) {
++        cv::speed_presets.setValue(SpeedPresets::serializePresets(presets));
++        this->refreshSpeedPresets();
++    }
++}
++
++void ModSelector::removeSpeedPreset(float value) {
++    if(this->speedSlider == nullptr || !this->speedSlider->isEnabled()) return;
++    const std::string raw = cv::speed_presets.getString();
++    auto presets = SpeedPresets::parsePresets(raw);
++    if(SpeedPresets::removePreset(presets, value)) {
++        cv::speed_presets.setValue(SpeedPresets::serializePresets(presets));
++        this->refreshSpeedPresets();
++    }
++}
++
++void ModSelector::refreshSpeedPresets() {
++    const std::string raw = cv::speed_presets.getString();
++    const auto presets = SpeedPresets::parsePresets(raw);
++    const float curOverride = cv::speed_override.getFloat();
++    const float curEffective = SpeedPresets::effectiveSpeed(curOverride);
++    const bool speedEnabled = (this->speedSlider != nullptr && this->speedSlider->isEnabled());
++
++    for(size_t i = 0; i < SpeedPresets::MAX_PRESETS; ++i) {
++        auto *chip = dynamic_cast<SpeedPresetChip *>(this->speedPresetButtons[i]);
++        if(chip == nullptr) continue;
++        if(i < presets.size()) {
++            chip->hasPreset = true;
++            chip->presetValue = presets[i];
++            chip->setText(SpeedPresets::formatPreset(presets[i]));
++            chip->isActiveChip = SpeedPresets::isActive(presets[i], curOverride);
++            chip->setEnabled(speedEnabled);
++            chip->tooltipLines = {"Left-click: apply (click again to reset)", "Right-click: remove"};
++            chip->setVisible(true);
++        } else {
++            chip->hasPreset = false;
++            chip->setVisible(false);
++        }
++    }
++
++    if(auto *saveBtn = dynamic_cast<SpeedPresetChip *>(this->saveSpeedPresetButton)) {
++        const bool alreadySaved = SpeedPresets::containsPreset(presets, curEffective);
++        const bool atCap = presets.size() >= SpeedPresets::MAX_PRESETS;
++        saveBtn->hasPreset = true;
++        saveBtn->setText(atCap ? "+ Max" : fmt::format("+ {}", SpeedPresets::formatPreset(curEffective)));
++        saveBtn->setEnabled(speedEnabled && !alreadySaved && !atCap);
++        saveBtn->tooltipLines = {atCap ? "Maximum 12 speed presets reached"
++                                    : (alreadySaved ? "Current speed is already saved"
++                                                    : "Save current speed multiplier as preset")};
++        saveBtn->setVisible(true);
++    }
++    this->updateSpeedPresetsLayout();
++}
++
++void ModSelector::updateSpeedPresetsLayout() {
++    if(!this->speedPresetsLayoutVisible || this->isInCompactMode() || this->showsGridOnly()) {
++        if(this->speedPresetsLabel != nullptr) this->speedPresetsLabel->setVisible(false);
++        for(auto *btn : this->speedPresetButtons) {
++            if(btn != nullptr) btn->setVisible(false);
++        }
++        if(this->saveSpeedPresetButton != nullptr) this->saveSpeedPresetButton->setVisible(false);
++        return;
++    }
++    const float dpiScale = Osu::getUIScale();
++    if(this->speedPresetsLabel != nullptr) {
++        this->speedPresetsLabel->setPos(this->speedPresetsOrigin);
++        this->speedPresetsLabel->setSize(this->speedPresetsWidth, 20.f * dpiScale);
++        this->speedPresetsLabel->setVisible(true);
++    }
++    float x = this->speedPresetsOrigin.x;
++    float y = this->speedPresetsOrigin.y + 26.f * dpiScale;
++    const float chipH = 28.f * dpiScale;
++    const float gapX = 8.f * dpiScale;
++    const float gapY = 8.f * dpiScale;
++    const float padX = 12.f * dpiScale;
++    const float minW = 54.f * dpiScale;
++    McFont *font = engine->getDefaultFont();
++    auto layoutChip = [&](CBaseUIButton *btn) {
++        auto *chip = dynamic_cast<SpeedPresetChip *>(btn);
++        if(chip == nullptr || !chip->hasPreset) {
++            if(btn != nullptr) btn->setVisible(false);
++            return;
++        }
++        const std::string text = std::string(btn->getText());
++        const float chipW = std::max(minW, font->getStringWidth(text) + padX * 2.f);
++        if(x > this->speedPresetsOrigin.x && x + chipW > this->speedPresetsOrigin.x + this->speedPresetsWidth) {
++            x = this->speedPresetsOrigin.x;
++            y += chipH + gapY;
++        }
++        if(y + chipH > this->speedPresetsMaxY) {
++            btn->setVisible(false);
++            return;
++        }
++        btn->setPos(x, y);
++        btn->setSize(chipW, chipH);
++        btn->setVisible(true);
++        x += chipW + gapX;
++    };
++    for(auto *btn : this->speedPresetButtons) layoutChip(btn);
++    layoutChip(this->saveSpeedPresetButton);
++}
 diff --git a/src/App/Neomod/ModSelector.h b/src/App/Neomod/ModSelector.h
-index d35a64cace9b3384ce688c0d770453c8c427fb3b..48d903a0b736acbf09c2dfe0cf36a2427ff1fca6 100644
+index d35a64c..8576cb7 100644
 --- a/src/App/Neomod/ModSelector.h
 +++ b/src/App/Neomod/ModSelector.h
-@@ -54,6 +54,9 @@ class ModSelector final : public UIScreen {
+@@ -3,6 +3,7 @@
+ #include "AnimationHandler.h"
+ #include "noinclude.h"
+ #include "ModFlags.h"
++#include "SpeedPresets.h"
+ #include "UIScreen.h"
+ 
+ #include <array>
+@@ -54,6 +55,9 @@ class ModSelector final : public UIScreen {
      bool isMouseInside() override;
  
      void updateButtons(bool initial = false);
@@ -4941,8 +5298,33 @@ index d35a64cace9b3384ce688c0d770453c8c427fb3b..48d903a0b736acbf09c2dfe0cf36a242
      void updateExperimentalButtons();
      void updateOverrideSliderLabels();
      void updateScoreMultiplierLabelText();
+@@ -98,6 +102,11 @@ class ModSelector final : public UIScreen {
+     UICheckbox *addExperimentalCheckbox(const std::string &text, const std::string &tooltipText,
+                                         ConVar *cvar = nullptr);
+     void onCheckboxChange(CBaseUICheckbox *checkbox);
++    void refreshSpeedPresets();
++    void updateSpeedPresetsLayout();
++    void applySpeedPreset(float value);
++    void saveCurrentSpeedPreset();
++    void removeSpeedPreset(float value);
+ 
+     UIButton *addActionButton(const std::string &text);
+ 
+@@ -169,4 +178,12 @@ class ModSelector final : public UIScreen {
+     CBaseUISlider *speedSlider{nullptr};
+     CBaseUICheckbox *ARLock;
+     CBaseUICheckbox *ODLock;
++   private:
++    CBaseUILabel *speedPresetsLabel{nullptr};
++    std::array<CBaseUIButton *, SpeedPresets::MAX_PRESETS> speedPresetButtons{};
++    CBaseUIButton *saveSpeedPresetButton{nullptr};
++    vec2 speedPresetsOrigin{0.f, 0.f};
++    float speedPresetsWidth{0.f};
++    float speedPresetsMaxY{0.f};
++    bool speedPresetsLayoutVisible{false};
+ };
 diff --git a/src/App/Neomod/MusicTrack.cpp b/src/App/Neomod/MusicTrack.cpp
-index 2e86cb0ff1c5b3f1365cef328d9e52879c38eca9..72eb51aa9a531557718c0776b3aaf4bf9a9d089c 100644
+index 2e86cb0..72eb51a 100644
 --- a/src/App/Neomod/MusicTrack.cpp
 +++ b/src/App/Neomod/MusicTrack.cpp
 @@ -334,6 +334,12 @@ bool MusicTrack::isPlaying() const {
@@ -4959,7 +5341,7 @@ index 2e86cb0ff1c5b3f1365cef328d9e52879c38eca9..72eb51aa9a531557718c0776b3aaf4bf
      return this->virtualTime ? this->outsideSong && this->virtualMS >= 0.0 : this->stream && this->stream->isFinished();
  }
 diff --git a/src/App/Neomod/MusicTrack.h b/src/App/Neomod/MusicTrack.h
-index c1e90803b310b958ad03265f4c0e195c6db36575..66c8f4f44d2da5898f98a411be9c2d3d559aea46 100644
+index c1e9080..66c8f4f 100644
 --- a/src/App/Neomod/MusicTrack.h
 +++ b/src/App/Neomod/MusicTrack.h
 @@ -6,6 +6,7 @@
@@ -4979,7 +5361,7 @@ index c1e90803b310b958ad03265f4c0e195c6db36575..66c8f4f44d2da5898f98a411be9c2d3d
      [[nodiscard]] bool isLooped() const { return this->loop; }
      [[nodiscard]] bool isSlowedDown() const { return this->slowdown < 1.f; }
 diff --git a/src/App/Neomod/NeomodUrl.cpp b/src/App/Neomod/NeomodUrl.cpp
-index d816589f5395125e5b5e3fc646b049d54d773994..64a6c3a00fe50aba23a8e7a71c838f6bf8ec63fd 100644
+index d816589..64a6c3a 100644
 --- a/src/App/Neomod/NeomodUrl.cpp
 +++ b/src/App/Neomod/NeomodUrl.cpp
 @@ -109,7 +109,8 @@ void handle_neomod_url(std::string_view url) {
@@ -4993,7 +5375,7 @@ index d816589f5395125e5b5e3fc646b049d54d773994..64a6c3a00fe50aba23a8e7a71c838f6b
                  return;
              }
 diff --git a/src/App/Neomod/NotificationOverlay.cpp b/src/App/Neomod/NotificationOverlay.cpp
-index 2ce49c13dc31d162a45a6ec52e3a7e8b3c90012c..4c0245083b6181ba9ccec49f3ca95d0162f6e992 100644
+index 2ce49c1..4c02450 100644
 --- a/src/App/Neomod/NotificationOverlay.cpp
 +++ b/src/App/Neomod/NotificationOverlay.cpp
 @@ -1,5 +1,7 @@
@@ -5048,7 +5430,7 @@ index 2ce49c13dc31d162a45a6ec52e3a7e8b3c90012c..4c0245083b6181ba9ccec49f3ca95d01
          const auto &t = *rtit;
          if(t->hasTimedOut() || (t->type == ToastElement::TYPE::CHAT && !chat_toasts_visible)) continue;
 diff --git a/src/App/Neomod/OptionsOverlay.cpp b/src/App/Neomod/OptionsOverlay.cpp
-index ff072b207493298c06b1c87c812ebca7973674dd..38335de72c34ababa9470360ed30cad6002c9ffe 100644
+index ff072b2..38335de 100644
 --- a/src/App/Neomod/OptionsOverlay.cpp
 +++ b/src/App/Neomod/OptionsOverlay.cpp
 @@ -33,6 +33,9 @@
@@ -5599,118 +5981,8 @@ index ff072b207493298c06b1c87c812ebca7973674dd..38335de72c34ababa9470360ed30cad6
  void OptionsOverlayImpl::onSliderChangeOneDecimalPlaceMeters(CBaseUISlider *slider) {
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(slider); it != this->uiToOptElemMap.end() && (element = it->second)) {
-diff --git a/src/GUI/CBaseUIButton.cpp b/src/GUI/CBaseUIButton.cpp
-index e09a8256b6c136d15d6dcf62369fcc76d15bd413..758ded765ce2221092e0c7376874c4d467b18769 100644
---- a/src/GUI/CBaseUIButton.cpp
-+++ b/src/GUI/CBaseUIButton.cpp
-@@ -148,20 +148,22 @@ void CBaseUIButton::drawText() {
-         g->pushTransform();
-         {
-             // Justification logic pasted from CBaseUILabel::drawText()
-+            const float fit = this->textFitScale(this->fStringWidth);
-             f32 xPosAdd = 0;
-             switch(this->textJustification) {
-                 case TEXT_JUSTIFICATION::LEFT:
-                     break;
-                 case TEXT_JUSTIFICATION::CENTERED:
--                    xPosAdd = this->getSize().x / 2.0f - this->fStringWidth / 2.0f;
-+                    xPosAdd = this->getSize().x / 2.0f - fit * this->fStringWidth / 2.0f;
-                     break;
-                 case TEXT_JUSTIFICATION::RIGHT:
--                    xPosAdd = this->getSize().x - this->fStringWidth;
-+                    xPosAdd = this->getSize().x - fit * this->fStringWidth;
-                     break;
-             }
- 
-+            if(fit != 1.f) g->scale(fit, fit);
-             g->translate((i32)(this->getPos().x + xPosAdd),
--                         (i32)(this->getPos().y + this->getSize().y / 2.f + this->fStringHeight / 2.f));
-+                         (i32)(this->getPos().y + this->getSize().y / 2.f + fit * this->fStringHeight / 2.f));
- 
-             const Color actualTextColor = this->textBrightColor.value_or(this->textColor);
-             if(this->bDrawShadow) {
-diff --git a/src/GUI/CBaseUICheckbox.cpp b/src/GUI/CBaseUICheckbox.cpp
-index 450cc3e2302621e5aa69584a7f7b5705d8af538d..6d2e9653590ab957341cb9a3e476940e87f7d3ad 100644
---- a/src/GUI/CBaseUICheckbox.cpp
-+++ b/src/GUI/CBaseUICheckbox.cpp
-@@ -64,8 +64,11 @@ void CBaseUICheckbox::draw() {
-         g->setColor(textColor);
-         g->pushTransform();
-         {
--            g->translate((int)(this->getPos().x + this->getBlockBorder() * 2 + this->getBlockSize()),
--                         (int)(this->getPos().y + this->getSize().y / 2.0f + this->fStringHeight / 2.0f));
-+            const float inset = this->getBlockBorder() * 2 + this->getBlockSize();
-+            const float fit = this->textFitScale(this->fStringWidth, inset);
-+            if(fit != 1.f) g->scale(fit, fit);
-+            g->translate((int)(this->getPos().x + inset),
-+                         (int)(this->getPos().y + this->getSize().y / 2.0f + fit * this->fStringHeight / 2.0f));
-             /// g->translate(this->getPos().x + (this->getSize().x - blockBorder*2 - blockSize)/2.0f - m_fStringWidth/2.0f +
-             /// blockBorder*2 + blockSize, this->getPos().y + m_vSize.y/2.0f + m_fStringHeight/2.0f);
- 
-diff --git a/src/GUI/CBaseUIElement.h b/src/GUI/CBaseUIElement.h
-index 14756e822e8cfab3e2f54c3b421a25cec6158929..5230590a82a339277868d54e0a17077204e5cc00 100644
---- a/src/GUI/CBaseUIElement.h
-+++ b/src/GUI/CBaseUIElement.h
-@@ -99,6 +99,8 @@ class CBaseUIElement : public KeyboardListener {
-     CBaseUIElement(float xPos = 0, float yPos = 0, float xSize = 0, float ySize = 0, std::string name = {});
-     ~CBaseUIElement() override;
- 
-+    void setFitTextToWidth(bool fit) { this->bFitTextToWidth = fit; }
-+
-     // main
-     virtual void draw() = 0;
- 
-@@ -275,6 +277,13 @@ class CBaseUIElement : public KeyboardListener {
-     bool bVisible : 1 {true};
-     bool bActive : 1 {false};  // pressed/held: set while a mouse button is down on us, cleared on release
-     bool bBusy : 1 {false};    // we demand the focus to be kept on us, e.g. click-drag scrolling in a scrollview
-+    bool bFitTextToWidth : 1 {false};
-+    [[nodiscard]] float textFitScale(float width, float inset = 0.f) const {
-+        if(!this->bFitTextToWidth || width <= 0.f) return 1.f;
-+        const float available = this->getSize().x - inset - 4.f;
-+        return available <= 0.f ? 0.f : (width > available ? available / width : 1.f);
-+    }
-+
-     bool bEnabled : 1 {true};
- 
-     bool bMouseInside : 1 {false};
-diff --git a/src/GUI/CBaseUILabel.cpp b/src/GUI/CBaseUILabel.cpp
-index a25242a9262a9601a27f55f423d14fa48527a924..8c92d56169d7fd373fb38e7208654579c766fa39 100644
---- a/src/GUI/CBaseUILabel.cpp
-+++ b/src/GUI/CBaseUILabel.cpp
-@@ -35,15 +35,16 @@ void CBaseUILabel::draw() {
- 
- void CBaseUILabel::drawText() {
-     if(this->font != nullptr && this->sText.length() > 0) {
-+        const float fit = this->textFitScale(this->fStringWidth);
-         f32 xPosAdd = 0;
-         switch(this->textJustification) {
-             case TEXT_JUSTIFICATION::LEFT:
-                 break;
-             case TEXT_JUSTIFICATION::CENTERED:
--                xPosAdd = this->getSize().x / 2.f - this->fStringWidth / 2.f;
-+                xPosAdd = this->getSize().x / 2.f - fit * this->fStringWidth / 2.f;
-                 break;
-             case TEXT_JUSTIFICATION::RIGHT:
--                xPosAdd = this->getSize().x - this->fStringWidth;
-+                xPosAdd = this->getSize().x - fit * this->fStringWidth;
-                 break;
-         }
- 
-@@ -65,9 +66,9 @@ void CBaseUILabel::drawText() {
- 
-         g->pushTransform();
-         {
--            g->scale(this->fScale, this->fScale);
-+            g->scale(this->fScale * fit, this->fScale * fit);
-             g->translate((i32)(this->getPos().x + xPosAdd),
--                         (i32)(this->getPos().y + this->getSize().y / 2.f + this->fStringHeight / 2.f));
-+                         (i32)(this->getPos().y + this->getSize().y / 2.f + fit * this->fStringHeight / 2.f));
-             g->drawString(this->font, this->sText, effectiveFX);
-         }
-         g->popTransform();
 diff --git a/src/App/Neomod/Osu.cpp b/src/App/Neomod/Osu.cpp
-index daaef7a516333512415716cb37a1e1a40e20e13e..150ec67ee60964a94290a28ed1c6ef3e74a9413b 100644
+index daaef7a..150ec67 100644
 --- a/src/App/Neomod/Osu.cpp
 +++ b/src/App/Neomod/Osu.cpp
 @@ -1,7 +1,10 @@
@@ -5832,7 +6104,7 @@ index daaef7a516333512415716cb37a1e1a40e20e13e..150ec67ee60964a94290a28ed1c6ef3e
      BanchoState::disconnect(true);
      Discord::clear_activity();
 diff --git a/src/App/Neomod/Osu.h b/src/App/Neomod/Osu.h
-index e9dc42288d6b8127d26dfc7e707d8a598a0dd2a1..3e16d49a947500f8bfb047ce2b770342b713d536 100644
+index e9dc422..3e16d49 100644
 --- a/src/App/Neomod/Osu.h
 +++ b/src/App/Neomod/Osu.h
 @@ -200,6 +200,9 @@ class Osu final : public App, public MouseListener, public TouchListener {
@@ -5856,7 +6128,7 @@ index e9dc42288d6b8127d26dfc7e707d8a598a0dd2a1..3e16d49a947500f8bfb047ce2b770342
      // replay
  
 diff --git a/src/App/Neomod/OsuConVars/OsuConVarDefs.h b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
-index ac12391e999c394e653a575c7a9c57d5760a84d0..40d19fcd1ea3c306bfbd493efec0081749af6852 100644
+index ac12391..f8cf5ee 100644
 --- a/src/App/Neomod/OsuConVars/OsuConVarDefs.h
 +++ b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
 @@ -268,6 +268,8 @@ CONVAR(draw_target_heatmap, true, CLIENT | SKINS | SERVER);
@@ -5868,7 +6140,15 @@ index ac12391e999c394e653a575c7a9c57d5760a84d0..40d19fcd1ea3c306bfbd493efec00817
  CONVAR(hud_hiterrorbar_alpha, 1.0f, CLIENT | SKINS | SERVER, "opacity multiplier for entire hiterrorbar");
  CONVAR(hud_hiterrorbar_bar_alpha, 1.0f, CLIENT | SKINS | SERVER, "opacity multiplier for background color bar");
  CONVAR(hud_hiterrorbar_bar_height_scale, 3.4f, CLIENT | SKINS | SERVER);
-@@ -596,7 +598,7 @@ CONVAR(beatmap_version, 128, CLIENT,
+@@ -430,6 +432,7 @@ CONVAR(mod_suddendeath, false, CLIENT | SERVER | GAMEPLAY);
+ CONVAR(mod_perfect, false, CLIENT | SERVER | GAMEPLAY);
+ // speed_override: Even though it isn't PROTECTED, only (0.75, 1.0, 1.5) are allowed on bancho servers.
+ CONVAR(speed_override, -1.0f, CLIENT | SERVER | GAMEPLAY);
++CONVAR(speed_presets, ""sv, CLIENT, "space-separated custom speed multiplier presets in mod select");
+ // mod_*time_dummy: These don't affect gameplay, but edit speed_override.
+ // (the mod selector's DT/HT buttons: their callbacks set speed_override as the client, so nobody else gets to set them)
+ CONVAR(mod_doubletime_dummy, false, CLIENT);
+@@ -596,7 +599,7 @@ CONVAR(beatmap_version, 128, CLIENT,
  
  // Online
  CONVAR(mp_autologin, false, CLIENT);
@@ -5877,7 +6157,7 @@ index ac12391e999c394e653a575c7a9c57d5760a84d0..40d19fcd1ea3c306bfbd493efec00817
  CONVAR(name, "Guest"sv, CLIENT);
  CONVAR(prefer_websockets, true, CLIENT, "prefer websocket connections over http polling");
  CONVAR(net_transfer_timeout, 300, CLIENT | SERVER, "default upload/download timeout (in seconds)");
-@@ -621,7 +623,7 @@ CONVAR(main_menu_startup_anim_duration, 0.5f, CLIENT | SKINS | SERVER);
+@@ -621,7 +624,7 @@ CONVAR(main_menu_startup_anim_duration, 0.5f, CLIENT | SKINS | SERVER);
  CONVAR(main_menu_use_server_logo, true, CLIENT | SKINS | SERVER);
  CONVAR(main_menu_last_tip_index, -1, CLIENT | HIDDEN);  // cache to avoid showing the same tip twice
  CONVAR(main_menu_tips, true, CLIENT | SKINS | SERVER, "show main menu tips");
@@ -5886,7 +6166,7 @@ index ac12391e999c394e653a575c7a9c57d5760a84d0..40d19fcd1ea3c306bfbd493efec00817
  
  // Not sorted
  CONVAR(diffcalc_threads, 0.f, CLIENT, "0 = autodetect");
-@@ -1004,6 +1006,30 @@ CONVAR(draw_video, true, CLIENT | SERVER);
+@@ -1004,6 +1007,30 @@ CONVAR(draw_video, true, CLIENT | SERVER);
  CONVAR(draw_storyboard, true, CLIENT | SERVER | GAMEPLAY);
  CONVAR(save_failed_scores, false, CLIENT | HIDDEN, "save scores locally, even if there was a fail");
  
@@ -5918,7 +6198,7 @@ index ac12391e999c394e653a575c7a9c57d5760a84d0..40d19fcd1ea3c306bfbd493efec00817
  
  }  // namespace cv
 diff --git a/src/App/Neomod/OsuDirectScreen.cpp b/src/App/Neomod/OsuDirectScreen.cpp
-index f9bd71d161feab87fb5d6eca8e63c4d7f77c2091..d573d2eb92903dca82a3791e67e84d55636cbbf9 100644
+index f9bd71d..d573d2e 100644
 --- a/src/App/Neomod/OsuDirectScreen.cpp
 +++ b/src/App/Neomod/OsuDirectScreen.cpp
 @@ -1,4 +1,7 @@
@@ -6231,7 +6511,7 @@ index 1598f01..e080de8 100644
 +    if(changed && ThemeManager::isLazer()) this->updateLayout();
  }
 diff --git a/src/App/Neomod/PromptOverlay.cpp b/src/App/Neomod/PromptOverlay.cpp
-index 6c4757aa42f589ab182f270792c3ae82063899ce..b87cb5f26553926d3554c959d53584c4d010a07f 100644
+index 6c4757a..b87cb5f 100644
 --- a/src/App/Neomod/PromptOverlay.cpp
 +++ b/src/App/Neomod/PromptOverlay.cpp
 @@ -1,5 +1,7 @@
@@ -7292,7 +7572,7 @@ index ab7ef24..c509cc4 100644
  
  void RankingScreen::onBack() {
 diff --git a/src/App/Neomod/RankingScreen.h b/src/App/Neomod/RankingScreen.h
-index 8bdfd7d61f50c0cc954274b2b446bdc6c847838b..79e3b07db5cd915bb76c284d4965f7ba8c4cb0e5 100644
+index 8bdfd7d..79e3b07 100644
 --- a/src/App/Neomod/RankingScreen.h
 +++ b/src/App/Neomod/RankingScreen.h
 @@ -4,6 +4,10 @@
@@ -7350,7 +7630,7 @@ index 8bdfd7d61f50c0cc954274b2b446bdc6c847838b..79e3b07db5cd915bb76c284d4965f7ba
 +    StaticPImpl<RankingScreenImpl, 1664> m_impl;
  };
 diff --git a/src/App/Neomod/ReplayFile.cpp b/src/App/Neomod/ReplayFile.cpp
-index d013f9d1e906f08e20522d61bcf4aa7b57b5f4b7..b65727be3f33783041c8d8f7e235af6ae48095a4 100644
+index d013f9d..b65727b 100644
 --- a/src/App/Neomod/ReplayFile.cpp
 +++ b/src/App/Neomod/ReplayFile.cpp
 @@ -16,9 +16,11 @@
@@ -7407,7 +7687,7 @@ index d013f9d1e906f08e20522d61bcf4aa7b57b5f4b7..b65727be3f33783041c8d8f7e235af6a
                                                 ToastClr::ERROR);
          return;
 diff --git a/src/App/Neomod/RichPresence.cpp b/src/App/Neomod/RichPresence.cpp
-index 366240168ff26c5abf9c821ae39e4684b70bfe86..f18aa8ad3c3aaf4a7b34e9bd689724215d6d9081 100644
+index 3662401..f18aa8a 100644
 --- a/src/App/Neomod/RichPresence.cpp
 +++ b/src/App/Neomod/RichPresence.cpp
 @@ -77,10 +77,24 @@ void set_activity_with_image(const DatabaseBeatmap* map, DiscordActivity& to_set
@@ -8825,7 +9105,7 @@ index f9aa6c9..02d0b2a 100644
  
  void RoomScreen::onFreemodCheckboxChanged(CBaseUICheckbox *checkbox) {
 diff --git a/src/App/Neomod/RoomScreen.h b/src/App/Neomod/RoomScreen.h
-index f3981f8846b3e0bae8aa2df60c815c6a1820c3c2..d8f75c4c56e7a2c8fc9ed4d98d1d25f9cf03e857 100644
+index f3981f8..d8f75c4 100644
 --- a/src/App/Neomod/RoomScreen.h
 +++ b/src/App/Neomod/RoomScreen.h
 @@ -2,6 +2,7 @@
@@ -8881,6 +9161,82 @@ index f3981f8846b3e0bae8aa2df60c815c6a1820c3c2..d8f75c4c56e7a2c8fc9ed4d98d1d25f9
  
      class ActivityOverlay;
      ActivityOverlay* activity_overlay{nullptr};
+diff --git a/src/App/Neomod/SongBrowser/AsyncSongButtonMatcher.cpp b/src/App/Neomod/SongBrowser/AsyncSongButtonMatcher.cpp
+index 67ac0aa..4b64b31 100644
+--- a/src/App/Neomod/SongBrowser/AsyncSongButtonMatcher.cpp
++++ b/src/App/Neomod/SongBrowser/AsyncSongButtonMatcher.cpp
+@@ -36,7 +36,7 @@ inline constexpr struct Operator {
+     OPID id;
+ } MATCH_OPERATORS[]{
+     {"<=", OPID::LE}, {">=", OPID::GE}, {"<", OPID::LT}, {">", OPID::GT},
+-    {"!=", OPID::NE}, {"==", OPID::EQ}, {"=", OPID::EQ},
++    {"!=", OPID::NE}, {"==", OPID::EQ}, {"=", OPID::EQ}, {":", OPID::EQ},
+ };
+ 
+ enum class KWID : uint8_t {
+@@ -77,6 +77,9 @@ inline constexpr struct Keyword {
+                    {"spinner", KWID::SPINNERS},
+                    {"spinners", KWID::SPINNERS},
+                    {"length", KWID::LENGTH},
++                   {"drain", KWID::LENGTH},
++                   {"sr", KWID::STARS},
++                   {"mapper", KWID::STR_CREATOR},
+                    {"len", KWID::LENGTH},
+                    {"stars", KWID::STARS},
+                    {"star", KWID::STARS},
+@@ -113,6 +116,7 @@ static std::optional<Expression> parse_expression(std::string_view token) {
+ 
+         for(const auto &[kw_str, kw_id] : MATCH_KEYWORDS) {
+             if(kw_str != sides[0]) continue;
++            if(op_str == ":" && kw_id != KWID::STR_CREATOR && kw_id != KWID::STR_ARTIST) return std::nullopt;
+ 
+             const std::string_view rhs = sides[1];
+             const auto percent = rhs.find('%');
+@@ -139,13 +143,19 @@ static std::optional<Expression> parse_expression(std::string_view token) {
+ static Query parse_query(std::string_view search) {
+     Query query;
+     for(std::string_view token : SString::split(search, ' ')) {
+-        if(auto expr = parse_expression(token)) {
++        // Keywords are lowercase and the index haystack is lowercased, so match on a
++        // lowered copy: "SR>5 BPM>180" and "stars>5 bpm>180" must behave identically.
++        std::string lowered(token);
++        SString::lower_inplace(lowered);
++        if(auto expr = parse_expression(lowered)) {
+             query.expressions.push_back(std::move(*expr));
+             continue;
+         }
+-        SString::trim_inplace(token);
+-        if(SString::is_wspace_only(token)) continue;
+-        if(Mc::ranges::find(query.needles, token) == query.needles.end()) query.needles.emplace_back(token);
++        std::string_view lowered_view = lowered;
++        SString::trim_inplace(lowered_view);
++        if(SString::is_wspace_only(lowered_view)) continue;
++        if(Mc::ranges::find(query.needles, lowered_view) == query.needles.end())
++            query.needles.emplace_back(lowered_view);
+     }
+     return query;
+ }
+@@ -218,6 +228,11 @@ bool eval_expression(const Expression &expr, const SearchIndex &index, size_t i,
+             break;
+     }
+ 
++    if(expr.keyword == KWID::STR_CREATOR || expr.keyword == KWID::STR_ARTIST) {
++        const bool equal = SString::strcase_equal(lhs_text, expr.text);
++        return expr.op == OPID::EQ ? equal : expr.op == OPID::NE && !equal;
++    }
++
+     switch(expr.op) {
+         using enum OPID;
+         case LT:
+@@ -231,7 +246,7 @@ bool eval_expression(const Expression &expr, const SearchIndex &index, size_t i,
+         case NE:
+             return lhs != expr.value;
+         case EQ:
+-            return lhs == expr.value || (!lhs_text.empty() && SString::strcase_equal(lhs_text, expr.text));
++            return lhs == expr.value;
+     }
+ 
+     std::unreachable();
 diff --git a/src/App/Neomod/SongBrowser/BeatmapCarousel.cpp b/src/App/Neomod/SongBrowser/BeatmapCarousel.cpp
 index ab6ba50..0115091 100644
 --- a/src/App/Neomod/SongBrowser/BeatmapCarousel.cpp
@@ -9494,7 +9850,7 @@ index 9b8623c..c38a3a1 100644
  
      // background task busy notification
 diff --git a/src/App/Neomod/SongBrowser/BottomBar.h b/src/App/Neomod/SongBrowser/BottomBar.h
-index 1e40a6311cfb6d0abac148167772332c7493c23a..86a272dd4cd3a9050e20680452982412aee6605f 100644
+index 1e40a63..86a272d 100644
 --- a/src/App/Neomod/SongBrowser/BottomBar.h
 +++ b/src/App/Neomod/SongBrowser/BottomBar.h
 @@ -42,4 +42,5 @@ class BottomBar final : public CBaseUIContainer {
@@ -9504,7 +9860,7 @@ index 1e40a6311cfb6d0abac148167772332c7493c23a..86a272dd4cd3a9050e20680452982412
 +    bool usedLazerLayout{false};
  };
 diff --git a/src/App/Neomod/SongBrowser/CarouselButton.cpp b/src/App/Neomod/SongBrowser/CarouselButton.cpp
-index f259365fa57caf99cccda2b0ba6e11de3361c09d..5ac4ab0d8909d1e8f069178f27693f13d3b2579e 100644
+index f259365..5ac4ab0 100644
 --- a/src/App/Neomod/SongBrowser/CarouselButton.cpp
 +++ b/src/App/Neomod/SongBrowser/CarouselButton.cpp
 @@ -1,5 +1,6 @@
@@ -9587,7 +9943,7 @@ index f259365fa57caf99cccda2b0ba6e11de3361c09d..5ac4ab0d8909d1e8f069178f27693f13
  
  CarouselButton *CarouselButton::setVisible(bool visible) {
 diff --git a/src/App/Neomod/SongBrowser/CarouselButton.h b/src/App/Neomod/SongBrowser/CarouselButton.h
-index e2d86165c54d4b22e35598aa086094271e79e295..a8b4fd7633bd74a05900acac68021e07d771805c 100644
+index e2d8616..a8b4fd7 100644
 --- a/src/App/Neomod/SongBrowser/CarouselButton.h
 +++ b/src/App/Neomod/SongBrowser/CarouselButton.h
 @@ -61,6 +61,9 @@ class CarouselButton : public CBaseUIButton {
@@ -9601,7 +9957,7 @@ index e2d86165c54d4b22e35598aa086094271e79e295..a8b4fd7633bd74a05900acac68021e07
          return scaledBaseSize.y - 2.f * actualScaledOffsetWithMargin.y;
      }
 diff --git a/src/App/Neomod/SongBrowser/CollectionButton.cpp b/src/App/Neomod/SongBrowser/CollectionButton.cpp
-index 935d2dad1439ec1c4a359a246a304ca881fa6a05..0b41fcfe86f7033f593c76dc5e40a04803d44a48 100644
+index 935d2da..0b41fcf 100644
 --- a/src/App/Neomod/SongBrowser/CollectionButton.cpp
 +++ b/src/App/Neomod/SongBrowser/CollectionButton.cpp
 @@ -6,6 +6,8 @@
@@ -9629,7 +9985,7 @@ index 935d2dad1439ec1c4a359a246a304ca881fa6a05..0b41fcfe86f7033f593c76dc5e40a048
  
      const auto *skin = osu->getSkin();
 diff --git a/src/App/Neomod/SongBrowser/InfoLabel.cpp b/src/App/Neomod/SongBrowser/InfoLabel.cpp
-index 9fee510a34db0ec3dd39f8df3ffcb2f5d438aea5..d2e110d5e42e29bb5062f6c2648de4b317f5edfd 100644
+index 9fee510..d2e110d 100644
 --- a/src/App/Neomod/SongBrowser/InfoLabel.cpp
 +++ b/src/App/Neomod/SongBrowser/InfoLabel.cpp
 @@ -1,5 +1,7 @@
@@ -9675,7 +10031,7 @@ index 9fee510a34db0ec3dd39f8df3ffcb2f5d438aea5..d2e110d5e42e29bb5062f6c2648de4b3
      const std::string titleText{fmt::format("{:s} - {:s} [{:s}]", this->sArtist, this->sTitle, this->sDiff)};
      const std::string subTitleText{tformat("Mapped by {:s}", this->sMapper)};
 diff --git a/src/App/Neomod/SongBrowser/ScoreButton.cpp b/src/App/Neomod/SongBrowser/ScoreButton.cpp
-index 09473a6..6f45632 100644
+index 09473a6..82c8491 100644
 --- a/src/App/Neomod/SongBrowser/ScoreButton.cpp
 +++ b/src/App/Neomod/SongBrowser/ScoreButton.cpp
 @@ -1,16 +1,21 @@
@@ -9700,7 +10056,7 @@ index 09473a6..6f45632 100644
  #include "OsuConVars.h"
  #include "Database.h"
  #include "DatabaseBeatmap.h"
-@@ -70,19 +75,263 @@ void ScoreButton::draw() {
+@@ -70,19 +75,271 @@ void ScoreButton::draw() {
  
      // background
      if(this->style == STYLE::SONG_BROWSER) {
@@ -9802,7 +10158,7 @@ index 09473a6..6f45632 100644
 +            // osu!lazer's crisp end-cap with zero inset gap or overhang.
 +            const float gradeW = 42.f * u;
 +            const float gradeX = x + cardW - gradeW;
-+            const float baseScoreW = std::min(cardW * .28f, 165.f * u);
++            const float baseScoreW = std::min(cardW * .30f, 180.f * u);
 +            const float statGutter = std::min(8.f * u, baseScoreW * .10f);
 +            const float scoreW = baseScoreW - statGutter;
 +            const float scoreX = gradeX - scoreW;
@@ -9852,6 +10208,8 @@ index 09473a6..6f45632 100644
 +                mods += sCustom;
 +            }
 +            std::vector<std::string> tags;
++            std::string speedTag;
++            bool hasStandardSpeedMod = false;
 +            auto remaining = std::string_view(mods);
 +            while(!remaining.empty()) {
 +                const auto end = remaining.find(',');
@@ -9859,33 +10217,39 @@ index 09473a6..6f45632 100644
 +                while(!token.empty() && token.front() == ' ') token.remove_prefix(1);
 +                if(token.starts_with("Speed: ")) {
 +                    token.remove_prefix(7);
-+                    std::string speed{token};
-+                    if(speed.ends_with('x')) speed.replace(speed.size() - 1, 1, "\xC3\x97");
-+                    tags.insert(tags.begin(), std::move(speed));
++                    speedTag.assign(token);
++                    if(speedTag.ends_with('x')) speedTag.replace(speedTag.size() - 1, 1, "\xC3\x97");
 +                } else if(!token.empty()) {
 +                    if(token == "Relax") token = "RX";
 +                    else if(token == "Target") token = "TP";
 +                    else if(token == "v2") token = "V2";
 +                    else if(token == "HT" && storedScore &&
 +                            flags::has<ModFlags::NoPitchCorrection>(storedScore->mods.flags)) token = "DC";
++                    if(token == "DT" || token == "NC" || token == "HT" || token == "DC") {
++                        hasStandardSpeedMod = true;
++                    }
 +                    tags.emplace_back(token);
 +                }
 +                if(end == std::string_view::npos) break;
 +                remaining.remove_prefix(end + 1);
 +            }
++            // Omit redundant 1.5x / 0.75x speed tag when DT, NC, HT, or DC already states it.
++            if(!speedTag.empty() && !hasStandardSpeedMod) {
++                tags.insert(tags.begin(), std::move(speedTag));
++            }
 +
 +            const float availableW = std::max(0.f, gradeX - scoreX - 2.f * pad);
-+            const float tileGap = 6.f * u;
++            const float tileGap = tags.size() >= 5 ? 4.f * u : 5.5f * u;
 +            const float fontH = std::max(1.f, float(semi->getHeight()));
 +            float textHeight = 14.f * u;
 +            const auto textWidth = [&](std::string_view text) {
-+                return semi->getStringWidth(text) * textHeight / fontH + 3.f * u;
++                return semi->getStringWidth(text) * textHeight / fontH + 1.5f * u;
 +            };
 +            if(tags.size() > 1) {
 +                float fullWidth = tileGap * (tags.size() - 1);
 +                for(const auto &tag : tags) fullWidth += textWidth(tag);
 +                if(fullWidth > availableW)
-+                    textHeight = std::max(11.5f * u, textHeight * availableW / fullWidth);
++                    textHeight = std::max(10.0f * u, textHeight * availableW / fullWidth);
 +            }
 +
 +            size_t visible = 0;
@@ -9975,7 +10339,7 @@ index 09473a6..6f45632 100644
      } else if(this->style == STYLE::TOP_RANKS) {
          g->setColor(rgba(0x666666, 0.59f * (0.5f + 0.5f * this->fIndexNumberAnim)));  // from 33413c to 4e7466
  
-@@ -147,8 +396,9 @@ void ScoreButton::draw() {
+@@ -147,8 +404,9 @@ void ScoreButton::draw() {
      // username | (artist + songName + diffName)
      const float usernameScale = (this->style == STYLE::TOP_RANKS ? 0.6f : 0.7f);
      McFont *usernameFont = osu->getSongBrowserFont();
@@ -9987,7 +10351,7 @@ index 09473a6..6f45632 100644
      {
          const float height = this->getSize().y * 0.5f;
          const float paddingTopPercent = (1.0f - usernameScale) * (this->style == STYLE::TOP_RANKS ? 0.15f : 0.4f);
-@@ -156,20 +406,46 @@ void ScoreButton::draw() {
+@@ -156,20 +414,46 @@ void ScoreButton::draw() {
          const float scale = (height / usernameFont->getHeight()) * usernameScale;
  
          const std::string &string = (this->style == STYLE::TOP_RANKS ? this->sScoreTitle : this->sScoreUsername);
@@ -10045,7 +10409,7 @@ index 09473a6..6f45632 100644
      g->popClipRect();
  
      // score | pp | weighted 95% (pp)
-@@ -560,7 +836,9 @@ void ScoreButton::onRightMouseUpInside() {
+@@ -560,7 +844,9 @@ void ScoreButton::onRightMouseUpInside() {
              }
  
              this->contextMenu->addButton("Use Mods", 1);  // for scores without mods this will just nomod
@@ -10056,7 +10420,7 @@ index 09473a6..6f45632 100644
              if(!sc.has_possible_replay())  // e.g. mcosu scores will never have replays
              {
                  replayButton->setEnabled(false);
-@@ -672,6 +950,7 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
+@@ -672,6 +958,7 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
      // debugLog(sc.dbgstr());
  
      this->iScoreIndexNumber = index;
@@ -10064,7 +10428,7 @@ index 09473a6..6f45632 100644
  
      // effective values (at the speed of the play), whether an override was locked or not
      const f32 CS = sc.mods.get_naive_cs(map);
-@@ -686,14 +965,30 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
+@@ -686,14 +973,30 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
  
      this->is_friend = false;
      this->is_submitting = BANCHO::Net::is_score_pending(sc);
@@ -10098,7 +10462,7 @@ index 09473a6..6f45632 100644
      }
  
      // display
-@@ -701,6 +996,8 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
+@@ -701,6 +1004,8 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
  
      this->scoreGrade = sc.calculate_grade();
      this->sScoreUsername = sc.playerName;
@@ -10107,7 +10471,7 @@ index 09473a6..6f45632 100644
      this->sFmtedScoreScoreWithCombo =
          fmt::format("Score: {} ({}x{:s})", SString::thousands(sc.score), SString::thousands(sc.comboMax), comboSuffix);
  
-@@ -710,6 +1007,7 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
+@@ -710,6 +1015,7 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
          // TODO: should PP use thousands separators?
          this->sFmtedScorePPWithCombo =
              fmt::format("PP: {}pp ({}x{:s})", (int)std::round(pp), SString::thousands(sc.comboMax), comboSuffix);
@@ -10115,7 +10479,7 @@ index 09473a6..6f45632 100644
      }
  
      this->sScoreAccuracy = fmt::format("{:.2f}%", accuracy);
-@@ -749,6 +1047,10 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
+@@ -749,6 +1055,10 @@ void ScoreButton::setScore(const FinishedScore &newscore, const DatabaseBeatmap
  
      // tooltip
      this->tooltipLines.clear();
@@ -10165,7 +10529,7 @@ index 82a3c43..8f22fa6 100644
 +    bool is_self_score{false};
  };
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-index d6d1ea9..529419c 100644
+index d6d1ea9..7e9162b 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
 +++ b/src/App/Neomod/SongBrowser/SongBrowser.cpp
 @@ -1,6 +1,8 @@
@@ -11605,11 +11969,10 @@ index d6d1ea9..529419c 100644
      db->getOnlineLeaderboards().clear();
      this->rebuildScoreButtons();
      this->scoreBrowser->scrollToTop();
-@@ -3298,36 +3867,71 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
+@@ -3298,33 +3867,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
      this->contextMenu->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onGroupChange>(this));
  }
  
--void SongBrowserImpl::onGroupChange(std::string_view /*text*/, int id) {
 +void SongBrowserImpl::updateQuickGroupButtonStyles(GroupType activeGroup) {
 +    // osu! stable style: subtle dark crimson-slate inactive tabs, bright highlighted active tab
 +    constexpr Color inactiveBg = argb(210, 44, 22, 35);
@@ -11646,7 +12009,7 @@ index d6d1ea9..529419c 100644
 +    }
 +}
 +
-+void SongBrowserImpl::onGroupChange(std::string_view text, int id) {
+ void SongBrowserImpl::onGroupChange(std::string_view /*text*/, int id) {
      auto group_id = this->curGroup;
      if(id >= 0 && id < GroupType::MAX) group_id = (GroupType)id;
  
@@ -11683,23 +12046,8 @@ index d6d1ea9..529419c 100644
 +        return;
      }
  
--    rebuildAfterGroupOrSortChange(group_id);
-+    // Empty text is a layout/refresh call. Keep any independent sort choice.
-+    std::optional<SortType> sort;
-+    if(ThemeManager::isLazer() && !text.empty()) {
-+        if(group_id == GroupType::DIFFICULTY) sort = SortType::DIFFICULTY;
-+        if(group_id == GroupType::ARTIST) sort = SortType::ARTIST;
-+        if(group_id == GroupType::RECENTLY_PLAYED) sort = SortType::DATEPLAYED;
-+        if(sort) {
-+            this->sortButton->setText(std::string{MAP_SORTING_METHODS[*sort].name});
-+            cv::songbrowser_sortingtype.setValue(*sort);
-+        }
-+    }
-+    rebuildAfterGroupOrSortChange(group_id, sort);
- }
- 
- void SongBrowserImpl::onSortClicked(CBaseUIButton *button) {
-@@ -3425,6 +4029,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+     rebuildAfterGroupOrSortChange(group_id);
+@@ -3425,6 +4018,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
          }
      }
  
@@ -11711,7 +12059,7 @@ index d6d1ea9..529419c 100644
      // the shown difficulties follow the new order at once, a running search only holds back the rows
      this->rebuildVisibleSongButtons();
  
-@@ -3437,7 +4046,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3437,7 +4035,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
  
      if(!rowsMoved) return;
  
@@ -11722,7 +12070,7 @@ index d6d1ea9..529419c 100644
          this->scrollToBestButton(false);
      } else {
          // (can't call it right here because we maybe have async)
-@@ -3534,6 +4145,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+@@ -3534,6 +4134,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
  
          cmenu->addButtonJustified("[+Set] Add to Collection", TEXT_JUSTIFICATION::LEFT, 2);
  
@@ -11733,7 +12081,7 @@ index d6d1ea9..529419c 100644
          if(this->curGroup == GroupType::COLLECTIONS) {
              CBaseUIButton *spacer = cmenu->addButtonJustified("---", TEXT_JUSTIFICATION::CENTERED);
              spacer->setEnabled(false);
-@@ -3587,6 +4202,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+@@ -3587,6 +4191,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
  void SongBrowserImpl::onSongContextMenu(std::string_view text, int id) {
      auto *cmenu{this->contextMenu};
  
@@ -11758,7 +12106,7 @@ index d6d1ea9..529419c 100644
          // 1 = add map to collection
          // 2 = add set to collection
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.h b/src/App/Neomod/SongBrowser/SongBrowser.h
-index 58b6f54be4ba8d29d497bd87e3b7cac833f352e1..6654c382aad052f938c1a249483630c889b8f8b9 100644
+index 58b6f54..6654c38 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.h
 +++ b/src/App/Neomod/SongBrowser/SongBrowser.h
 @@ -66,6 +66,7 @@ class SongBrowser final : public ScreenBackable {
@@ -11956,7 +12304,7 @@ index c525f9c..179d3e4 100644
      // draw diff name
      McFont* fontBold = osu->getSongBrowserFontBold();
 diff --git a/src/App/Neomod/SpectatorScreen.cpp b/src/App/Neomod/SpectatorScreen.cpp
-index 76ad793a1c3bdd60b42b8eb0c649046192be1122..cb32e6e1ac1c1e09f8b4d55404d4e2ce04c8e1e0 100644
+index 76ad793..cb32e6e 100644
 --- a/src/App/Neomod/SpectatorScreen.cpp
 +++ b/src/App/Neomod/SpectatorScreen.cpp
 @@ -185,6 +185,17 @@ void SpectatorScreen::controlClientState() {
@@ -12148,7 +12496,7 @@ index 76ad793a1c3bdd60b42b8eb0c649046192be1122..cb32e6e1ac1c1e09f8b4d55404d4e2ce
              if(user_info->map_md5 != this->last_failed_map) {
                  Packet packet;
 diff --git a/src/App/Neomod/SpectatorScreen.h b/src/App/Neomod/SpectatorScreen.h
-index 03271a8f7c370d14214a4844c9b86002641f11bb..11beec89fb7d410612417f673df105ec4a315834 100644
+index 03271a8..11beec8 100644
 --- a/src/App/Neomod/SpectatorScreen.h
 +++ b/src/App/Neomod/SpectatorScreen.h
 @@ -7,6 +7,8 @@
@@ -12169,7 +12517,7 @@ index 03271a8f7c370d14214a4844c9b86002641f11bb..11beec89fb7d410612417f673df105ec
  
  namespace Spectating {
 diff --git a/src/App/Neomod/UI.cpp b/src/App/Neomod/UI.cpp
-index 0e14933f0acfc489def5e15e5fe413ea9f191a16..c02f3d0d95e8ecf61b7a8de5013717ba4851c5c9 100644
+index 0e14933..c02f3d0 100644
 --- a/src/App/Neomod/UI.cpp
 +++ b/src/App/Neomod/UI.cpp
 @@ -1,5 +1,7 @@
@@ -12233,7 +12581,7 @@ index 0e14933f0acfc489def5e15e5fe413ea9f191a16..c02f3d0d95e8ecf61b7a8de5013717ba
          this->hud->drawFps();
      }
 diff --git a/src/App/Neomod/UI.h b/src/App/Neomod/UI.h
-index 361eabce63d878a42779e6f2b20cad825af9999a..e89b4198f19ee7e3d7b8b17ae7519264db647d02 100644
+index 361eabc..e89b419 100644
 --- a/src/App/Neomod/UI.h
 +++ b/src/App/Neomod/UI.h
 @@ -1,4 +1,6 @@
@@ -12339,7 +12687,7 @@ index 361eabce63d878a42779e6f2b20cad825af9999a..e89b4198f19ee7e3d7b8b17ae7519264
      // debugging
      std::unique_ptr<UIDebug> debuglayer{nullptr};
 diff --git a/src/App/Neomod/UIAvatar.cpp b/src/App/Neomod/UIAvatar.cpp
-index 4fc25fdfdc1e7e9fbe3d7a279519d0c9b90fd050..0d93fc5ca9cff2d2555911df333d91a5a500e94e 100644
+index 4fc25fd..0d93fc5 100644
 --- a/src/App/Neomod/UIAvatar.cpp
 +++ b/src/App/Neomod/UIAvatar.cpp
 @@ -17,13 +17,26 @@
@@ -12397,7 +12745,7 @@ index 4fc25fdfdc1e7e9fbe3d7a279519d0c9b90fd050..0d93fc5ca9cff2d2555911df333d91a5
      ui->getUIUserContextMenuScreen()->open(this->thumb_id->id);
  }
 diff --git a/src/App/Neomod/UIAvatar.h b/src/App/Neomod/UIAvatar.h
-index eeb9d5061704ecb8fb9e5d1f74d1674159b592d0..7ebb8aa071233ab498d44ca2a1860d0ff57bbb75 100644
+index eeb9d50..7ebb8aa 100644
 --- a/src/App/Neomod/UIAvatar.h
 +++ b/src/App/Neomod/UIAvatar.h
 @@ -3,22 +3,29 @@
@@ -12432,7 +12780,7 @@ index eeb9d5061704ecb8fb9e5d1f74d1674159b592d0..7ebb8aa071233ab498d44ca2a1860d0f
      bool load_requested;
  };
 diff --git a/src/App/Neomod/UIModSelectorModButton.cpp b/src/App/Neomod/UIModSelectorModButton.cpp
-index 549e75a82d1b4c40c31e88259b0b30904a4282fd..7fb8fce395dec3057fee19aed636de22fd2d6f42 100644
+index 549e75a..7fb8fce 100644
 --- a/src/App/Neomod/UIModSelectorModButton.cpp
 +++ b/src/App/Neomod/UIModSelectorModButton.cpp
 @@ -94,6 +94,7 @@ void UIModSelectorModButton::resetState() {
@@ -12453,7 +12801,7 @@ index 549e75a82d1b4c40c31e88259b0b30904a4282fd..7fb8fce395dec3057fee19aed636de22
  
      if(BanchoState::is_online()) {
 diff --git a/src/App/Neomod/UIRankingScreenRankingPanel.cpp b/src/App/Neomod/UIRankingScreenRankingPanel.cpp
-index ee8253ec3c23a108bf695f546b28a209f8f7bae6..ae72f71c97d5d34603db30d2097cc7c46ab71184 100644
+index ee8253e..ae72f71 100644
 --- a/src/App/Neomod/UIRankingScreenRankingPanel.cpp
 +++ b/src/App/Neomod/UIRankingScreenRankingPanel.cpp
 @@ -1,6 +1,8 @@
@@ -12576,7 +12924,7 @@ index c5f76e9..90f19a2 100644
      // right-aligned by the longer fixed line; a search text running past the screen moves everything left (no wrapping)
      const float lineWidth = searchTextFont->getStringWidth(
 diff --git a/src/App/Neomod/UIUserContextMenu.cpp b/src/App/Neomod/UIUserContextMenu.cpp
-index 417c3dde41f22bf2ec318d461e497ec25196171f..e66896827223392c6e5cfbf49170b9dd3f14d192 100644
+index 417c3dd..e668968 100644
 --- a/src/App/Neomod/UIUserContextMenu.cpp
 +++ b/src/App/Neomod/UIUserContextMenu.cpp
 @@ -4,6 +4,8 @@
@@ -12656,8 +13004,69 @@ index 417c3dde41f22bf2ec318d461e497ec25196171f..e66896827223392c6e5cfbf49170b9dd
          case UA_CHANGE_ONLINE_SETTINGS: {
              // sanity check to see if we're still connected to the same server
              if(BanchoState::endpoint == NEOMOD_DOMAIN) {
+diff --git a/src/App/Neomod/UserCard2.cpp b/src/App/Neomod/UserCard2.cpp
+index 19cddb1..96a2aac 100644
+--- a/src/App/Neomod/UserCard2.cpp
++++ b/src/App/Neomod/UserCard2.cpp
+@@ -15,6 +15,8 @@
+ #include "UIAvatar.h"
+ #include "UIUserContextMenu.h"
+ #include "Font.h"
++#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerMultiplayerStyle.h"
+ 
+ static const u32 AVATAR_MARGIN = 4;
+ 
+@@ -41,7 +43,7 @@ void UserCard2::draw() {
+     if(!this->bVisible) return;
+ 
+     auto card_size = vec2{SongBrowser::getUIScale(325), SongBrowser::getUIScale(78)};
+-    this->setSize(card_size);
++    if(!ThemeManager::isLazer()) this->setSize(card_size);
+ 
+     // position user icon
+     const f32 iconHeight = this->getSize().y - AVATAR_MARGIN * 2;
+@@ -92,6 +94,38 @@ void UserCard2::draw() {
+             break;
+     }
+ 
++    if(ThemeManager::isLazer()) {
++        using namespace Lazer::MultiplayerStyle;
++        using Lazer::SongSelectStyle::drawCell;
++        const auto p = getPos(), size = getSize();
++        const float u = size.y / 56.f, cy = p.y + size.y / 2;
++        const Color fill = isMouseInside() ? rgb(0x40384A) : rgb(0x2E2934);
++        loungeRect(p.x, p.y, size.x, size.y, fill, 7*u);
++        if(!avatar->image()) {
++            // Keep a neutral portrait in place until the avatar arrives.
++            const float cx = avatar->getPos().x + iconWidth / 2;
++            loungeRect(avatar->getPos().x, avatar->getPos().y, iconWidth, iconHeight, rgb(0x493E54), 5*u);
++            loungeRect(cx-7*u, cy-13*u, 14*u, 14*u, rgb(0xB8AACC), 7*u);
++            loungeRect(cx-13*u, cy+3*u, 26*u, 11*u, rgb(0xB8AACC), 5*u);
++        }
++        avatar->draw_avatar(1.f);
++        const float x = p.x + 68*u, end = p.x + size.x - 24*u;
++        drawCell(bold(), info->name, x, cy, size.x*.45f, 15*u, Colors::WHITE);
++        if(info->global_rank > 0) {
++            const float offset = std::min(size.x*.45f, textWidth(bold(), info->name, 15*u));
++            drawCell(regular(), fmt::format("#{}", info->global_rank), x+offset+12*u, cy,
++                     size.x*.16f, 12*u, rgb(0xBEB1CB));
++        }
++        if(info->irc_user) status_text = "IRC user";
++        const float width = std::min(size.x*.22f, textWidth(semi(), status_text, 12*u));
++        drawCell(semi(), status_text, end-15*u-width, cy, width, 12*u, rgb(0xDCD4E5));
++        const bool away = info->action == Action::AFK || info->action == Action::IDLE;
++        loungeRect(end-7*u, cy-7*u, 14*u, 14*u, away ? rgb(0x7A727E) : rgb(0x88B300), 7*u);
++        loungeRect(end-4*u, cy-4*u, 8*u, 8*u, fill, 4*u);
++        g->popClipRect();
++        return;
++    }
++
+     if(this->info->irc_user) {
+         status_text = "IRC user";
+     } else {
 diff --git a/src/App/Neomod/UserStatsScreen.cpp b/src/App/Neomod/UserStatsScreen.cpp
-index cd364ff29b60151b28ba27298e333463714db3d7..ce3b488eea794e5203b8f116f2d1c5f52cd29885 100644
+index cd364ff..ce3b488 100644
 --- a/src/App/Neomod/UserStatsScreen.cpp
 +++ b/src/App/Neomod/UserStatsScreen.cpp
 @@ -1,5 +1,7 @@
@@ -12741,7 +13150,7 @@ index cd364ff29b60151b28ba27298e333463714db3d7..ce3b488eea794e5203b8f116f2d1c5f5
 +                           m_userCard->getSize().y / 2);
  }
 diff --git a/src/App/Neomod/VolumeOverlay.cpp b/src/App/Neomod/VolumeOverlay.cpp
-index 26bcd9b111faa0b80f36a3f2b9586bc37456e893..58a6e45494b1e9a4b435d91d86e6d6061b757513 100644
+index 26bcd9b..58a6e45 100644
 --- a/src/App/Neomod/VolumeOverlay.cpp
 +++ b/src/App/Neomod/VolumeOverlay.cpp
 @@ -1,4 +1,6 @@
@@ -12770,7 +13179,7 @@ index 26bcd9b111faa0b80f36a3f2b9586bc37456e893..58a6e45494b1e9a4b435d91d86e6d606
          this->volumeSliderOverlayContainer->draw();
      }
 diff --git a/src/App/Tests/Neomod/PacketTest.cpp b/src/App/Tests/Neomod/PacketTest.cpp
-index e2f32300ff67b75090dc7f4cf2a4e128e3aff5c6..46ad0fbe8343db4b865023116f11193582875177 100644
+index e2f3230..46ad0fb 100644
 --- a/src/App/Tests/Neomod/PacketTest.cpp
 +++ b/src/App/Tests/Neomod/PacketTest.cpp
 @@ -6,6 +6,7 @@
@@ -12869,7 +13278,7 @@ index e2f32300ff67b75090dc7f4cf2a4e128e3aff5c6..46ad0fbe8343db4b865023116f111935
      engine->shutdown();
  }
 diff --git a/src/Engine/Renderer/Graphics.h b/src/Engine/Renderer/Graphics.h
-index 4316de5941d461f5c2d4700d6ebf8aecc04c1fee..602a708de3c78e1b616143d240a9374e553fd2f4 100644
+index 4316de5..602a708 100644
 --- a/src/Engine/Renderer/Graphics.h
 +++ b/src/Engine/Renderer/Graphics.h
 @@ -292,11 +292,13 @@ class Graphics {
@@ -12887,7 +13296,7 @@ index 4316de5941d461f5c2d4700d6ebf8aecc04c1fee..602a708de3c78e1b616143d240a9374e
      virtual bool init() { return true; }   // must be called after the OS implementation constructor
      virtual void onTransformUpdate() = 0;  // called if matrices have changed and need to be (re-)applied/uploaded
 diff --git a/src/Engine/Resources/Font.cpp b/src/Engine/Resources/Font.cpp
-index 0a43bed424b25bfaf18db672e43ba250e0adbef1..03d981d369f1cf3d7f6994249218d555c8bccbcd 100644
+index 0a43bed..03d981d 100644
 --- a/src/Engine/Resources/Font.cpp
 +++ b/src/Engine/Resources/Font.cpp
 @@ -287,6 +287,7 @@ struct McFontImpl final {
@@ -12942,7 +13351,7 @@ index 0a43bed424b25bfaf18db672e43ba250e0adbef1..03d981d369f1cf3d7f6994249218d555
      std::vector<std::string> lines;
      lines.emplace_back();
 diff --git a/src/Engine/Resources/Font.h b/src/Engine/Resources/Font.h
-index 4d679c1bd5f0025694188e550f4c58c1c5fee2fc..ccd3d37a58d2c8460a7f997671dcb335e95b5c20 100644
+index 4d679c1..ccd3d37 100644
 --- a/src/Engine/Resources/Font.h
 +++ b/src/Engine/Resources/Font.h
 @@ -66,6 +66,13 @@ class McFont final : public Resource {
@@ -12960,7 +13369,7 @@ index 4d679c1bd5f0025694188e550f4c58c1c5fee2fc..ccd3d37a58d2c8460a7f997671dcb335
      [[nodiscard]] std::vector<std::string> wrap(std::string_view text, f64 max_width) const;
  
 diff --git a/src/Engine/Sound/BASS/BassSoundEngine.cpp b/src/Engine/Sound/BASS/BassSoundEngine.cpp
-index c00f4c7ed7bccbc55c5d57925bf59857f11d4c14..997ba9fce1f9eca214fefe29b32076393e3b41cf 100644
+index c00f4c7..997ba9f 100644
 --- a/src/Engine/Sound/BASS/BassSoundEngine.cpp
 +++ b/src/Engine/Sound/BASS/BassSoundEngine.cpp
 @@ -15,6 +15,7 @@
@@ -12991,7 +13400,7 @@ index c00f4c7ed7bccbc55c5d57925bf59857f11d4c14..997ba9fce1f9eca214fefe29b3207639
 +
  #endif
 diff --git a/src/Engine/Sound/BASS/BassSoundEngine.h b/src/Engine/Sound/BASS/BassSoundEngine.h
-index c26a9410a359cdcbb426368c0078628a2da45401..fc6f5aca93946113642fe345d6e310b2ea6735af 100644
+index c26a941..fc6f5ac 100644
 --- a/src/Engine/Sound/BASS/BassSoundEngine.h
 +++ b/src/Engine/Sound/BASS/BassSoundEngine.h
 @@ -28,6 +28,7 @@ class BassSoundEngine final : public SoundEngine {
@@ -13003,7 +13412,7 @@ index c26a9410a359cdcbb426368c0078628a2da45401..fc6f5aca93946113642fe345d6e310b2
      bool isASIO() override { return this->currentOutputDevice.driver == OutputDriver::BASS_ASIO; }
      std::optional<OutputBufferLimits> getOutputBufferLimits() override;
 diff --git a/src/Engine/Sound/SoLoud/SoLoudSoundEngine.cpp b/src/Engine/Sound/SoLoud/SoLoudSoundEngine.cpp
-index d53b2fbea9e01af09e92f27c35e87ccef31568b2..bb1af039e2975a2d7b11f39ed09acd74d495bb3e 100644
+index d53b2fb..bb1af03 100644
 --- a/src/Engine/Sound/SoLoud/SoLoudSoundEngine.cpp
 +++ b/src/Engine/Sound/SoLoud/SoLoudSoundEngine.cpp
 @@ -5,6 +5,7 @@
@@ -13031,7 +13440,7 @@ index d53b2fbea9e01af09e92f27c35e87ccef31568b2..bb1af039e2975a2d7b11f39ed09acd74
 +
  #endif  // MCENGINE_FEATURE_SOLOUD
 diff --git a/src/Engine/Sound/SoLoud/SoLoudSoundEngine.h b/src/Engine/Sound/SoLoud/SoLoudSoundEngine.h
-index eb2dbd0ef4aa7fe9ca0392b549830655792ec362..d3200595e6a327dc7850f6b2e0fd06c1e2e12794 100644
+index eb2dbd0..d320059 100644
 --- a/src/Engine/Sound/SoLoud/SoLoudSoundEngine.h
 +++ b/src/Engine/Sound/SoLoud/SoLoudSoundEngine.h
 @@ -38,6 +38,7 @@ class SoLoudSoundEngine final : public SoundEngine {
@@ -13043,7 +13452,7 @@ index eb2dbd0ef4aa7fe9ca0392b549830655792ec362..d3200595e6a327dc7850f6b2e0fd06c1
      inline bool isASIO() override { return this->currentOutputDevice.driver == OutputDriver::SOLOUD_ASIO; }
      // (main thread only: asio drivers refuse calls from any thread but the one that loaded them)
 diff --git a/src/Engine/Sound/SoundEngine.h b/src/Engine/Sound/SoundEngine.h
-index 0f9f0463744ed9cd5c98e7fad7958969e0fc7246..029b3dcd13db5eb02c8f0b920d2afb1a71342683 100644
+index 0f9f046..029b3dc 100644
 --- a/src/Engine/Sound/SoundEngine.h
 +++ b/src/Engine/Sound/SoundEngine.h
 @@ -12,6 +12,7 @@
@@ -13065,8 +13474,118 @@ index 0f9f0463744ed9cd5c98e7fad7958969e0fc7246..029b3dcd13db5eb02c8f0b920d2afb1a
  
      // buffer sizes (in sample frames) the current output device accepts, for drivers that expose them (ASIO)
      // granularity > 0 means steps of that many frames counted from the minimum, -1 means powers of two counted from the
+diff --git a/src/GUI/CBaseUIButton.cpp b/src/GUI/CBaseUIButton.cpp
+index e09a825..758ded7 100644
+--- a/src/GUI/CBaseUIButton.cpp
++++ b/src/GUI/CBaseUIButton.cpp
+@@ -148,20 +148,22 @@ void CBaseUIButton::drawText() {
+         g->pushTransform();
+         {
+             // Justification logic pasted from CBaseUILabel::drawText()
++            const float fit = this->textFitScale(this->fStringWidth);
+             f32 xPosAdd = 0;
+             switch(this->textJustification) {
+                 case TEXT_JUSTIFICATION::LEFT:
+                     break;
+                 case TEXT_JUSTIFICATION::CENTERED:
+-                    xPosAdd = this->getSize().x / 2.0f - this->fStringWidth / 2.0f;
++                    xPosAdd = this->getSize().x / 2.0f - fit * this->fStringWidth / 2.0f;
+                     break;
+                 case TEXT_JUSTIFICATION::RIGHT:
+-                    xPosAdd = this->getSize().x - this->fStringWidth;
++                    xPosAdd = this->getSize().x - fit * this->fStringWidth;
+                     break;
+             }
+ 
++            if(fit != 1.f) g->scale(fit, fit);
+             g->translate((i32)(this->getPos().x + xPosAdd),
+-                         (i32)(this->getPos().y + this->getSize().y / 2.f + this->fStringHeight / 2.f));
++                         (i32)(this->getPos().y + this->getSize().y / 2.f + fit * this->fStringHeight / 2.f));
+ 
+             const Color actualTextColor = this->textBrightColor.value_or(this->textColor);
+             if(this->bDrawShadow) {
+diff --git a/src/GUI/CBaseUICheckbox.cpp b/src/GUI/CBaseUICheckbox.cpp
+index 450cc3e..6d2e965 100644
+--- a/src/GUI/CBaseUICheckbox.cpp
++++ b/src/GUI/CBaseUICheckbox.cpp
+@@ -64,8 +64,11 @@ void CBaseUICheckbox::draw() {
+         g->setColor(textColor);
+         g->pushTransform();
+         {
+-            g->translate((int)(this->getPos().x + this->getBlockBorder() * 2 + this->getBlockSize()),
+-                         (int)(this->getPos().y + this->getSize().y / 2.0f + this->fStringHeight / 2.0f));
++            const float inset = this->getBlockBorder() * 2 + this->getBlockSize();
++            const float fit = this->textFitScale(this->fStringWidth, inset);
++            if(fit != 1.f) g->scale(fit, fit);
++            g->translate((int)(this->getPos().x + inset),
++                         (int)(this->getPos().y + this->getSize().y / 2.0f + fit * this->fStringHeight / 2.0f));
+             /// g->translate(this->getPos().x + (this->getSize().x - blockBorder*2 - blockSize)/2.0f - m_fStringWidth/2.0f +
+             /// blockBorder*2 + blockSize, this->getPos().y + m_vSize.y/2.0f + m_fStringHeight/2.0f);
+ 
+diff --git a/src/GUI/CBaseUIElement.h b/src/GUI/CBaseUIElement.h
+index 14756e8..5230590 100644
+--- a/src/GUI/CBaseUIElement.h
++++ b/src/GUI/CBaseUIElement.h
+@@ -99,6 +99,8 @@ class CBaseUIElement : public KeyboardListener {
+     CBaseUIElement(float xPos = 0, float yPos = 0, float xSize = 0, float ySize = 0, std::string name = {});
+     ~CBaseUIElement() override;
+ 
++    void setFitTextToWidth(bool fit) { this->bFitTextToWidth = fit; }
++
+     // main
+     virtual void draw() = 0;
+ 
+@@ -275,6 +277,13 @@ class CBaseUIElement : public KeyboardListener {
+     bool bVisible : 1 {true};
+     bool bActive : 1 {false};  // pressed/held: set while a mouse button is down on us, cleared on release
+     bool bBusy : 1 {false};    // we demand the focus to be kept on us, e.g. click-drag scrolling in a scrollview
++    bool bFitTextToWidth : 1 {false};
++    [[nodiscard]] float textFitScale(float width, float inset = 0.f) const {
++        if(!this->bFitTextToWidth || width <= 0.f) return 1.f;
++        const float available = this->getSize().x - inset - 4.f;
++        return available <= 0.f ? 0.f : (width > available ? available / width : 1.f);
++    }
++
+     bool bEnabled : 1 {true};
+ 
+     bool bMouseInside : 1 {false};
+diff --git a/src/GUI/CBaseUILabel.cpp b/src/GUI/CBaseUILabel.cpp
+index a25242a..8c92d56 100644
+--- a/src/GUI/CBaseUILabel.cpp
++++ b/src/GUI/CBaseUILabel.cpp
+@@ -35,15 +35,16 @@ void CBaseUILabel::draw() {
+ 
+ void CBaseUILabel::drawText() {
+     if(this->font != nullptr && this->sText.length() > 0) {
++        const float fit = this->textFitScale(this->fStringWidth);
+         f32 xPosAdd = 0;
+         switch(this->textJustification) {
+             case TEXT_JUSTIFICATION::LEFT:
+                 break;
+             case TEXT_JUSTIFICATION::CENTERED:
+-                xPosAdd = this->getSize().x / 2.f - this->fStringWidth / 2.f;
++                xPosAdd = this->getSize().x / 2.f - fit * this->fStringWidth / 2.f;
+                 break;
+             case TEXT_JUSTIFICATION::RIGHT:
+-                xPosAdd = this->getSize().x - this->fStringWidth;
++                xPosAdd = this->getSize().x - fit * this->fStringWidth;
+                 break;
+         }
+ 
+@@ -65,9 +66,9 @@ void CBaseUILabel::drawText() {
+ 
+         g->pushTransform();
+         {
+-            g->scale(this->fScale, this->fScale);
++            g->scale(this->fScale * fit, this->fScale * fit);
+             g->translate((i32)(this->getPos().x + xPosAdd),
+-                         (i32)(this->getPos().y + this->getSize().y / 2.f + this->fStringHeight / 2.f));
++                         (i32)(this->getPos().y + this->getSize().y / 2.f + fit * this->fStringHeight / 2.f));
+             g->drawString(this->font, this->sText, effectiveFX);
+         }
+         g->popTransform();
 diff --git a/src/Platform/CrashHandler.cpp b/src/Platform/CrashHandler.cpp
-index 68b38c494c557a0e71132a49f16229f88866b424..1c545936a739eea14e9199c96b8116e28bce8ef8 100644
+index 68b38c4..1c54593 100644
 --- a/src/Platform/CrashHandler.cpp
 +++ b/src/Platform/CrashHandler.cpp
 @@ -20,6 +20,7 @@ void init() {}
@@ -13102,7 +13621,7 @@ index 68b38c494c557a0e71132a49f16229f88866b424..1c545936a739eea14e9199c96b8116e2
  void purecall_handler() {
      if(alreadyDumping()) {
 diff --git a/src/Platform/Environment.cpp b/src/Platform/Environment.cpp
-index 1d972f134d1314dfa3b7b7acdf76783b486a0c01..d40d787683e369282d64d3d47a9c9fd94bb3d909 100644
+index 1d972f1..d40d787 100644
 --- a/src/Platform/Environment.cpp
 +++ b/src/Platform/Environment.cpp
 @@ -1260,8 +1260,22 @@ void Environment::enableFullscreen() {
@@ -13130,158 +13649,3 @@ index 1d972f134d1314dfa3b7b7acdf76783b486a0c01..d40d787683e369282d64d3d47a9c9fd9
  
      if(!SDL_SetWindowFullscreen(m_window, true)) {
          debugLog("Failed to enable fullscreen: {:s}", SDL_GetError());
-diff --git a/src/App/Neomod/Chat.h b/src/App/Neomod/Chat.h
-index e9f7e4efaeabb59996e5b89af95aa4a2377cc79a..520b4850ea150a23071822eb5595d85ea5912dc7 100644
---- a/src/App/Neomod/Chat.h
-+++ b/src/App/Neomod/Chat.h
-@@ -92,7 +92,13 @@ class Chat final : public UIScreen {
-     CBaseUIContainer *button_container;
-     CBaseUITextbox *input_box;
- 
-+    void toggleDashboard();
-     CBaseUIScrollView *user_list;
-+    CBaseUITextbox *dashboardSearch;
-+    CBaseUIButton *dashboardSort[2];
-+    std::string dashboardQuery;
-+    bool restoreChat = false;
-+    void drawDashboard();
- 
-     AnimFloat fAnimation;
-     bool user_wants_chat = false;
-diff --git a/src/App/Neomod/SongBrowser/AsyncSongButtonMatcher.cpp b/src/App/Neomod/SongBrowser/AsyncSongButtonMatcher.cpp
-index 67ac0aa..4b64b31 100644
---- a/src/App/Neomod/SongBrowser/AsyncSongButtonMatcher.cpp
-+++ b/src/App/Neomod/SongBrowser/AsyncSongButtonMatcher.cpp
-@@ -36,7 +36,7 @@ inline constexpr struct Operator {
-     OPID id;
- } MATCH_OPERATORS[]{
-     {"<=", OPID::LE}, {">=", OPID::GE}, {"<", OPID::LT}, {">", OPID::GT},
--    {"!=", OPID::NE}, {"==", OPID::EQ}, {"=", OPID::EQ},
-+    {"!=", OPID::NE}, {"==", OPID::EQ}, {"=", OPID::EQ}, {":", OPID::EQ},
- };
- 
- enum class KWID : uint8_t {
-@@ -77,6 +77,9 @@ inline constexpr struct Keyword {
-                    {"spinner", KWID::SPINNERS},
-                    {"spinners", KWID::SPINNERS},
-                    {"length", KWID::LENGTH},
-+                   {"drain", KWID::LENGTH},
-+                   {"sr", KWID::STARS},
-+                   {"mapper", KWID::STR_CREATOR},
-                    {"len", KWID::LENGTH},
-                    {"stars", KWID::STARS},
-                    {"star", KWID::STARS},
-@@ -113,6 +116,7 @@ static std::optional<Expression> parse_expression(std::string_view token) {
- 
-         for(const auto &[kw_str, kw_id] : MATCH_KEYWORDS) {
-             if(kw_str != sides[0]) continue;
-+            if(op_str == ":" && kw_id != KWID::STR_CREATOR && kw_id != KWID::STR_ARTIST) return std::nullopt;
- 
-             const std::string_view rhs = sides[1];
-             const auto percent = rhs.find('%');
-@@ -139,13 +143,19 @@ static std::optional<Expression> parse_expression(std::string_view token) {
- static Query parse_query(std::string_view search) {
-     Query query;
-     for(std::string_view token : SString::split(search, ' ')) {
--        if(auto expr = parse_expression(token)) {
-+        // Keywords are lowercase and the index haystack is lowercased, so match on a
-+        // lowered copy: "SR>5 BPM>180" and "stars>5 bpm>180" must behave identically.
-+        std::string lowered(token);
-+        SString::lower_inplace(lowered);
-+        if(auto expr = parse_expression(lowered)) {
-             query.expressions.push_back(std::move(*expr));
-             continue;
-         }
--        SString::trim_inplace(token);
--        if(SString::is_wspace_only(token)) continue;
--        if(Mc::ranges::find(query.needles, token) == query.needles.end()) query.needles.emplace_back(token);
-+        std::string_view lowered_view = lowered;
-+        SString::trim_inplace(lowered_view);
-+        if(SString::is_wspace_only(lowered_view)) continue;
-+        if(Mc::ranges::find(query.needles, lowered_view) == query.needles.end())
-+            query.needles.emplace_back(lowered_view);
-     }
-     return query;
- }
-@@ -218,6 +228,11 @@ bool eval_expression(const Expression &expr, const SearchIndex &index, size_t i,
-             break;
-     }
- 
-+    if(expr.keyword == KWID::STR_CREATOR || expr.keyword == KWID::STR_ARTIST) {
-+        const bool equal = SString::strcase_equal(lhs_text, expr.text);
-+        return expr.op == OPID::EQ ? equal : expr.op == OPID::NE && !equal;
-+    }
-+
-     switch(expr.op) {
-         using enum OPID;
-         case LT:
-@@ -231,7 +246,7 @@ bool eval_expression(const Expression &expr, const SearchIndex &index, size_t i,
-         case NE:
-             return lhs != expr.value;
-         case EQ:
--            return lhs == expr.value || (!lhs_text.empty() && SString::strcase_equal(lhs_text, expr.text));
-+            return lhs == expr.value;
-     }
- 
-     std::unreachable();
-diff --git a/src/App/Neomod/UserCard2.cpp b/src/App/Neomod/UserCard2.cpp
-index 19cddb14eac646b8e71fb33cae09524ba3e37bf1..96a2aaccb0b651a2a8ae69a023ec5e222c5bb19e 100644
---- a/src/App/Neomod/UserCard2.cpp
-+++ b/src/App/Neomod/UserCard2.cpp
-@@ -15,6 +15,8 @@
- #include "UIAvatar.h"
- #include "UIUserContextMenu.h"
- #include "Font.h"
-+#include "Themes/ThemeManager.h"
-+#include "Themes/Lazer/LazerMultiplayerStyle.h"
- 
- static const u32 AVATAR_MARGIN = 4;
- 
-@@ -41,7 +43,7 @@ void UserCard2::draw() {
-     if(!this->bVisible) return;
- 
-     auto card_size = vec2{SongBrowser::getUIScale(325), SongBrowser::getUIScale(78)};
--    this->setSize(card_size);
-+    if(!ThemeManager::isLazer()) this->setSize(card_size);
- 
-     // position user icon
-     const f32 iconHeight = this->getSize().y - AVATAR_MARGIN * 2;
-@@ -92,6 +94,38 @@ void UserCard2::draw() {
-             break;
-     }
- 
-+    if(ThemeManager::isLazer()) {
-+        using namespace Lazer::MultiplayerStyle;
-+        using Lazer::SongSelectStyle::drawCell;
-+        const auto p = getPos(), size = getSize();
-+        const float u = size.y / 56.f, cy = p.y + size.y / 2;
-+        const Color fill = isMouseInside() ? rgb(0x40384A) : rgb(0x2E2934);
-+        loungeRect(p.x, p.y, size.x, size.y, fill, 7*u);
-+        if(!avatar->image()) {
-+            // Keep a neutral portrait in place until the avatar arrives.
-+            const float cx = avatar->getPos().x + iconWidth / 2;
-+            loungeRect(avatar->getPos().x, avatar->getPos().y, iconWidth, iconHeight, rgb(0x493E54), 5*u);
-+            loungeRect(cx-7*u, cy-13*u, 14*u, 14*u, rgb(0xB8AACC), 7*u);
-+            loungeRect(cx-13*u, cy+3*u, 26*u, 11*u, rgb(0xB8AACC), 5*u);
-+        }
-+        avatar->draw_avatar(1.f);
-+        const float x = p.x + 68*u, end = p.x + size.x - 24*u;
-+        drawCell(bold(), info->name, x, cy, size.x*.45f, 15*u, Colors::WHITE);
-+        if(info->global_rank > 0) {
-+            const float offset = std::min(size.x*.45f, textWidth(bold(), info->name, 15*u));
-+            drawCell(regular(), fmt::format("#{}", info->global_rank), x+offset+12*u, cy,
-+                     size.x*.16f, 12*u, rgb(0xBEB1CB));
-+        }
-+        if(info->irc_user) status_text = "IRC user";
-+        const float width = std::min(size.x*.22f, textWidth(semi(), status_text, 12*u));
-+        drawCell(semi(), status_text, end-15*u-width, cy, width, 12*u, rgb(0xDCD4E5));
-+        const bool away = info->action == Action::AFK || info->action == Action::IDLE;
-+        loungeRect(end-7*u, cy-7*u, 14*u, 14*u, away ? rgb(0x7A727E) : rgb(0x88B300), 7*u);
-+        loungeRect(end-4*u, cy-4*u, 8*u, 8*u, fill, 4*u);
-+        g->popClipRect();
-+        return;
-+    }
-+
-     if(this->info->irc_user) {
-         status_text = "IRC user";
-     } else {

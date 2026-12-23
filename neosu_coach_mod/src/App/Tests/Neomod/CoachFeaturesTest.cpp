@@ -6,11 +6,13 @@
 #include "HitSounds.h"
 #include "StudioAudioSync.h"
 #include "StudioReplayGeometry.h"
+#include "SpeedPresets.h"
 #include "Engine.h"
 #include "TestMacros.h"
 #include "VertexArrayObject.h"
 
 #include <array>
+#include <limits>
 #include <chrono>
 #include <cmath>
 #include <ctime>
@@ -677,6 +679,64 @@ void CoachFeaturesTest::runTests() {
         TEST_ASSERT(best.has_value(), "combined filtering leaves compatible DTHR candidates");
         if(best) TEST_ASSERT_EQ(best->md5, std::string("dthr-best"),
                                 "combined CS, AR, and BPM distance ranks the closest candidate first");
+    }
+
+    TEST_SECTION("Speed presets");
+    {
+        using namespace SpeedPresets;
+
+        // round-trip: unsorted + near-duplicate input normalizes to sorted, deduped form
+        TEST_ASSERT_EQ(serializePresets({1.4f, 0.6f, 1.2f, 1.202f, 1.25f}), std::string("0.6 1.2 1.25 1.4"),
+                       "serialize sorts, dedupes within MATCH_EPS and formats presets");
+        const auto roundTrip = parsePresets("0.6 1.2 1.25 1.4");
+        TEST_ASSERT(roundTrip.size() == 4 && roundTrip[0] == 0.6f && roundTrip[1] == 1.2f &&
+                        roundTrip[2] == 1.25f && roundTrip[3] == 1.4f,
+                    "parsePresets returns the serialized presets sorted");
+
+        // malformed inputs rejected
+        TEST_ASSERT(parsePresets("").empty(), "empty string parses to no presets");
+        TEST_ASSERT(parsePresets("abc").empty(), "non-numeric token rejected");
+        TEST_ASSERT(parsePresets("1.2x").empty(), "suffixed token rejected");
+        TEST_ASSERT(parsePresets("3.0").empty(), "above MAX_SPEED rejected");
+        TEST_ASSERT(parsePresets("0").empty(), "zero rejected");
+        TEST_ASSERT(parsePresets("-1").empty(), "negative rejected");
+        TEST_ASSERT(parsePresets("nan").empty(), "nan rejected");
+        const auto mixed = parsePresets("abc 1.2 3.0 0.6x 0.75 -1");
+        TEST_ASSERT(mixed.size() == 2 && mixed[0] == 0.75f && mixed[1] == 1.2f,
+                    "mixed valid and invalid tokens keep only valid sorted presets");
+
+        // addPreset: sorted insert, dedupe, range, cap
+        std::vector<float> presets;
+        TEST_ASSERT(addPreset(presets, 1.4f), "addPreset inserts");
+        TEST_ASSERT(addPreset(presets, 0.6f), "addPreset inserts out-of-order");
+        TEST_ASSERT(presets.size() == 2 && presets[0] == 0.6f && presets[1] == 1.4f, "addPreset keeps sorted");
+        TEST_ASSERT(!addPreset(presets, 1.404f), "addPreset rejects duplicate within MATCH_EPS");
+        TEST_ASSERT(!addPreset(presets, 0.0f) && !addPreset(presets, -1.0f) && !addPreset(presets, 3.0f) &&
+                        !addPreset(presets, std::numeric_limits<float>::quiet_NaN()),
+                    "addPreset rejects out-of-range and NaN");
+        std::vector<float> full;
+        for(int i = 0; i < 12; ++i) TEST_ASSERT(addPreset(full, 0.1f + 0.1f * i), "addPreset fills to cap");
+        TEST_ASSERT(!addPreset(full, 1.9f), "addPreset enforces MAX_PRESETS cap");
+
+        // removePreset
+        TEST_ASSERT(removePreset(presets, 1.4f), "removePreset removes present preset");
+        TEST_ASSERT(!removePreset(presets, 1.4f), "removePreset returns false when absent");
+        std::vector<float> near{1.2f};
+        TEST_ASSERT(removePreset(near, 1.204f), "removePreset removes near-duplicate within MATCH_EPS");
+
+        // formatting
+        TEST_ASSERT_EQ(formatPreset(1.2f), std::string("1.2x"), "formatPreset formats 1.2");
+        TEST_ASSERT_EQ(formatPreset(1.25f), std::string("1.25x"), "formatPreset formats 1.25");
+        TEST_ASSERT_EQ(formatPreset(0.6f), std::string("0.6x"), "formatPreset formats 0.6");
+        TEST_ASSERT_EQ(formatPreset(1.0f), std::string("1x"), "formatPreset formats 1.0");
+        TEST_ASSERT_EQ(formatPreset(1.05f), std::string("1.05x"), "formatPreset formats 1.05");
+
+        // active / override mapping
+        TEST_ASSERT(isActive(1.2f, 1.204f), "isActive matches within MATCH_EPS");
+        TEST_ASSERT(!isActive(1.2f, 1.3f), "isActive rejects different speed");
+        TEST_ASSERT(isActive(1.0f, -1.0f), "default override matches 1.0 preset");
+        TEST_ASSERT_EQ(speedOverrideForPreset(1.0f), -1.0f, "1.0 preset maps to default override");
+        TEST_ASSERT_EQ(speedOverrideForPreset(1.4f), 1.4f, "non-1 preset maps to itself");
     }
 
     std::filesystem::remove_all(tempRoot);

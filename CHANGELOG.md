@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.0.8-beta (2026-12-23)
+
+- Cleaned up Lazer scoreboard mod tags: omitted redundant `1.5×`/`0.75×` speed labels when `DT`/`NC`/`HT`/`DC` is already shown and made room to fit 5+ mods cleanly before collapsing.
+- Kept your chosen Song Select sort method locked when switching grouping categories (*Recently Played*, *Collections*, *By Difficulty*, etc.).
+- Added custom **Speed presets** to Mod Select under the Speed/BPM multiplier slider (save up to 12 custom speed buttons across sessions).
+- Improved Studio practice slices: jumping to a miss moves the slice window onto that miss, added a **Full Map** button, and DT replays now open at `1.40×` with DT-friendly quick speed presets (`1.40× / 1.45× / 1.50×`).
+- Added **Similar map** buttons in Song Select and Multiplayer rooms, **Save to collection** for all players in Multiplayer rooms, scoreboard hover scroll-back to the selected map, and prevented accidental song card clicks after drag-scrolling.
+- Restyled the Multiplayer Results table as Lazer scoreboard cards anchored cleanly beside the results card, tightened the Multiplayer room middle column, and refined Lazer icons/anti-aliasing.
+
 ## v0.0.7-beta (2026-12-20)
 
 - Redesigned Lazer Multiplayer screens to match official osu!lazer (`OverlayColourScheme.Plum`):
