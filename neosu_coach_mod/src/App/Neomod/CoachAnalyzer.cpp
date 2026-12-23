@@ -442,6 +442,26 @@ std::pair<u32, u32> normalizeSmartSliceRange(u32 startMS, u32 endMS, u32 mapLeng
     return {normalizedStart, normalizedStart + minDurationMS};
 }
 
+std::pair<u32, u32> sliceWindowForMiss(u32 missMS, u32 currentStartMS, u32 currentEndMS, u32 mapLengthMS,
+                                       u32 minDurationMS, u32 leadInMS, u32 defaultWindowMS) {
+    if(mapLengthMS == 0) return {0u, 0u};
+    currentStartMS = Mc::min(currentStartMS, mapLengthMS);
+    currentEndMS = Mc::min(currentEndMS, mapLengthMS);
+    if(currentStartMS > currentEndMS) std::swap(currentStartMS, currentEndMS);
+    const u32 curSpan = currentEndMS - currentStartMS;
+    u32 width = 0;
+    if(curSpan >= mapLengthMS) {
+        width = Mc::min(defaultWindowMS, mapLengthMS);
+    } else {
+        width = Mc::clamp(curSpan, Mc::min(minDurationMS, mapLengthMS), mapLengthMS);
+    }
+    const u32 effectiveLeadIn = Mc::min(leadInMS, width / 2u);
+    const u32 clampedMiss = Mc::min(missMS, mapLengthMS);
+    const u32 maxStart = mapLengthMS - width;
+    const u32 start = clampedMiss > effectiveLeadIn ? Mc::min(clampedMiss - effectiveLeadIn, maxStart) : 0u;
+    return {start, start + width};
+}
+
 CoachReport analyzeReplay(const FinishedScore &score, const DatabaseBeatmap *map) {
     return analyzeReplayDetailed(score, map, nullptr);
 }

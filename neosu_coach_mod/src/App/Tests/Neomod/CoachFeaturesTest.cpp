@@ -76,6 +76,7 @@ void CoachFeaturesTest::update() {
 void CoachFeaturesTest::runTests() {
     using CoachAnalyzer::extractKiaiSections;
     using CoachAnalyzer::normalizeSmartSliceRange;
+    using CoachAnalyzer::sliceWindowForMiss;
     using CoachAnalyzer::pickLongestKiaiSection;
 
     TEST_SECTION("Studio replay geometry");
@@ -297,6 +298,32 @@ void CoachFeaturesTest::runTests() {
         range = normalizeSmartSliceRange(4000, 1000, 5000, 2000);
         TEST_ASSERT_EQ(range.first, 1000u, "reversed bounds are swapped into ascending order");
         TEST_ASSERT_EQ(range.second, 4000u, "reversed bounds preserve an already long range");
+    }
+
+    TEST_SECTION("Slice window for miss");
+    {
+        auto checkRange = [&](std::pair<u32, u32> actual, u32 expStart, u32 expEnd, const char *label) {
+            TEST_ASSERT_EQ(actual.first, expStart, label);
+            TEST_ASSERT_EQ(actual.second, expEnd, label);
+        };
+        checkRange(sliceWindowForMiss(50000, 0, 20000, 120000), 47000u, 67000u,
+                   "preserves width and adds 3s lead-in");
+        checkRange(sliceWindowForMiss(50000, 10000, 20000, 120000), 47000u, 57000u,
+                   "preserves custom narrower width");
+        checkRange(sliceWindowForMiss(500, 0, 20000, 120000), 0u, 20000u,
+                   "clamps at start of map");
+        checkRange(sliceWindowForMiss(119000, 0, 20000, 120000), 100000u, 120000u,
+                   "clamps at end of map");
+        checkRange(sliceWindowForMiss(10000, 4000, 5000, 120000), 9000u, 11000u,
+                   "floors tiny width to minDurationMS and keeps miss inside");
+        checkRange(sliceWindowForMiss(50000, 0, 120000, 120000), 47000u, 67000u,
+                   "escapes Full Map selection back to default window around miss");
+        checkRange(sliceWindowForMiss(1000, 0, 20000, 1500), 0u, 1500u,
+                   "handles map shorter than minDurationMS");
+        checkRange(sliceWindowForMiss(1000, 0, 20000, 0), 0u, 0u,
+                   "handles zero-length map safely");
+        checkRange(normalizeSmartSliceRange(0, 120000, 120000), 0u, 120000u,
+                   "Full Map range survives normalizeSmartSliceRange");
     }
 
     TEST_SECTION("Retry streak tracking");

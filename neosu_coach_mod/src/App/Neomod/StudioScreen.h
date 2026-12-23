@@ -109,6 +109,10 @@ class StudioScreen final : public ScreenBackable {
     void jumpToMissCategory(CoachMissKind kind);
     void setPlaybackSpeed(f32 speed);
     void setSmartSliceRange(u32 startMS, u32 endMS);
+    [[nodiscard]] u32 getEffectiveSliceMapLengthMS() const;
+    void moveSliceToMiss(u32 targetMS);
+    void setFullMapSlice();
+    void updateFullMapButton();
     void setSliceSpeedPreset(f32 speed);
     void updateSliceSpeedPresetButtons();
     void togglePlayPause();
@@ -192,6 +196,7 @@ class StudioScreen final : public ScreenBackable {
     McRect playfieldRect{};
     McRect transportRect{};
     McRect slicePillRect{};
+    McRect sliceSpeedLabelRect{};
     McRect sliceSpeedTextRect{};
     McRect rightColRect{};
     McRect compareCardRect{};
@@ -224,6 +229,7 @@ class StudioScreen final : public ScreenBackable {
     UISlider *sliceSpeedSlider{nullptr};
     UICheckbox *sliceLoopCheck{nullptr};
     FlatButton *playSliceBtn{nullptr};
+    FlatButton *fullMapSliceBtn{nullptr};
     FlatButton *sliceWorstChokeBtn{nullptr};
     std::array<FlatButton *, 4> sliceKiaiBtns{};
     std::array<FlatButton *, 3> sliceSpeedPresetBtns{};
