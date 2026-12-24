@@ -6338,7 +6338,7 @@ index ff072b2..995bff5 100644
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(slider); it != this->uiToOptElemMap.end() && (element = it->second)) {
 diff --git a/src/App/Neomod/Osu.cpp b/src/App/Neomod/Osu.cpp
-index daaef7a..5c0413f 100644
+index daaef7a..e3753a1 100644
 --- a/src/App/Neomod/Osu.cpp
 +++ b/src/App/Neomod/Osu.cpp
 @@ -1,7 +1,10 @@
@@ -6368,35 +6368,23 @@ index daaef7a..5c0413f 100644
  #include "TooltipOverlay.h"
  #include "TransferOverlay.h"
  #include "Touch.h"
-@@ -299,7 +304,26 @@ Osu::Osu()
+@@ -299,7 +304,14 @@ Osu::Osu()
      // Avoids initializing the sound device twice, which can take a while depending on the driver
      this->setupAudio();
  
 -    cv::skin.setCallback(SA::MakeDelegate<&Osu::onSkinChange>(this));
-+    const auto refreshSkinLabel = [this]() -> void {
-+        if(this->UIReady() && this->ui_memb->getOptionsOverlay() != nullptr)
-+            this->ui_memb->getOptionsOverlay()->updateSkinNameLabel();
-+    };
-+    const auto onSkinChanged = [this, refreshSkinLabel](std::string_view) -> void {
-+        this->applyEffectiveSkin();
-+        refreshSkinLabel();
-+    };
-+    cv::skin.setCallback(onSkinChanged);
-+    const auto onSkinByModChanged = [this, refreshSkinLabel]() -> void {
-+        this->applyEffectiveSkin();
-+        refreshSkinLabel();
-+    };
-+    cv::skin_by_mod_enable.setCallback(onSkinByModChanged);
-+    cv::skin_by_mod_dt.setCallback(onSkinByModChanged);
-+    cv::skin_by_mod_ht.setCallback(onSkinByModChanged);
-+    cv::skin_by_mod_fl.setCallback(onSkinByModChanged);
-+    cv::skin_by_mod_ez.setCallback(onSkinByModChanged);
-+    cv::skin_by_mod_hr.setCallback(onSkinByModChanged);
-+    cv::skin_by_mod_hd.setCallback(onSkinByModChanged);
++    cv::skin.setCallback(SA::MakeDelegate<&Osu::onSkinConVarChanged>(this));
++    cv::skin_by_mod_enable.setCallback(SA::MakeDelegate<&Osu::onSkinByModConVarChanged>(this));
++    cv::skin_by_mod_dt.setCallback(SA::MakeDelegate<&Osu::onSkinByModConVarChanged>(this));
++    cv::skin_by_mod_ht.setCallback(SA::MakeDelegate<&Osu::onSkinByModConVarChanged>(this));
++    cv::skin_by_mod_fl.setCallback(SA::MakeDelegate<&Osu::onSkinByModConVarChanged>(this));
++    cv::skin_by_mod_ez.setCallback(SA::MakeDelegate<&Osu::onSkinByModConVarChanged>(this));
++    cv::skin_by_mod_hr.setCallback(SA::MakeDelegate<&Osu::onSkinByModConVarChanged>(this));
++    cv::skin_by_mod_hd.setCallback(SA::MakeDelegate<&Osu::onSkinByModConVarChanged>(this));
      // no callback for skin_fallback: it's read on-demand by onSkinChange.
      // to apply a new fallback, change skin or use skin_reload.
      cv::skin_reload.setCallback(SA::MakeDelegate<&Osu::onSkinReload>(this));
-@@ -327,7 +351,7 @@ Osu::Osu()
+@@ -327,7 +339,7 @@ Osu::Osu()
          osu->reloadSkin();
      });
      // Initialize skin after sound engine has started, or else sounds won't load properly
@@ -6405,7 +6393,7 @@ index daaef7a..5c0413f 100644
  
      // Init neomod_version after loading config for correct bleedingedge detection
      if(Env::cfg(BUILD::DEBUG)) {
-@@ -393,6 +417,14 @@ Osu::Osu()
+@@ -393,6 +405,14 @@ Osu::Osu()
          resourceManager->loadFont("SourceSansPro-Bold", "FONT_OSU_SONGBROWSER_BOLD", 30, true, newDPI);
  
      this->fontIcons = resourceManager->loadFont("forkawesome", "FONT_OSU_ICONS", Icons::icons, 26, true, newDPI);
@@ -6420,7 +6408,7 @@ index daaef7a..5c0413f 100644
  
      this->fonts.push_back(defaultFont);
      this->fonts.push_back(this->titleFont);
-@@ -400,6 +432,9 @@ Osu::Osu()
+@@ -400,6 +420,9 @@ Osu::Osu()
      this->fonts.push_back(this->songBrowserFont);
      this->fonts.push_back(this->songBrowserFontBold);
      this->fonts.push_back(this->fontIcons);
@@ -6430,7 +6418,7 @@ index daaef7a..5c0413f 100644
  
      float averageIconHeight = 0.0f;
      for(char32_t icon : Icons::icons) {
-@@ -440,6 +475,8 @@ void Osu::doDeferredInitTasks() {
+@@ -440,6 +463,8 @@ void Osu::doDeferredInitTasks() {
      // update mod settings
      this->updateMods();
  
@@ -6439,7 +6427,7 @@ index daaef7a..5c0413f 100644
      this->loadCJKFont();
  
      // Init online functionality (multiplayer/leaderboards/etc)
-@@ -482,6 +519,8 @@ void Osu::doDeferredInitTasks() {
+@@ -482,6 +507,8 @@ void Osu::doDeferredInitTasks() {
  }
  
  Osu::~Osu() {
@@ -6448,7 +6436,7 @@ index daaef7a..5c0413f 100644
      // remove mouse listener status (TODO: don't register ourselves explicitly, let apprunner do that)
      {
          mouse->removeListener(this);
-@@ -568,6 +607,13 @@ Osu::~Osu() {
+@@ -568,6 +595,13 @@ Osu::~Osu() {
          cv::confine_cursor.removeAllCallbacks();
          cv::osu_folder.removeAllCallbacks();
          cv::skin.removeAllCallbacks();
@@ -6462,7 +6450,7 @@ index daaef7a..5c0413f 100644
          cv::skin_reload.removeAllCallbacks();
          cv::skin_export.removeAllCallbacks();
          cv::ignore_beatmap_skins.removeAllCallbacks();
-@@ -639,6 +685,9 @@ void Osu::update() {
+@@ -639,6 +673,9 @@ void Osu::update() {
      // gated out of play mode so we don't auto-select a map mid-gameplay.
      if(!this->isInPlayMode()) {
          this->beatmapInstaller->update();
@@ -6472,7 +6460,7 @@ index daaef7a..5c0413f 100644
  
          // a score opened from the command line (e.g. the website's score-preview link) can't show its
          // ranking screen until its beatmap is in the db: the map may still be installing from a .osz
-@@ -681,8 +730,8 @@ void Osu::update() {
+@@ -681,8 +718,8 @@ void Osu::update() {
          }
      }
  
@@ -6483,7 +6471,7 @@ index daaef7a..5c0413f 100644
          // XXX: there are too many flags/states to individually check whether or not we're in a "low-latency session" or not
          // TODO: offline/local avatars?
          if(!this->isInPlayModeAndNotPaused() || this->map_iface->isInBreak() ||
-@@ -797,7 +846,7 @@ void Osu::update() {
+@@ -797,7 +834,7 @@ void Osu::update() {
              }
  
              // cv::skin may have changed while this one was loading (e.g. an .osk opened at launch)
@@ -6492,7 +6480,7 @@ index daaef7a..5c0413f 100644
                  this->onSkinChange(wanted);
              }
          }
-@@ -860,6 +909,8 @@ void Osu::updateMods() {
+@@ -860,6 +897,8 @@ void Osu::updateMods() {
  
      // handle windows key disable/enable
      this->updateWindowsKeyDisable();
@@ -6501,7 +6489,7 @@ index daaef7a..5c0413f 100644
  }
  
  namespace {
-@@ -958,6 +1009,8 @@ void Osu::onKeyDown(KeyboardEvent &key) {
+@@ -958,6 +997,8 @@ void Osu::onKeyDown(KeyboardEvent &key) {
          if(!BanchoState::is_online()) {
              ui->getNotificationOverlay()->addNotification(_("You must log in to chat!"));
              ui->getOptionsOverlay()->askForLoginDetails();
@@ -6510,7 +6498,7 @@ index daaef7a..5c0413f 100644
          } else if(ui->getOptionsOverlay()->isVisible()) {
              // When options menu is open, instead of toggling extended chat, always enable it
              ui->getOptionsOverlay()->setVisible(false);
-@@ -1823,6 +1876,8 @@ void Osu::doChangeFocus(bool focused) {
+@@ -1823,6 +1864,8 @@ void Osu::doChangeFocus(bool focused) {
      // grab/ungrab cursor+keyboard
      this->updateConfineCursor();
      this->updateWindowsKeyDisable();
@@ -6519,7 +6507,7 @@ index daaef7a..5c0413f 100644
  }
  
  void Osu::onMinimized() {
-@@ -1849,6 +1904,8 @@ bool Osu::onShutdown() {
+@@ -1849,6 +1892,8 @@ bool Osu::onShutdown() {
          return false;
      }
  
@@ -6528,7 +6516,7 @@ index daaef7a..5c0413f 100644
      this->saveEverything();
      BanchoState::disconnect(true);
      Discord::clear_activity();
-@@ -1865,7 +1922,7 @@ bool Osu::onShutdown() {
+@@ -1865,7 +1910,7 @@ bool Osu::onShutdown() {
  
  void Osu::onSkinReload() {
      this->bSkinLoadWasReload = true;
@@ -6537,7 +6525,7 @@ index daaef7a..5c0413f 100644
  }
  
  void Osu::exportSkin(std::string_view name) {
-@@ -1915,6 +1972,44 @@ static std::string resolve_skin_path(std::string_view skinName) {
+@@ -1915,6 +1960,59 @@ static std::string resolve_skin_path(std::string_view skinName) {
      return ppyFolder;
  }
  
@@ -6579,11 +6567,26 @@ index daaef7a..5c0413f 100644
 +    this->onSkinChange(wanted);
 +}
 +
++void Osu::refreshSkinLabel() {
++    if(this->UIReady() && this->ui_memb->getOptionsOverlay() != nullptr)
++        this->ui_memb->getOptionsOverlay()->updateSkinNameLabel();
++}
++
++void Osu::onSkinConVarChanged(std::string_view /*newValue*/) {
++    this->applyEffectiveSkin();
++    this->refreshSkinLabel();
++}
++
++void Osu::onSkinByModConVarChanged() {
++    this->applyEffectiveSkin();
++    this->refreshSkinLabel();
++}
++
  void Osu::onSkinChange(std::string_view newSkinName) {
      // (a skin applies its convars while it gets constructed, none of their callbacks get to start another load from
      // in there)
 diff --git a/src/App/Neomod/Osu.h b/src/App/Neomod/Osu.h
-index e9dc422..fa43f63 100644
+index e9dc422..20b3382 100644
 --- a/src/App/Neomod/Osu.h
 +++ b/src/App/Neomod/Osu.h
 @@ -7,6 +7,7 @@
@@ -6614,7 +6617,17 @@ index e9dc422..fa43f63 100644
      [[nodiscard]] inline const Skin *getSkin() const { return this->skin.get(); }
      [[nodiscard]] inline Skin *getSkinMutable() { return this->skin.get(); }
  
-@@ -388,6 +395,9 @@ class Osu final : public App, public MouseListener, public TouchListener {
+@@ -280,6 +287,9 @@ class Osu final : public App, public MouseListener, public TouchListener {
+ 
+     void onSkinReload();
+     void onSkinChange(std::string_view newValue);
++    void onSkinConVarChanged(std::string_view newValue);
++    void onSkinByModConVarChanged();
++    void refreshSkinLabel();
+     void updateAnimationSpeed();
+ 
+     void onSpeedChange(float speed);
+@@ -388,6 +398,9 @@ class Osu final : public App, public MouseListener, public TouchListener {
      McFont *fontIcons{nullptr};
      McFont *songBrowserFont{nullptr};
      McFont *songBrowserFontBold{nullptr};
