@@ -7,6 +7,7 @@
 #include "StudioAudioSync.h"
 #include "StudioReplayGeometry.h"
 #include "SpeedPresets.h"
+#include "SkinByMod.h"
 #include "Engine.h"
 #include "TestMacros.h"
 #include "VertexArrayObject.h"
@@ -737,6 +738,81 @@ void CoachFeaturesTest::runTests() {
         TEST_ASSERT(isActive(1.0f, -1.0f), "default override matches 1.0 preset");
         TEST_ASSERT_EQ(speedOverrideForPreset(1.0f), -1.0f, "1.0 preset maps to default override");
         TEST_ASSERT_EQ(speedOverrideForPreset(1.4f), 1.4f, "non-1 preset maps to itself");
+    }
+
+    TEST_SECTION("Skin by mod");
+    {
+        using namespace SkinByMod;
+        const float nan = std::numeric_limits<float>::quiet_NaN();
+        const float inf = std::numeric_limits<float>::infinity();
+
+        TEST_ASSERT(isSpeedUp(1.5f) && isSpeedUp(1.2f) && isSpeedUp(1.05f), "isSpeedUp above 1x");
+        TEST_ASSERT(!isSpeedUp(1.0f) && !isSpeedUp(1.0005f) && !isSpeedUp(0.75f) && !isSpeedUp(-1.0f) &&
+                        !isSpeedUp(0.0f) && !isSpeedUp(nan) && !isSpeedUp(inf),
+                    "isSpeedUp rejects 1x, below, non-finite");
+        TEST_ASSERT(isSpeedDown(0.75f) && isSpeedDown(0.95f), "isSpeedDown below 1x");
+        TEST_ASSERT(!isSpeedDown(1.0f) && !isSpeedDown(1.5f) && !isSpeedDown(0.0f) && !isSpeedDown(-1.0f) &&
+                        !isSpeedDown(nan),
+                    "isSpeedDown rejects 1x, above, non-positive, NaN");
+
+        auto dtOnlyRules = [] {
+            Rules rules;
+            rules.enabled = true;
+            rules.skins[static_cast<size_t>(Slot::DT)] = "Skin2";
+            return rules;
+        };
+        auto check = [this](const Rules &rules, const ActiveMods &mods, std::string_view expectedSkin,
+                            std::optional<Slot> expectedSlot, const char *msg) {
+            const auto resolved = resolveEffectiveSkin(rules, mods, "Skin1");
+            TEST_ASSERT_EQ(resolved.skin, std::string{expectedSkin}, msg);
+            TEST_ASSERT(resolved.matchedSlot == expectedSlot, msg);
+        };
+
+        // user's exact scenario: anything else = Skin1, DT in the mix = Skin2
+        const Rules dtRules = dtOnlyRules();
+        check(dtRules, ActiveMods{}, "Skin1", std::nullopt, "nomod uses base skin");
+        check(dtRules, ActiveMods{1.0f, false, false, false, true}, "Skin1", std::nullopt, "HD alone uses base skin");
+        check(dtRules, ActiveMods{1.0f, false, false, true, false}, "Skin1", std::nullopt, "HR alone uses base skin");
+        check(dtRules, ActiveMods{1.0f, false, false, true, true}, "Skin1", std::nullopt, "HD+HR uses base skin");
+        check(dtRules, ActiveMods{1.5f}, "Skin2", Slot::DT, "DT uses DT skin");
+        check(dtRules, ActiveMods{1.5f, false, false, false, true}, "Skin2", Slot::DT, "HDDT uses DT skin");
+        check(dtRules, ActiveMods{1.5f, false, false, true, false}, "Skin2", Slot::DT, "DTHR uses DT skin");
+        check(dtRules, ActiveMods{1.25f}, "Skin2", Slot::DT, "custom speed > 1x uses DT skin");
+
+        Rules disabled = dtRules;
+        disabled.enabled = false;
+        check(disabled, ActiveMods{1.5f}, "Skin1", std::nullopt, "disabled toggle ignores DT");
+
+        Rules emptyDt = dtRules;
+        emptyDt.skins[static_cast<size_t>(Slot::DT)] = "";
+        check(emptyDt, ActiveMods{1.5f}, "Skin1", std::nullopt, "empty DT skin falls back to base");
+
+        // priority: DT > HT > FL > EZ > HR > HD
+        Rules priority;
+        priority.enabled = true;
+        priority.skins[static_cast<size_t>(Slot::DT)] = "SkinDT";
+        priority.skins[static_cast<size_t>(Slot::HR)] = "SkinHR";
+        priority.skins[static_cast<size_t>(Slot::HD)] = "SkinHD";
+        priority.skins[static_cast<size_t>(Slot::HT)] = "SkinHT";
+        check(priority, ActiveMods{1.5f, false, false, true, false}, "SkinDT", Slot::DT, "DT beats HR");
+        check(priority, ActiveMods{1.0f, false, false, true, true}, "SkinHR", Slot::HR, "HR beats HD");
+        check(priority, ActiveMods{1.0f, false, false, false, true}, "SkinHD", Slot::HD, "only HD uses HD skin");
+        priority.skins[static_cast<size_t>(Slot::EZ)] = "SkinEZ";
+        check(priority, ActiveMods{0.75f, false, true, false, false}, "SkinHT", Slot::HT, "HT beats EZ");
+
+        // missing/deleted skin fallback
+        Rules missing;
+        missing.enabled = true;
+        missing.skins[static_cast<size_t>(Slot::DT)] = "MissingSkin";
+        missing.skins[static_cast<size_t>(Slot::HR)] = "SkinHR";
+        const auto fallthrough = resolveAvailableSkin(missing, ActiveMods{1.5f, false, false, true, false}, "Skin1",
+                                                      [](std::string_view name) { return name != "MissingSkin"; });
+        TEST_ASSERT_EQ(fallthrough.skin, std::string("SkinHR"), "missing DT skin falls through to HR");
+        TEST_ASSERT(fallthrough.matchedSlot == Slot::HR, "missing DT skin matches HR slot");
+        const auto baseFallback = resolveAvailableSkin(missing, ActiveMods{1.5f}, "Skin1",
+                                                      [](std::string_view name) { return name != "MissingSkin"; });
+        TEST_ASSERT_EQ(baseFallback.skin, std::string("Skin1"), "missing only DT skin falls back to base");
+        TEST_ASSERT(!baseFallback.matchedSlot.has_value(), "missing only DT skin has no matched slot");
     }
 
     std::filesystem::remove_all(tempRoot);
