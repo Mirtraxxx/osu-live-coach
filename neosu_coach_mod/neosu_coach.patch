@@ -2782,6 +2782,19 @@ index 233cd63..b95fb28 100644
  
  // misc public utils
  [[nodiscard]] f64 getScoreV1ScoreMultiplier(ModFlags flags, f64 speedOverride, bool mcosu = false);
+diff --git a/src/App/Neomod/DiffCalc/LivePPCalc.h b/src/App/Neomod/DiffCalc/LivePPCalc.h
+index 67fcf61..0fb478b 100644
+--- a/src/App/Neomod/DiffCalc/LivePPCalc.h
++++ b/src/App/Neomod/DiffCalc/LivePPCalc.h
+@@ -13,7 +13,7 @@ struct LivePPCalc {
+ 
+    private:
+     struct LivePPCalcImpl;
+-    StaticPImpl<LivePPCalcImpl, 976> pImpl;
++    StaticPImpl<LivePPCalcImpl, 1024> pImpl;
+ 
+    public:
+     LivePPCalc() = delete;
 diff --git a/src/App/Neomod/DownloadHandle.h b/src/App/Neomod/DownloadHandle.h
 index ca1f927..cbf339c 100644
 --- a/src/App/Neomod/DownloadHandle.h
