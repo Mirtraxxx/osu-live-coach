@@ -129,7 +129,7 @@ index 0260a76..2fad38e 100644
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
 diff --git a/src/App/Neomod/AboutScreen.cpp b/src/App/Neomod/AboutScreen.cpp
-index 7fbf2c8..e0dad3b 100644
+index 7fbf2c8..88bd5a6 100644
 --- a/src/App/Neomod/AboutScreen.cpp
 +++ b/src/App/Neomod/AboutScreen.cpp
 @@ -1,5 +1,8 @@
@@ -175,10 +175,14 @@ index 7fbf2c8..e0dad3b 100644
  
              const int margin = 0;
              const int marginX = margin + 10;
-@@ -83,6 +104,38 @@ class ChangelogTitleLabel final : public CBaseUILabel {
+@@ -83,6 +104,42 @@ class ChangelogTitleLabel final : public CBaseUILabel {
          : CBaseUILabel(0, 0, 0, 0, "", std::string{text}) {
          if(text.empty()) return;
  
++        if(text.starts_with("DesgracadaoOsu! 0.0.9 beta")) {
++            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.0.9-beta";
++            return;
++        }
 +        if(text.starts_with("DesgracadaoOsu! 0.0.8 beta")) {
 +            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.0.8-beta";
 +            return;
@@ -214,7 +218,7 @@ index 7fbf2c8..e0dad3b 100644
          const auto [curVerStr, curVerNum] = parseVerFromText(text);
  
          // NOTE: PACKAGE_URL should point to https://github.com/neomodnet/neomod
-@@ -104,7 +157,7 @@ class ChangelogTitleLabel final : public CBaseUILabel {
+@@ -104,7 +161,7 @@ class ChangelogTitleLabel final : public CBaseUILabel {
      void draw() override {
          if(this->bVisible && this->isMouseInside() && !this->clickableURL.empty()) {
              // highlight if we have a clickable url
@@ -223,7 +227,7 @@ index 7fbf2c8..e0dad3b 100644
  
              const int marginY = 10;
              const int marginX = 10;
-@@ -131,6 +184,8 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
+@@ -131,6 +188,8 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
      const float dpiScale = Osu::getUIScale();
  
      for(CBaseUIButton *line : lines) {
@@ -232,7 +236,7 @@ index 7fbf2c8..e0dad3b 100644
          line->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
          line->setSizeToContent();
          line->setSizeY(line->getSize().y * 2.0f);
-@@ -143,6 +198,7 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
+@@ -143,6 +202,7 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
  
  AboutScreen::AboutScreen() : ScreenBackable() {
      this->setPos(-1, -1);
@@ -240,7 +244,7 @@ index 7fbf2c8..e0dad3b 100644
  
      // the pages themselves are filled in lazily, on first selection of their tab
      const auto makeTab = [this](Tab tab, const std::string &name, std::string text) {
-@@ -203,7 +259,6 @@ void AboutScreen::setActiveTab(Tab tab) {
+@@ -203,7 +263,6 @@ void AboutScreen::setActiveTab(Tab tab) {
  
      for(size_t i = 0; i < NUM_TABS; i++) {
          const bool active = (i == static_cast<size_t>(tab));
@@ -248,7 +252,7 @@ index 7fbf2c8..e0dad3b 100644
          this->tabs[i].view->setVisible(active);
      }
  }
-@@ -304,13 +359,17 @@ void AboutScreen::updateLayout() {
+@@ -304,13 +363,17 @@ void AboutScreen::updateLayout() {
      const float dpiScale = Osu::getUIScale();
      const float margin = TAB_MARGIN * dpiScale;
      const float stripHeight = TAB_HEIGHT * dpiScale;
@@ -267,7 +271,7 @@ index 7fbf2c8..e0dad3b 100644
          page.button->onResized();  // HACKHACK: framework, setWidthToContent() does not update string metrics
          page.button->setWidthToContent(static_cast<int>(20 * dpiScale));
          tabWidth = Mc::max(tabWidth, page.button->getSize().x);
-@@ -318,9 +377,16 @@ void AboutScreen::updateLayout() {
+@@ -318,9 +381,16 @@ void AboutScreen::updateLayout() {
      tabWidth = Mc::min(tabWidth, (this->getSize().x - 2 * margin) / static_cast<f32>(NUM_TABS));
  
      for(size_t i = 0; i < NUM_TABS; i++) {
@@ -286,7 +290,7 @@ index 7fbf2c8..e0dad3b 100644
  
          // the pages start below the strip, so scrolled content gets clipped by it instead of
          // drawn underneath it
-@@ -342,13 +408,27 @@ void AboutScreen::layoutTab(Tab tab) {
+@@ -342,13 +412,27 @@ void AboutScreen::layoutTab(Tab tab) {
  
      float yCounter = 20 * dpiScale;
  
@@ -314,12 +318,22 @@ index 7fbf2c8..e0dad3b 100644
              changelog.title->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
              changelog.title->setSizeToContent();
  
-@@ -395,6 +475,101 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
+@@ -395,6 +479,111 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
  void AboutScreen::buildChangelog() {
      std::vector<CHANGELOG> changelogs;
  
++    CHANGELOG desgracadao_0_0_9_beta;
++    desgracadao_0_0_9_beta.title = "DesgracadaoOsu! 0.0.9 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_0_9_beta.changes = {
++        "- Redesigned the Lazer results screen after osu!lazer's new results: grade ring, pp breakdown, statistics, local and online ranking, and an Open Studio button.",
++        "- Added automatic skin switching by mod: pick a skin for DT/NC, HT, FL, EZ, HR or HD in Options > Skin.",
++        "- The experimental mods panel in Mod Select now starts closed and slides away by itself; hover the left edge to open it.",
++        "- Fixed a crash when changing skins, and your score not being highlighted in the ranking when its replay was loaded from disk.",
++    };
++    changelogs.push_back(std::move(desgracadao_0_0_9_beta));
++
 +    CHANGELOG desgracadao_0_0_8_beta;
-+    desgracadao_0_0_8_beta.title = "DesgracadaoOsu! 0.0.8 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_0_8_beta.title = "DesgracadaoOsu! 0.0.8 beta (2026-12-23)";
 +    desgracadao_0_0_8_beta.changes = {
 +        "- Cleaned up Lazer scoreboard mod tags: omitted redundant 1.5x/0.75x speed labels on DT/NC/HT/DC plays and fit 5+ mods cleanly.",
 +        "- Locked Song Select sort order when switching grouping categories (Recently Played, Collections, By Difficulty, etc.).",
@@ -4073,7 +4087,7 @@ index af56e20..29dd444 100644
      CBaseUIScrollView* list;
      i32 room_to_join{0};
 diff --git a/src/App/Neomod/MainMenu.cpp b/src/App/Neomod/MainMenu.cpp
-index 6a65d7d..0379ec6 100644
+index 6a65d7d..ea6ecb8 100644
 --- a/src/App/Neomod/MainMenu.cpp
 +++ b/src/App/Neomod/MainMenu.cpp
 @@ -1,5 +1,6 @@
@@ -4175,7 +4189,7 @@ index 6a65d7d..0379ec6 100644
 -        this->versionButton->setTextColor(rgb(255, 220, 220))->setText(versionString);
 -    } else {
 -        static std::string versionString = tformat("Version {:.2f}", cv::version.getFloat());
-+            tformat("DesgracadaoOsu! 0.0.8 beta ({:s})", cv::build_timestamp.getString());
++            tformat("DesgracadaoOsu! 0.0.9 beta ({:s})", cv::build_timestamp.getString());
          this->versionButton->setTextColor(rgb(255, 255, 255))->setText(versionString);
      }
  
@@ -4827,11 +4841,12 @@ index b1ee5b7..7799ebd 100644
  
      const auto drawRow = [&](UISlider *slider, const std::string &label, const std::string &value) {
 diff --git a/src/App/Neomod/ModSelector.cpp b/src/App/Neomod/ModSelector.cpp
-index 03715cb..4cea193 100644
+index 03715cb..fec116a 100644
 --- a/src/App/Neomod/ModSelector.cpp
 +++ b/src/App/Neomod/ModSelector.cpp
-@@ -1,9 +1,13 @@
+@@ -1,9 +1,14 @@
  // Copyright (c) 2015, PG, All rights reserved.
++#include "Timing.h"
  #include "ModSelector.h"
  #include "Algorithms.h"
 +#include "Themes/ThemeManager.h"
@@ -4844,7 +4859,7 @@ index 03715cb..4cea193 100644
  
  #include "AnimationHandler.h"
  #include "Bancho.h"
-@@ -14,6 +18,7 @@
+@@ -14,6 +19,7 @@
  #include "CBaseUILabel.h"
  #include "CBaseUIScrollView.h"
  #include "CBaseUISlider.h"
@@ -4852,7 +4867,7 @@ index 03715cb..4cea193 100644
  #include "Chat.h"
  #include "ContainerRanges.h"
  #include "Logging.h"
-@@ -168,6 +173,100 @@ class OvrSliderLockButton final : public CBaseUICheckbox {
+@@ -168,6 +174,100 @@ class OvrSliderLockButton final : public CBaseUICheckbox {
      std::string sIconStrings[2];
  };
  
@@ -4953,7 +4968,7 @@ index 03715cb..4cea193 100644
  void add_text_outlines(std::span<CBaseUIElement *const> elements) {
      const f32 outline_size = 1.f * Osu::getUIScale();
      for(auto *e : elements) {
-@@ -261,6 +360,30 @@ ModSelector::ModSelector() : UIScreen() {
+@@ -261,6 +361,30 @@ ModSelector::ModSelector() : UIScreen() {
      this->speedSlider = overrideSpeed.slider;
      this->speedSlider->setName("modsel_speed");
  
@@ -4984,7 +4999,7 @@ index 03715cb..4cea193 100644
      // build experimental buttons
      this->addExperimentalLabel(_(" Experimental mods"));
      this->addExperimentalCheckbox(_("Flip Up/Down"),
-@@ -484,6 +607,76 @@ void ModSelector::updateButtons(bool initial) {
+@@ -484,6 +608,76 @@ void ModSelector::updateButtons(bool initial) {
      }
  
  #undef MKIMGGETR
@@ -5061,7 +5076,7 @@ index 03715cb..4cea193 100644
  }
  
  void ModSelector::updateScoreMultiplierLabelText() {
-@@ -514,6 +707,26 @@ void ModSelector::updateExperimentalButtons() {
+@@ -514,6 +708,26 @@ void ModSelector::updateExperimentalButtons() {
  
  ModSelector::~ModSelector() = default;
  
@@ -5088,7 +5103,7 @@ index 03715cb..4cea193 100644
  void ModSelector::draw() {
      if(!this->bVisible && !this->bScheduledHide) return;
  
-@@ -525,8 +738,29 @@ void ModSelector::draw() {
+@@ -525,8 +739,29 @@ void ModSelector::draw() {
  
      // outside of play mode the base screen stays visible beneath us, so dim it osu-style
      if(!this->isInCompactMode()) {
@@ -5120,7 +5135,42 @@ index 03715cb..4cea193 100644
      }
  
      if(this->showsGridOnly()) {
-@@ -780,7 +1014,7 @@ void ModSelector::onKeyDown(KeyboardEvent &key) {
+@@ -756,9 +991,9 @@ void ModSelector::updateInput(CBaseUIEventCtx &c) {
+             }
+         }
+ 
+-        // handle experimental mods visibility
+-        const bool experimentalModEnabled = this->isExperimentalModEnabled();
+-
++        // handle experimental mods visibility: slide away after the mouse has been
++        // outside the panel for a few seconds (hover the left edge to reopen),
++        // even if an experimental mod is on. the delay stops hide/reopen flicker.
+         McRect experimentalTrigger = McRect(
+             0, 0,
+             this->bExperimentalVisible ? this->experimentalContainer->getSize().x : osu->getVirtScreenWidth() * 0.05f,
+@@ -768,10 +1003,18 @@ void ModSelector::updateInput(CBaseUIEventCtx &c) {
+                 this->bExperimentalVisible = true;
+                 this->fExperimentalAnimation.set(1.0f, (1.0f - this->fExperimentalAnimation) * 0.11f, anim::QuadOut);
+             }
++            this->experimentalAwaySince = -1.0;
+         } else if(this->bExperimentalVisible && !this->experimentalContainer->isMouseInside() &&
+-                  !this->experimentalContainer->isActive() && !experimentalModEnabled) {
+-            this->bExperimentalVisible = false;
+-            this->fExperimentalAnimation.set(0.0f, this->fExperimentalAnimation * 0.11f, anim::QuadIn);
++                  !this->experimentalContainer->isActive()) {
++            if(this->experimentalAwaySince < 0.0) {
++                this->experimentalAwaySince = Timing::getTimeReal();
++            } else if(Timing::getTimeReal() - this->experimentalAwaySince > 2.0) {
++                this->bExperimentalVisible = false;
++                this->experimentalAwaySince = -1.0;
++                this->fExperimentalAnimation.set(0.0f, this->fExperimentalAnimation * 0.11f, anim::QuadIn);
++            }
++        } else {
++            this->experimentalAwaySince = -1.0;
+         }
+     }
+ }
+@@ -780,7 +1023,7 @@ void ModSelector::onKeyDown(KeyboardEvent &key) {
      UIScreen::onKeyDown(key);  // only used for options menu
      if(!this->bVisible || key.isConsumed()) return;
  
@@ -5129,7 +5179,7 @@ index 03715cb..4cea193 100644
      if(key.isConsumed()) return;
  
      const SCANCODE scanCode = key.getScanCode();
-@@ -827,6 +1061,7 @@ CBaseUIContainer *ModSelector::setVisible(bool visible) {
+@@ -827,23 +1070,16 @@ CBaseUIContainer *ModSelector::setVisible(bool visible) {
          this->updateLayout();
          this->updateScoreMultiplierLabelText();
          this->updateOverrideSliderLabels();
@@ -5137,7 +5187,37 @@ index 03715cb..4cea193 100644
  
          this->fAnimation = 0.0f;
          this->fAnimation.set(1.0f, 0.1f, anim::QuadOut);
-@@ -906,6 +1141,91 @@ void ModSelector::updateLayout() {
+ 
+-        if(this->isExperimentalModEnabled()) {
+-            this->bExperimentalVisible = true;
+-            if(this->isInCompactMode())
+-                this->fExperimentalAnimation.set(1.0f, (1.0f - this->fExperimentalAnimation) * 0.06f, anim::QuadOut);
+-            else {
+-                this->fExperimentalAnimation.stop();
+-                this->fExperimentalAnimation = 1.0f;
+-            }
+-        } else {
+-            this->bExperimentalVisible = false;
+-            this->fExperimentalAnimation.stop();
+-            this->fExperimentalAnimation = 0.0f;
+-        }
++        // start collapsed: hover the left edge to slide the experimental panel in
++        this->bExperimentalVisible = false;
++        this->experimentalAwaySince = -1.0;
++        this->fExperimentalAnimation.stop();
++        this->fExperimentalAnimation = 0.0f;
+     } else if(!visible && this->bVisible) {
+         this->bScheduledHide = this->isInCompactMode();
+ 
+@@ -853,6 +1089,7 @@ CBaseUIContainer *ModSelector::setVisible(bool visible) {
+         this->updateOverrideSliderLabels();
+ 
+         this->bExperimentalVisible = false;
++        this->experimentalAwaySince = -1.0;
+         this->fExperimentalAnimation.set(0.0f, 0.06f, anim::QuadIn);
+     }
+ 
+@@ -906,6 +1143,91 @@ void ModSelector::updateLayout() {
  
      if(!this->isInCompactMode())  // normal layout
      {
@@ -5229,7 +5309,7 @@ index 03715cb..4cea193 100644
          vec2 center = osu->getVirtScreenSize() / 2.0f;
          vec2 size = osu->getSkin()->i_modselect_ez.getSizeBase() * uiScale;
          vec2 offset = vec2(size.x * 1.0f, size.y * 0.33f);
-@@ -1016,6 +1336,9 @@ void ModSelector::updateLayout() {
+@@ -1016,6 +1338,9 @@ void ModSelector::updateLayout() {
              this->scoreMultiplierLabel->setPos(
                  0, (this->nonSubmittableWarning->getPos().y + this->nonSubmittableWarning->getSize().y) + 20 * uiScale);
          }
@@ -5239,7 +5319,7 @@ index 03715cb..4cea193 100644
      } else  // compact in-beatmap mode
      {
          // mod grid buttons
-@@ -1077,6 +1400,8 @@ void ModSelector::updateLayout() {
+@@ -1077,6 +1402,8 @@ void ModSelector::updateLayout() {
  
          // score multiplier info label
          this->scoreMultiplierLabel->setVisible(false);
@@ -5248,7 +5328,7 @@ index 03715cb..4cea193 100644
      }
  
      this->updateExperimentalLayout();
-@@ -1282,6 +1607,7 @@ void ModSelector::resetMods() {
+@@ -1282,6 +1609,7 @@ void ModSelector::resetMods() {
              if(cvar != nullptr) cvar->setValue(0.0f);
          }
      }
@@ -5256,7 +5336,7 @@ index 03715cb..4cea193 100644
  }
  
  LegacyFlags ModSelector::getModFlags() const {
-@@ -1343,6 +1669,7 @@ void ModSelector::useCurrentMods() {
+@@ -1343,6 +1671,7 @@ void ModSelector::useCurrentMods() {
      this->updateScoreMultiplierLabelText();
      this->updateOverrideSliderLabels();
      this->updateExperimentalButtons();
@@ -5264,7 +5344,7 @@ index 03715cb..4cea193 100644
  }
  
  void ModSelector::close(bool force) {
-@@ -1401,6 +1728,7 @@ void ModSelector::onOverrideSliderChange(CBaseUISlider *slider) {
+@@ -1401,6 +1730,7 @@ void ModSelector::onOverrideSliderChange(CBaseUISlider *slider) {
  
      // (once the player lets go of it)
      if(!slider->isBusy()) ui->getRoomScreen()->onModsChanged();
@@ -5272,7 +5352,7 @@ index 03715cb..4cea193 100644
  }
  
  void ModSelector::onOverrideSliderLockChange(CBaseUICheckbox *checkbox) {
-@@ -1581,3 +1909,121 @@ void ModSelector::onResolutionChange(vec2 newResolution) {
+@@ -1581,3 +1911,121 @@ void ModSelector::onResolutionChange(vec2 newResolution) {
      this->allChildren.push_back(this->experimentalContainer.get());
      return this->allChildren;
  }
@@ -5395,7 +5475,7 @@ index 03715cb..4cea193 100644
 +    layoutChip(this->saveSpeedPresetButton);
 +}
 diff --git a/src/App/Neomod/ModSelector.h b/src/App/Neomod/ModSelector.h
-index d35a64c..8576cb7 100644
+index d35a64c..5def09a 100644
 --- a/src/App/Neomod/ModSelector.h
 +++ b/src/App/Neomod/ModSelector.h
 @@ -3,6 +3,7 @@
@@ -5428,7 +5508,16 @@ index d35a64c..8576cb7 100644
  
      UIButton *addActionButton(const std::string &text);
  
-@@ -169,4 +178,12 @@ class ModSelector final : public UIScreen {
+@@ -106,6 +115,8 @@ class ModSelector final : public UIScreen {
+     AnimFloat fExperimentalAnimation;
+     bool bScheduledHide{false};
+     bool bExperimentalVisible{false};
++    // real-time seconds when the mouse left the panel (-1 = inside / not timing); hide after 2s away
++    double experimentalAwaySince{-1.0};
+     std::unique_ptr<CBaseUIContainer> overrideSliderContainer;
+     std::unique_ptr<CBaseUIScrollView> experimentalContainer;
+     // vElements + the two manual containers above; rebuilt on each getAllChildren() call (not for per-frame use)
+@@ -169,4 +180,12 @@ class ModSelector final : public UIScreen {
      CBaseUISlider *speedSlider{nullptr};
      CBaseUICheckbox *ARLock;
      CBaseUICheckbox *ODLock;
@@ -5548,10 +5637,10 @@ index 2ce49c1..4c02450 100644
          const auto &t = *rtit;
          if(t->hasTimedOut() || (t->type == ToastElement::TYPE::CHAT && !chat_toasts_visible)) continue;
 diff --git a/src/App/Neomod/OptionsOverlay.cpp b/src/App/Neomod/OptionsOverlay.cpp
-index ff072b2..38335de 100644
+index ff072b2..995bff5 100644
 --- a/src/App/Neomod/OptionsOverlay.cpp
 +++ b/src/App/Neomod/OptionsOverlay.cpp
-@@ -33,6 +33,9 @@
+@@ -33,7 +33,11 @@
  #include "MainMenu.h"
  #include "ModSelector.h"
  #include "MusicTrack.h"
@@ -5559,9 +5648,39 @@ index ff072b2..38335de 100644
 +#include "Themes/ThemeManager.h"
 +#include "Themes/Lazer/LazerSettingsStyle.h"
  #include "Osu.h"
++#include "SkinByMod.h"
  #include "PresentTestScreen.h"
  #include "Skin.h"
-@@ -161,6 +164,7 @@ struct OptionsOverlayImpl final {
+ #include "SongBrowser/SongBrowser.h"
+@@ -111,6 +115,19 @@ struct CheckboxGroupItem {
+     std::string tooltip;
+     ConVar *cvar;
+ };
++
++inline ConVar *skinByModConVar(SkinByMod::Slot slot) {
++    switch(slot) {
++        case SkinByMod::Slot::DT: return &cv::skin_by_mod_dt;
++        case SkinByMod::Slot::HT: return &cv::skin_by_mod_ht;
++        case SkinByMod::Slot::FL: return &cv::skin_by_mod_fl;
++        case SkinByMod::Slot::EZ: return &cv::skin_by_mod_ez;
++        case SkinByMod::Slot::HR: return &cv::skin_by_mod_hr;
++        case SkinByMod::Slot::HD: return &cv::skin_by_mod_hd;
++        case SkinByMod::Slot::COUNT: return nullptr;
++    }
++    return nullptr;
++}
+ }  // namespace
+ 
+ struct OptionsOverlayImpl final {
+@@ -142,6 +159,7 @@ struct OptionsOverlayImpl final {
+     void setServer(std::string_view server);
+     void update_login_button(bool loggedIn = false);
+     void updateSkinNameLabel();
++    void updateSkinByModLabels();
+     UIContextMenu *getContextMenu();
+ 
+     void updateLayout();
+@@ -161,9 +179,14 @@ struct OptionsOverlayImpl final {
      void onLanguageSelect();
      void onLanguageSelected(std::string_view newLanguage, int id = -1);
      void onFullscreenChange(CBaseUICheckbox *checkbox);
@@ -5569,7 +5688,14 @@ index ff072b2..38335de 100644
      void onDPIScalingChange(CBaseUICheckbox *checkbox);
      void openCurrentSkinFolder();
      void onSkinSelect2(std::string_view skinName, int id = -1);
-@@ -211,6 +215,9 @@ struct OptionsOverlayImpl final {
++    void onSkinByModSlotOpened();
++    void onSkinByModSlotSelected(std::string_view text, int id);
++    void onSkinByModSelectOpened();
++    void onSkinByModSkinSelected(std::string_view skinName, int id);
+     void onResolutionSelect();
+     void onResolutionSelect2(std::string_view resolution, int id = -1);
+     void onOutputDeviceResetUpdate();
+@@ -211,6 +234,9 @@ struct OptionsOverlayImpl final {
      void onSliderChange(CBaseUISlider *slider);
      void onSliderChangeOneDecimalPlace(CBaseUISlider *slider);
      void onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider);
@@ -5579,7 +5705,22 @@ index ff072b2..38335de 100644
      void onSliderChangeOneDecimalPlaceMeters(CBaseUISlider *slider);
      void onSliderChangeInt(CBaseUISlider *slider);
      void onSliderChangeIntMS(CBaseUISlider *slider);
-@@ -808,6 +815,16 @@ class CategoryButton final : public CBaseUIButton {
+@@ -317,6 +343,14 @@ struct OptionsOverlayImpl final {
+     CBaseUISlider *cursorSizeSlider{nullptr};
+     CBaseUILabel *skinLabel{nullptr};
+     UIButton *skinSelectLocalButton{nullptr};
++    enum class SkinMenuTarget : u8 { Base, ModRule };
++    SkinMenuTarget skinMenuTarget{SkinMenuTarget::Base};
++    SkinByMod::Slot selectedSkinByModSlot{SkinByMod::Slot::DT};
++    CBaseUICheckbox *skinByModEnableCheckbox{nullptr};
++    UIButton *skinByModSlotButton{nullptr};
++    CBaseUILabel *skinByModSlotLabel{nullptr};
++    UIButton *skinByModSelectButton{nullptr};
++    CBaseUILabel *skinByModSkinLabel{nullptr};
+     CBaseUIButton *languageSelectButton{nullptr};
+     CBaseUIButton *resolutionSelectButton{nullptr};
+     CBaseUILabel *resolutionLabel{nullptr};
+@@ -808,6 +842,16 @@ class CategoryButton final : public CBaseUIButton {
          this->setDrawShadow(false);
      }
  
@@ -5596,7 +5737,7 @@ index ff072b2..38335de 100644
      void setActiveCategory(bool activeCategory) { this->bActiveCategory = activeCategory; }
  
      [[nodiscard]] inline CBaseUIElement *getSection() const { return this->section; }
-@@ -1103,6 +1120,10 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+@@ -1103,6 +1147,10 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
      }
  
      this->addCheckbox(_("Show FPS counter"), &cv::draw_fps);
@@ -5607,7 +5748,7 @@ index ff072b2..38335de 100644
  
      CBaseUISlider *prerenderedFramesSlider =
          this->addSlider(_("Max queued frames"), 1.0f, 3.0f, &cv::r_sync_max_frames, -1.0f, true);
-@@ -1132,6 +1153,11 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+@@ -1132,6 +1180,11 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
      if constexpr(Env::cfg(OS::WASM)) resolutionSelect->render_condition = {[]() { return !cv::fullscreen.getBool(); }};
      this->fullscreenCheckbox = this->addCheckbox(_("Fullscreen"), &cv::fullscreen);
      this->fullscreenCheckbox->setChangeCallback(SA::MakeDelegate<&OptionsOverlayImpl::onFullscreenChange>(this));
@@ -5619,7 +5760,7 @@ index ff072b2..38335de 100644
      {
          auto *minimizeOnAltTabCbx =
              this->addCheckbox(_("Minimize on ALT+TAB"), &cv::minimize_on_focus_lost_if_fullscreen);
-@@ -1169,6 +1195,24 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+@@ -1169,6 +1222,24 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
          this->elemContainers.back()->render_condition = letterboxingCondition;
      }
  
@@ -5644,7 +5785,7 @@ index ff072b2..38335de 100644
      // TRANSLATORS: Global UI scale, to make text bigger on big screens
      this->addSubSection(_("UI scaling"));
      this->addCheckbox(
-@@ -1440,6 +1484,18 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+@@ -1440,6 +1511,18 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
      //**************************************************************************************************************************//
  
      this->skinSection = this->addSection(_("Skin"));
@@ -5663,7 +5804,39 @@ index ff072b2..38335de 100644
  
      this->addSubSection(_("Skin"));
      this->addSkinPreview();
-@@ -1635,6 +1691,15 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+@@ -1494,6 +1577,31 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
+         skinRandomBtn->setColor(rgb(0x003947));
+     }
+     this->addSpacer();
++    this->skinByModEnableCheckbox = this->addCheckbox(
++        _("Auto-switch skin by mod"),
++        _("Automatically switch to another skin when a configured mod is active.\nYour normal selected skin is used for everything else."),
++        &cv::skin_by_mod_enable);
++    this->elemContainers.back()->searchTags = "auto switch skin mod dt nc hr hd ez ht fl";
++    {
++        OptionsElement *skinModSlot = this->addButton(_("Mod trigger"), "DT / NC", false);
++        this->skinByModSlotButton = static_cast<UIButton *>(skinModSlot->baseElems[0].get());
++        this->skinByModSlotLabel = static_cast<CBaseUILabel *>(skinModSlot->baseElems[1].get());
++        this->skinByModSlotButton->setClickCallback(SA::MakeDelegate<&OptionsOverlayImpl::onSkinByModSlotOpened>(this));
++        this->skinByModSlotButton->setTooltipText(
++            _("Pick which mod rule to edit.\nPriority when multiple mods are active: DT/NC > HT > FL > EZ > HR > HD."));
++        this->elemContainers.back()->searchTags = "auto switch skin mod dt nc hr hd ez ht fl";
++    }
++    {
++        OptionsElement *skinModSelect = this->addButton(_("Select mod skin"), "(Use normal skin)", false);
++        this->skinByModSelectButton = static_cast<UIButton *>(skinModSelect->baseElems[0].get());
++        this->skinByModSkinLabel = static_cast<CBaseUILabel *>(skinModSelect->baseElems[1].get());
++        this->skinByModSelectButton->setClickCallback(SA::MakeDelegate<&OptionsOverlayImpl::onSkinByModSelectOpened>(this));
++        this->skinByModSelectButton->setTooltipText(
++            _("Choose the skin to load automatically when the selected mod is active.\nSelect \"(Use normal skin)\" to clear it."));
++        this->elemContainers.back()->searchTags = "auto switch skin mod dt nc hr hd ez ht fl";
++    }
++    this->updateSkinByModLabels();
++    this->addSpacer();
+     this->addCheckbox(_("Let skins change settings"),
+                       _("Skins can come with settings of their own ([neomod] section in skin.ini).\nWhile such a "
+                         "skin is in use, those settings can't be changed here."),
+@@ -1635,6 +1743,15 @@ OptionsOverlayImpl::OptionsOverlayImpl(OptionsOverlay *parent) : parent(parent)
                  &cv::win_global_media_hotkeys);
          }
      }
@@ -5679,7 +5852,7 @@ index ff072b2..38335de 100644
      UIButton *resetAllKeyBindingsButton = this->addButton(_("Reset all key bindings"));
      resetAllKeyBindingsButton->setColor(rgb(0xd90000));
      resetAllKeyBindingsButton->setClickCallback(
-@@ -2180,7 +2245,13 @@ void OptionsOverlayImpl::draw() {
+@@ -2180,7 +2297,13 @@ void OptionsOverlayImpl::draw() {
  
      this->sliderPreviewElement->setDrawSliderHack(!isAnimating);
  
@@ -5694,7 +5867,7 @@ index ff072b2..38335de 100644
          osu->getSliderFrameBuffer()->enable();
  
          g->setBlendMode(DrawBlendMode::PREMUL_ALPHA);
-@@ -2226,13 +2297,21 @@ void OptionsOverlayImpl::draw() {
+@@ -2226,13 +2349,21 @@ void OptionsOverlayImpl::draw() {
          ui->getHUD()->drawPlayfieldBorder(GameRules::getPlayfieldCenter(), GameRules::getPlayfieldSize(), 100);
      }
  
@@ -5718,7 +5891,7 @@ index ff072b2..38335de 100644
          // HACKHACK:
          if(!parent->bVisible) parent->backButton->draw();
  
-@@ -2253,7 +2332,10 @@ void OptionsOverlayImpl::draw() {
+@@ -2253,7 +2384,10 @@ void OptionsOverlayImpl::draw() {
  }
  
  void OptionsOverlayImpl::update_login_button(bool loggedIn) {
@@ -5730,7 +5903,7 @@ index ff072b2..38335de 100644
          this->logInButton->setText(_("Disconnect"));
          this->logInButton->setColor(rgb(0xd90000));
      } else if(BanchoState::get_online_status() == OnlineStatus::POLLING) {
-@@ -2263,7 +2345,8 @@ void OptionsOverlayImpl::update_login_button(bool loggedIn) {
+@@ -2263,7 +2397,8 @@ void OptionsOverlayImpl::update_login_button(bool loggedIn) {
          this->logInButton->setText(_("Log in"));
          this->logInButton->setColor(rgb(0x00d900));
      }
@@ -5740,7 +5913,7 @@ index ff072b2..38335de 100644
  }
  
  void OptionsOverlayImpl::tick() {
-@@ -2303,6 +2386,13 @@ void OptionsOverlayImpl::updateInput(CBaseUIEventCtx &c) {
+@@ -2303,6 +2438,13 @@ void OptionsOverlayImpl::updateInput(CBaseUIEventCtx &c) {
      this->contextMenu->updateInput(c);
      if(onlyContextMenuVisible) return;  // HACK: not returning early if options menu is hidden, for skins menu dropdown
  
@@ -5754,7 +5927,7 @@ index ff072b2..38335de 100644
      parent->ScreenBackable::updateInput(c);
  
      // and show a single "forced by ..." tooltip when hovering any locked widget
-@@ -2562,9 +2652,16 @@ void OptionsOverlayImpl::setVisibleInt(bool visible, bool fromOnBack) {
+@@ -2562,9 +2704,16 @@ void OptionsOverlayImpl::setVisibleInt(bool visible, bool fromOnBack) {
  }
  
  bool OptionsOverlayImpl::isMouseInside() {
@@ -5774,7 +5947,7 @@ index ff072b2..38335de 100644
  }
  
  bool OptionsOverlayImpl::isBusy() {
-@@ -2680,44 +2777,123 @@ void OptionsOverlayImpl::updateLayout() {
+@@ -2680,44 +2829,123 @@ void OptionsOverlayImpl::updateLayout() {
      // options panel
      const float optionsScreenWidthPercent = 0.5f;
      const float categoriesOptionsPercent = 0.135f;
@@ -5855,21 +6028,21 @@ index ff072b2..38335de 100644
 +        this->options->setDrawFrame(true);
 +        this->options->setScrollbarColor(rgba(0xFFFFFF, 0.5f));
 +        this->search->setVisible(true);
-+
-+        this->options->setRelPos(categoriesWidth - 1, 0);
-+        this->options->setSize(optionsWidth, osu->getVirtScreenHeight() + 1);
  
 -    this->search->setRelPos(this->options->getRelPos());
 -    this->search->setSize(this->options->getSize());
++        this->options->setRelPos(categoriesWidth - 1, 0);
++        this->options->setSize(optionsWidth, osu->getVirtScreenHeight() + 1);
+ 
+-    this->categories->setRelPosX(this->options->getRelPos().x - categoriesWidth);
+-    this->categories->setSize(categoriesWidth, osu->getVirtScreenHeight() + 1);
 +        this->search->setRelPos(this->options->getRelPos());
 +        this->search->setSize(this->options->getSize());
 +
 +        this->categories->setRelPos(this->options->getRelPos().x - categoriesWidth, 0);
 +        this->categories->setSize(categoriesWidth, osu->getVirtScreenHeight() + 1);
 +    }
- 
--    this->categories->setRelPosX(this->options->getRelPos().x - categoriesWidth);
--    this->categories->setSize(categoriesWidth, osu->getVirtScreenHeight() + 1);
++
 +    const bool isLazerTheme = ThemeManager::isLazer();
 +    for(const auto &element : this->elemContainers) {
 +        if(element->type == SECT) {
@@ -5922,7 +6095,7 @@ index ff072b2..38335de 100644
      int spaceSpacing = 25 * dpiScale;
      int sectionSpacing = -15 * dpiScale;            // section title to first element
      int subsectionSpacing = 15 * dpiScale;          // subsection title to first element
-@@ -2725,7 +2901,7 @@ void OptionsOverlayImpl::updateLayout() {
+@@ -2725,7 +2953,7 @@ void OptionsOverlayImpl::updateLayout() {
      int subsectionEndSpacing = 65 * dpiScale;       // last subsection element to next subsection title
      int elementSpacing = 5 * dpiScale;
      int elementTextStartOffset = 11 * dpiScale;  // e.g. labels in front of sliders
@@ -5931,7 +6104,7 @@ index ff072b2..38335de 100644
      bool inSkipSection = false;
      bool inSkipSubSection = false;
      bool sectionTitleMatch = false;
-@@ -2886,7 +3062,6 @@ void OptionsOverlayImpl::updateLayout() {
+@@ -2886,7 +3114,6 @@ void OptionsOverlayImpl::updateLayout() {
          // if this element is a new subsection, add even more spacing
          if(i > 0 && this->elemContainers[i]->type == SUBSECT) yCounter += subsectionEndSpacing;
  
@@ -5939,7 +6112,7 @@ index ff072b2..38335de 100644
          const bool isKeyBindButton = (this->elemContainers[i]->type == BINDBTN);
          const bool isButtonCheckbox = (this->elemContainers[i]->type == CBX_BTN);
  
-@@ -2898,6 +3073,7 @@ void OptionsOverlayImpl::updateLayout() {
+@@ -2898,6 +3125,7 @@ void OptionsOverlayImpl::updateLayout() {
          }
  
          for(const auto &e : this->elemContainers[i]->baseElems) {
@@ -5947,7 +6120,7 @@ index ff072b2..38335de 100644
              e->setSizeY(e->getRelSize().y * dpiScale);
          }
  
-@@ -2916,16 +3092,7 @@ void OptionsOverlayImpl::updateLayout() {
+@@ -2916,16 +3144,7 @@ void OptionsOverlayImpl::updateLayout() {
              if(buttonPointer != nullptr)
                  buttonPointer->onResized();  // HACKHACK: framework, setSize*() does not update string metrics
  
@@ -5965,7 +6138,7 @@ index ff072b2..38335de 100644
  
              e->setRelPosX(sideMargin + sideMarginAdd);
              e->setRelPosY(yCounter);
-@@ -2952,17 +3119,16 @@ void OptionsOverlayImpl::updateLayout() {
+@@ -2952,17 +3171,16 @@ void OptionsOverlayImpl::updateLayout() {
              if(isKeyBindButton) {
                  CBaseUIElement *e3 = this->elemContainers[i]->baseElems[2].get();
  
@@ -5986,7 +6159,7 @@ index ff072b2..38335de 100644
  
                  yCounter += e1->getSize().y;
              } else if(isButtonCheckbox) {
-@@ -3049,18 +3215,23 @@ void OptionsOverlayImpl::updateLayout() {
+@@ -3049,18 +3267,23 @@ void OptionsOverlayImpl::updateLayout() {
                                              (96.0f / this->elemContainers[i]->relSizeDPI) * dpiScale);
                  }
  
@@ -6021,7 +6194,7 @@ index ff072b2..38335de 100644
              }
  
              yCounter += e2->getSize().y;
-@@ -3088,8 +3259,6 @@ void OptionsOverlayImpl::updateLayout() {
+@@ -3088,8 +3311,6 @@ void OptionsOverlayImpl::updateLayout() {
      this->options->container.addBaseUIElement(this->spacer, 0, (float)yCounter);
  
      this->options->setScrollSizeToContent();
@@ -6030,7 +6203,54 @@ index ff072b2..38335de 100644
  
      this->options->container.addBaseUIElement(this->contextMenu, this->contextMenu->getRelPos());
  
-@@ -3247,6 +3416,27 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
+@@ -3182,12 +3403,44 @@ void OptionsOverlayImpl::updateFposuCMper360() {
+ void OptionsOverlayImpl::updateSkinNameLabel() {
+     if(this->skinLabel == nullptr) return;
+ 
++    std::string text;
+     if(const auto &fallback = cv::skin_fallback.getString(); !fallback.empty()) {
+-        this->skinLabel->setText(fmt::format("{:s} (+{:s})", cv::skin.getString(), fallback));
++        text = fmt::format("{:s} (+{:s})", cv::skin.getString(), fallback);
+     } else {
+-        this->skinLabel->setText(cv::skin.getString());
++        text = std::string{cv::skin.getString()};
++    }
++    if(osu) {
++        const auto resolved = osu->resolveEffectiveSkin();
++        if(resolved.matchedSlot.has_value()) {
++            text += "  [";
++            text += std::string{SkinByMod::slotShortLabel(*resolved.matchedSlot)};
++            text += " -> ";
++            text += resolved.skin;
++            text += ']';
++        }
+     }
++    this->skinLabel->setText(text);
+     this->skinLabel->setTextColor(Colors::WHITE);
++    this->updateSkinByModLabels();
++}
++
++void OptionsOverlayImpl::updateSkinByModLabels() {
++    if(this->skinByModSlotLabel != nullptr) {
++        this->skinByModSlotLabel->setText(std::string{SkinByMod::slotShortLabel(this->selectedSkinByModSlot)});
++        this->skinByModSlotLabel->setTextColor(Colors::WHITE);
++    }
++    if(this->skinByModSkinLabel != nullptr) {
++        const std::string assigned = skinByModConVar(this->selectedSkinByModSlot)
++                                        ? std::string{skinByModConVar(this->selectedSkinByModSlot)->getString()}
++                                        : std::string{};
++        if(assigned.empty()) {
++            this->skinByModSkinLabel->setText("(Use normal skin)");
++            this->skinByModSkinLabel->setTextColor(rgb(0x999999));
++        } else {
++            this->skinByModSkinLabel->setText(assigned);
++            this->skinByModSkinLabel->setTextColor(Colors::WHITE);
++        }
++    }
+ }
+ 
+ void OptionsOverlayImpl::updateNotelockSelectLabel() {
+@@ -3247,6 +3500,27 @@ void OptionsOverlayImpl::onFullscreenChange(CBaseUICheckbox *checkbox) {
      }
  }
  
@@ -6058,7 +6278,166 @@ index ff072b2..38335de 100644
  void OptionsOverlayImpl::onDPIScalingChange(CBaseUICheckbox *checkbox) {
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(checkbox);
-@@ -3508,7 +3698,8 @@ void OptionsOverlayImpl::onLogInClicked(MouseButtonFlags buttons) {
+@@ -3261,7 +3535,7 @@ void OptionsOverlayImpl::onDPIScalingChange(CBaseUICheckbox *checkbox) {
+ }
+ 
+ void OptionsOverlayImpl::openCurrentSkinFolder() {
+-    auto current_skin = cv::skin.getString();
++    auto current_skin = osu ? osu->getEffectiveSkinName() : std::string{cv::skin.getString()};
+     if(SString::strcase_equal(current_skin, "default"sv)) {
+         env->openFileBrowser(Mc::Paths::materials() + "/default");
+     } else {
+@@ -3288,6 +3562,7 @@ void OptionsOverlayImpl::onSkinSelectOpened() {
+     if(osu->isSkinLoading()) return;
+     if(this->skinFolderEnumHandle.valid()) return;  // we are waiting
+ 
++    this->skinMenuTarget = SkinMenuTarget::Base;
+     this->skinSelectLocalButton->is_loading = true;
+ 
+     cv::osu_folder.setValue(this->osuFolderTextbox->getText());
+@@ -3312,7 +3587,49 @@ void OptionsOverlayImpl::onSkinSelectOpened() {
+ }
+ 
+ void OptionsOverlayImpl::onSkinSelectFoldersFinished(const std::vector<std::string> &skinFolders) {
+-    this->skinSelectLocalButton->is_loading = false;
++    if(this->skinSelectLocalButton != nullptr) this->skinSelectLocalButton->is_loading = false;
++    if(this->skinByModSelectButton != nullptr) this->skinByModSelectButton->is_loading = false;
++
++    if(this->skinMenuTarget == SkinMenuTarget::ModRule) {
++        if(skinFolders.size() > 0) {
++            if(parent->bVisible && this->skinByModSelectButton != nullptr) {
++                this->contextMenu->setPos(this->skinByModSelectButton->getPos());
++                this->contextMenu->setRelPos(this->skinByModSelectButton->getRelPos());
++                this->options->setScrollSizeToContent();
++            }
++
++            this->contextMenu->begin(250 * Osu::getUIScale(), false, true);
++
++            const std::string currentAssigned = skinByModConVar(this->selectedSkinByModSlot)
++                                                    ? std::string{skinByModConVar(this->selectedSkinByModSlot)->getString()}
++                                                    : std::string{};
++            CBaseUIButton *normalBtn = this->contextMenu->addButton("(Use normal skin)", 0);
++            if(currentAssigned.empty()) normalBtn->setTextBrightColor(Colors::GREEN);
++
++            CBaseUIButton *buttonDefault = this->contextMenu->addButton("default", 1);
++            if(currentAssigned == "default") buttonDefault->setTextBrightColor(Colors::GREEN);
++
++            for(const auto &skinFolder : skinFolders) {
++                if(skinFolder.compare(".") == 0 || skinFolder.compare("..") == 0) continue;
++                CBaseUIButton *button = this->contextMenu->addButton(skinFolder, 1);
++                if(skinFolder.compare(currentAssigned) == 0) button->setTextBrightColor(Colors::GREEN);
++            }
++            this->contextMenu->end(false, UIContextMenu::EndStyle{0});
++            this->contextMenu->setClickCallback(SA::MakeDelegate<&OptionsOverlayImpl::onSkinByModSkinSelected>(this));
++
++            if(!parent->bVisible) {
++                this->contextMenu->setPos(vec2{
++                    osu->getVirtScreenWidth() / 2.f - this->contextMenu->getSize().x / 2.f,
++                    osu->getVirtScreenHeight() / 2.f - this->contextMenu->getSize().y / 2.f,
++                });
++            }
++        } else {
++            ui->getNotificationOverlay()->addToast(_("Error: Couldn't find any skins"), ToastClr::ERROR);
++            this->options->scrollToTop();
++            this->fOsuFolderTextboxInvalidAnim = engine->getTime() + 3.0f;
++        }
++        return;
++    }
+ 
+     if(skinFolders.size() > 0) {
+         if(parent->bVisible) {
+@@ -3377,6 +3694,90 @@ void OptionsOverlayImpl::onSkinSelect2(std::string_view skinName, int /*id*/) {
+     this->updateSkinNameLabel();
+ }
+ 
++void OptionsOverlayImpl::onSkinByModSlotOpened() {
++    if(this->contextMenu->isVisible()) {
++        this->contextMenu->setVisible2(false);
++        return;
++    }
++    if(this->skinByModSlotButton != nullptr && parent->bVisible) {
++        this->contextMenu->setPos(this->skinByModSlotButton->getPos());
++        this->contextMenu->setRelPos(this->skinByModSlotButton->getRelPos());
++        this->options->setScrollSizeToContent();
++    }
++    this->contextMenu->begin(250 * Osu::getUIScale(), false, true);
++    for(size_t i = 0; i < SkinByMod::SLOT_COUNT; ++i) {
++        const SkinByMod::Slot slot = static_cast<SkinByMod::Slot>(i);
++        ConVar *cvar = skinByModConVar(slot);
++        const std::string assigned = cvar ? std::string{cvar->getString()} : std::string{};
++        CBaseUIButton *button = this->contextMenu->addButton(
++            assigned.empty() ? std::string{SkinByMod::slotMenuLabel(slot)}
++                             : fmt::format("{}  —  {}", SkinByMod::slotMenuLabel(slot), assigned),
++            static_cast<int>(slot));
++        if(!assigned.empty()) button->setTextBrightColor(Colors::GREEN);
++    }
++    this->contextMenu->end(false, UIContextMenu::EndStyle{0});
++    this->contextMenu->setClickCallback(SA::MakeDelegate<&OptionsOverlayImpl::onSkinByModSlotSelected>(this));
++    if(!parent->bVisible) {
++        this->contextMenu->setPos(vec2{
++            osu->getVirtScreenWidth() / 2.f - this->contextMenu->getSize().x / 2.f,
++            osu->getVirtScreenHeight() / 2.f - this->contextMenu->getSize().y / 2.f,
++        });
++    }
++}
++
++void OptionsOverlayImpl::onSkinByModSlotSelected(std::string_view /*text*/, int id) {
++    if(id >= 0 && id < static_cast<int>(SkinByMod::SLOT_COUNT))
++        this->selectedSkinByModSlot = static_cast<SkinByMod::Slot>(id);
++    this->updateSkinByModLabels();
++}
++
++void OptionsOverlayImpl::onSkinByModSelectOpened() {
++    if(this->contextMenu->isVisible()) {
++        this->contextMenu->setVisible2(false);
++        return;
++    }
++    if(osu->isSkinLoading()) return;
++    if(this->skinFolderEnumHandle.valid()) return;
++    if(this->skinByModSelectButton == nullptr) return;
++
++    this->skinMenuTarget = SkinMenuTarget::ModRule;
++    this->skinByModSelectButton->is_loading = true;
++
++    cv::osu_folder.setValue(this->osuFolderTextbox->getText());
++    std::string skinFolder{cv::osu_folder.getString()};
++    if(!skinFolder.ends_with('/')) skinFolder.push_back('/');
++    skinFolder.append(cv::osu_folder_sub_skins.getString());
++
++    this->skinFolderEnumHandle = Async::submit(
++        [skinFolder] {
++            std::vector<std::string> skinFolders;
++            for(auto &folder : Skin::findFolders(skinFolder)) skinFolders.push_back(std::move(folder.name));
++            if(cv::sort_skins_cleaned.getBool()) {
++                Mc::ranges::sort(skinFolders, SString::alnum_comp);
++            } else {
++                Mc::ranges::sort(skinFolders, SString::strcase_comp);
++            }
++            return skinFolders;
++        },
++        Lane::Background);
++}
++
++void OptionsOverlayImpl::onSkinByModSkinSelected(std::string_view skinName, int id) {
++    ConVar *slotCvar = skinByModConVar(this->selectedSkinByModSlot);
++    if(slotCvar == nullptr) return;
++    if(id == 0) {
++        slotCvar->setValue("");
++    } else {
++        slotCvar->setValue(skinName);
++        if(!cv::skin_by_mod_enable.getBool()) {
++            cv::skin_by_mod_enable.setValue(true);
++            if(this->skinByModEnableCheckbox != nullptr) this->skinByModEnableCheckbox->setChecked(true, false);
++        }
++    }
++    if(osu) osu->applyEffectiveSkin();
++    this->updateSkinNameLabel();
++}
++
+ void OptionsOverlayImpl::onResolutionSelect() {
+     std::vector<ivec2> resolutions{{800, 600},  // 4:3
+                                    {1024, 768},  {1152, 864},  {1280, 960},  {1280, 1024}, {1600, 1200}, {1920, 1440},
+@@ -3508,7 +3909,8 @@ void OptionsOverlayImpl::onLogInClicked(MouseButtonFlags buttons) {
      if(flags::has<MouseButtonFlags::MF_LEFT>(buttons) && logging_in) return;
      soundEngine->play(osu->getSkin()->s_menu_hit);
  
@@ -6068,7 +6447,7 @@ index ff072b2..38335de 100644
          BanchoState::disconnect();
          return;
      }
-@@ -3861,6 +4052,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
+@@ -3861,6 +4263,30 @@ void OptionsOverlayImpl::onSliderChangeTwoDecimalPlaces(CBaseUISlider *slider) {
      }
  }
  
@@ -6100,7 +6479,7 @@ index ff072b2..38335de 100644
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(slider); it != this->uiToOptElemMap.end() && (element = it->second)) {
 diff --git a/src/App/Neomod/Osu.cpp b/src/App/Neomod/Osu.cpp
-index daaef7a..150ec67 100644
+index daaef7a..e3753a1 100644
 --- a/src/App/Neomod/Osu.cpp
 +++ b/src/App/Neomod/Osu.cpp
 @@ -1,7 +1,10 @@
@@ -6130,7 +6509,32 @@ index daaef7a..150ec67 100644
  #include "TooltipOverlay.h"
  #include "TransferOverlay.h"
  #include "Touch.h"
-@@ -393,6 +398,14 @@ Osu::Osu()
+@@ -299,7 +304,14 @@ Osu::Osu()
+     // Avoids initializing the sound device twice, which can take a while depending on the driver
+     this->setupAudio();
+ 
+-    cv::skin.setCallback(SA::MakeDelegate<&Osu::onSkinChange>(this));
++    cv::skin.setCallback(SA::MakeDelegate<&Osu::onSkinConVarChanged>(this));
++    cv::skin_by_mod_enable.setCallback(SA::MakeDelegate<&Osu::onSkinByModConVarChanged>(this));
++    cv::skin_by_mod_dt.setCallback(SA::MakeDelegate<&Osu::onSkinByModConVarChanged>(this));
++    cv::skin_by_mod_ht.setCallback(SA::MakeDelegate<&Osu::onSkinByModConVarChanged>(this));
++    cv::skin_by_mod_fl.setCallback(SA::MakeDelegate<&Osu::onSkinByModConVarChanged>(this));
++    cv::skin_by_mod_ez.setCallback(SA::MakeDelegate<&Osu::onSkinByModConVarChanged>(this));
++    cv::skin_by_mod_hr.setCallback(SA::MakeDelegate<&Osu::onSkinByModConVarChanged>(this));
++    cv::skin_by_mod_hd.setCallback(SA::MakeDelegate<&Osu::onSkinByModConVarChanged>(this));
+     // no callback for skin_fallback: it's read on-demand by onSkinChange.
+     // to apply a new fallback, change skin or use skin_reload.
+     cv::skin_reload.setCallback(SA::MakeDelegate<&Osu::onSkinReload>(this));
+@@ -327,7 +339,7 @@ Osu::Osu()
+         osu->reloadSkin();
+     });
+     // Initialize skin after sound engine has started, or else sounds won't load properly
+-    this->onSkinChange(cv::skin.getString());
++    this->onSkinChange(this->getEffectiveSkinName());
+ 
+     // Init neomod_version after loading config for correct bleedingedge detection
+     if(Env::cfg(BUILD::DEBUG)) {
+@@ -393,6 +405,14 @@ Osu::Osu()
          resourceManager->loadFont("SourceSansPro-Bold", "FONT_OSU_SONGBROWSER_BOLD", 30, true, newDPI);
  
      this->fontIcons = resourceManager->loadFont("forkawesome", "FONT_OSU_ICONS", Icons::icons, 26, true, newDPI);
@@ -6145,7 +6549,7 @@ index daaef7a..150ec67 100644
  
      this->fonts.push_back(defaultFont);
      this->fonts.push_back(this->titleFont);
-@@ -400,6 +413,9 @@ Osu::Osu()
+@@ -400,6 +420,9 @@ Osu::Osu()
      this->fonts.push_back(this->songBrowserFont);
      this->fonts.push_back(this->songBrowserFontBold);
      this->fonts.push_back(this->fontIcons);
@@ -6155,7 +6559,7 @@ index daaef7a..150ec67 100644
  
      float averageIconHeight = 0.0f;
      for(char32_t icon : Icons::icons) {
-@@ -440,6 +456,8 @@ void Osu::doDeferredInitTasks() {
+@@ -440,6 +463,8 @@ void Osu::doDeferredInitTasks() {
      // update mod settings
      this->updateMods();
  
@@ -6164,7 +6568,7 @@ index daaef7a..150ec67 100644
      this->loadCJKFont();
  
      // Init online functionality (multiplayer/leaderboards/etc)
-@@ -482,6 +500,8 @@ void Osu::doDeferredInitTasks() {
+@@ -482,6 +507,8 @@ void Osu::doDeferredInitTasks() {
  }
  
  Osu::~Osu() {
@@ -6173,7 +6577,21 @@ index daaef7a..150ec67 100644
      // remove mouse listener status (TODO: don't register ourselves explicitly, let apprunner do that)
      {
          mouse->removeListener(this);
-@@ -639,6 +659,9 @@ void Osu::update() {
+@@ -568,6 +595,13 @@ Osu::~Osu() {
+         cv::confine_cursor.removeAllCallbacks();
+         cv::osu_folder.removeAllCallbacks();
+         cv::skin.removeAllCallbacks();
++        cv::skin_by_mod_enable.removeAllCallbacks();
++        cv::skin_by_mod_dt.removeAllCallbacks();
++        cv::skin_by_mod_ht.removeAllCallbacks();
++        cv::skin_by_mod_fl.removeAllCallbacks();
++        cv::skin_by_mod_ez.removeAllCallbacks();
++        cv::skin_by_mod_hr.removeAllCallbacks();
++        cv::skin_by_mod_hd.removeAllCallbacks();
+         cv::skin_reload.removeAllCallbacks();
+         cv::skin_export.removeAllCallbacks();
+         cv::ignore_beatmap_skins.removeAllCallbacks();
+@@ -639,6 +673,9 @@ void Osu::update() {
      // gated out of play mode so we don't auto-select a map mid-gameplay.
      if(!this->isInPlayMode()) {
          this->beatmapInstaller->update();
@@ -6183,7 +6601,7 @@ index daaef7a..150ec67 100644
  
          // a score opened from the command line (e.g. the website's score-preview link) can't show its
          // ranking screen until its beatmap is in the db: the map may still be installing from a .osz
-@@ -681,8 +704,8 @@ void Osu::update() {
+@@ -681,8 +718,8 @@ void Osu::update() {
          }
      }
  
@@ -6194,7 +6612,25 @@ index daaef7a..150ec67 100644
          // XXX: there are too many flags/states to individually check whether or not we're in a "low-latency session" or not
          // TODO: offline/local avatars?
          if(!this->isInPlayModeAndNotPaused() || this->map_iface->isInBreak() ||
-@@ -958,6 +981,8 @@ void Osu::onKeyDown(KeyboardEvent &key) {
+@@ -797,7 +834,7 @@ void Osu::update() {
+             }
+ 
+             // cv::skin may have changed while this one was loading (e.g. an .osk opened at launch)
+-            if(const auto &wanted = cv::skin.getString(); !wanted.empty() && wanted != this->skinScheduledFor) {
++            if(const auto wanted = this->getEffectiveSkinName(); !wanted.empty() && wanted != this->skinScheduledFor) {
+                 this->onSkinChange(wanted);
+             }
+         }
+@@ -860,6 +897,8 @@ void Osu::updateMods() {
+ 
+     // handle windows key disable/enable
+     this->updateWindowsKeyDisable();
++    this->applyEffectiveSkin();
++    if(this->UIReady()) this->ui_memb->getOptionsOverlay()->updateSkinNameLabel();
+ }
+ 
+ namespace {
+@@ -958,6 +997,8 @@ void Osu::onKeyDown(KeyboardEvent &key) {
          if(!BanchoState::is_online()) {
              ui->getNotificationOverlay()->addNotification(_("You must log in to chat!"));
              ui->getOptionsOverlay()->askForLoginDetails();
@@ -6203,7 +6639,7 @@ index daaef7a..150ec67 100644
          } else if(ui->getOptionsOverlay()->isVisible()) {
              // When options menu is open, instead of toggling extended chat, always enable it
              ui->getOptionsOverlay()->setVisible(false);
-@@ -1823,6 +1848,8 @@ void Osu::doChangeFocus(bool focused) {
+@@ -1823,6 +1864,8 @@ void Osu::doChangeFocus(bool focused) {
      // grab/ungrab cursor+keyboard
      this->updateConfineCursor();
      this->updateWindowsKeyDisable();
@@ -6212,7 +6648,7 @@ index daaef7a..150ec67 100644
  }
  
  void Osu::onMinimized() {
-@@ -1849,6 +1876,8 @@ bool Osu::onShutdown() {
+@@ -1849,6 +1892,8 @@ bool Osu::onShutdown() {
          return false;
      }
  
@@ -6221,11 +6657,98 @@ index daaef7a..150ec67 100644
      this->saveEverything();
      BanchoState::disconnect(true);
      Discord::clear_activity();
+@@ -1865,7 +1910,7 @@ bool Osu::onShutdown() {
+ 
+ void Osu::onSkinReload() {
+     this->bSkinLoadWasReload = true;
+-    this->onSkinChange(cv::skin.getString());
++    this->onSkinChange(this->getEffectiveSkinName());
+ }
+ 
+ void Osu::exportSkin(std::string_view name) {
+@@ -1915,6 +1960,59 @@ static std::string resolve_skin_path(std::string_view skinName) {
+     return ppyFolder;
+ }
+ 
++static bool skin_exists_locally(std::string_view skinName) {
++    if(skinName.empty()) return false;
++    if(skinName == "default") return true;
++    const std::string dir = resolve_skin_path(skinName);
++    return !dir.empty() && env->directoryExists(dir);
++}
++
++SkinByMod::Resolved Osu::resolveEffectiveSkin() const {
++    SkinByMod::Rules rules;
++    rules.enabled = cv::skin_by_mod_enable.getBool();
++    rules.skins[static_cast<size_t>(SkinByMod::Slot::DT)] = cv::skin_by_mod_dt.getString();
++    rules.skins[static_cast<size_t>(SkinByMod::Slot::HT)] = cv::skin_by_mod_ht.getString();
++    rules.skins[static_cast<size_t>(SkinByMod::Slot::FL)] = cv::skin_by_mod_fl.getString();
++    rules.skins[static_cast<size_t>(SkinByMod::Slot::EZ)] = cv::skin_by_mod_ez.getString();
++    rules.skins[static_cast<size_t>(SkinByMod::Slot::HR)] = cv::skin_by_mod_hr.getString();
++    rules.skins[static_cast<size_t>(SkinByMod::Slot::HD)] = cv::skin_by_mod_hd.getString();
++
++    const Replay::Mods mods = this->score ? this->score->mods : Replay::Mods::from_cvars();
++    SkinByMod::ActiveMods activeMods;
++    activeMods.speed = mods.speed;
++    activeMods.fl = flags::has<ModFlags::Flashlight>(mods.flags);
++    activeMods.ez = flags::has<ModFlags::Easy>(mods.flags);
++    activeMods.hr = flags::has<ModFlags::HardRock>(mods.flags);
++    activeMods.hd = flags::has<ModFlags::Hidden>(mods.flags);
++
++    return SkinByMod::resolveAvailableSkin(rules, activeMods, cv::skin.getString(), skin_exists_locally);
++}
++
++std::string Osu::getEffectiveSkinName() const { return this->resolveEffectiveSkin().skin; }
++
++void Osu::applyEffectiveSkin() {
++    const std::string wanted = this->getEffectiveSkinName();
++    if(wanted.empty()) return;
++    if(this->bSkinLoadScheduled || this->skinScheduledToLoad != nullptr) return;
++    if(this->skin && wanted == this->skinScheduledFor) return;
++    this->onSkinChange(wanted);
++}
++
++void Osu::refreshSkinLabel() {
++    if(this->UIReady() && this->ui_memb->getOptionsOverlay() != nullptr)
++        this->ui_memb->getOptionsOverlay()->updateSkinNameLabel();
++}
++
++void Osu::onSkinConVarChanged(std::string_view /*newValue*/) {
++    this->applyEffectiveSkin();
++    this->refreshSkinLabel();
++}
++
++void Osu::onSkinByModConVarChanged() {
++    this->applyEffectiveSkin();
++    this->refreshSkinLabel();
++}
++
+ void Osu::onSkinChange(std::string_view newSkinName) {
+     // (a skin applies its convars while it gets constructed, none of their callbacks get to start another load from
+     // in there)
 diff --git a/src/App/Neomod/Osu.h b/src/App/Neomod/Osu.h
-index e9dc422..3e16d49 100644
+index e9dc422..20b3382 100644
 --- a/src/App/Neomod/Osu.h
 +++ b/src/App/Neomod/Osu.h
-@@ -200,6 +200,9 @@ class Osu final : public App, public MouseListener, public TouchListener {
+@@ -7,6 +7,7 @@
+ #include "MouseListener.h"
+ #include "Touch.h"
+ #include "Rect.h"
++#include "SkinByMod.h"
+ #include "SyncStoptoken.h"
+ 
+ #include <atomic>
+@@ -150,6 +151,9 @@ class Osu final : public App, public MouseListener, public TouchListener {
+ 
+     void reloadMapInterface();
+     void reloadSkin() { this->onSkinReload(); }
++    [[nodiscard]] SkinByMod::Resolved resolveEffectiveSkin() const;
++    [[nodiscard]] std::string getEffectiveSkinName() const;
++    void applyEffectiveSkin();
+     // packs the current skin into an .osk in the exports folder (without blocking), and toasts about how it went.
+     // an empty name gets one made up
+     void exportSkin(std::string_view name = {});
+@@ -200,6 +204,9 @@ class Osu final : public App, public MouseListener, public TouchListener {
      [[nodiscard]] inline McFont *getSongBrowserFont() const { return this->songBrowserFont; }
      [[nodiscard]] inline McFont *getSongBrowserFontBold() const { return this->songBrowserFontBold; }
      [[nodiscard]] inline McFont *getFontIcons() const { return this->fontIcons; }
@@ -6235,7 +6758,17 @@ index e9dc422..3e16d49 100644
      [[nodiscard]] inline const Skin *getSkin() const { return this->skin.get(); }
      [[nodiscard]] inline Skin *getSkinMutable() { return this->skin.get(); }
  
-@@ -388,6 +391,9 @@ class Osu final : public App, public MouseListener, public TouchListener {
+@@ -280,6 +287,9 @@ class Osu final : public App, public MouseListener, public TouchListener {
+ 
+     void onSkinReload();
+     void onSkinChange(std::string_view newValue);
++    void onSkinConVarChanged(std::string_view newValue);
++    void onSkinByModConVarChanged();
++    void refreshSkinLabel();
+     void updateAnimationSpeed();
+ 
+     void onSpeedChange(float speed);
+@@ -388,6 +398,9 @@ class Osu final : public App, public MouseListener, public TouchListener {
      McFont *fontIcons{nullptr};
      McFont *songBrowserFont{nullptr};
      McFont *songBrowserFontBold{nullptr};
@@ -6246,7 +6779,7 @@ index e9dc422..3e16d49 100644
      // replay
  
 diff --git a/src/App/Neomod/OsuConVars/OsuConVarDefs.h b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
-index ac12391..f8cf5ee 100644
+index ac12391..9ffaca9 100644
 --- a/src/App/Neomod/OsuConVars/OsuConVarDefs.h
 +++ b/src/App/Neomod/OsuConVars/OsuConVarDefs.h
 @@ -268,6 +268,8 @@ CONVAR(draw_target_heatmap, true, CLIENT | SKINS | SERVER);
@@ -6284,7 +6817,21 @@ index ac12391..f8cf5ee 100644
  
  // Not sorted
  CONVAR(diffcalc_threads, 0.f, CLIENT, "0 = autodetect");
-@@ -1004,6 +1007,30 @@ CONVAR(draw_video, true, CLIENT | SERVER);
+@@ -887,6 +890,13 @@ CONVAR(seek_delta, 5, CLIENT | SKINS | SERVER, "how many seconds to skip backwar
+ CONVAR(show_approach_circle_on_first_hidden_object, true, CLIENT | SKINS | SERVER);
+ CONVAR(skin, "default"sv, CLIENT | SERVER);
+ CONVAR(skin_fallback, ""sv, CLIENT | SERVER, "fallback skin for missing elements");
++CONVAR(skin_by_mod_enable, false, CLIENT, "automatically switch skins when matching mods are active");
++CONVAR(skin_by_mod_dt, ""sv, CLIENT, "skin to use when Double Time / Nightcore (speed > 1x) is active; empty = normal skin");
++CONVAR(skin_by_mod_ht, ""sv, CLIENT, "skin to use when Half Time (speed < 1x) is active; empty = normal skin");
++CONVAR(skin_by_mod_fl, ""sv, CLIENT, "skin to use when Flashlight is active; empty = normal skin");
++CONVAR(skin_by_mod_ez, ""sv, CLIENT, "skin to use when Easy is active; empty = normal skin");
++CONVAR(skin_by_mod_hr, ""sv, CLIENT, "skin to use when Hard Rock is active; empty = normal skin");
++CONVAR(skin_by_mod_hd, ""sv, CLIENT, "skin to use when Hidden is active; empty = normal skin");
+ // (the player's say about what skins get to do, so nothing for a skin or a server to set)
+ CONVAR(skin_allow_convars, true, CLIENT,
+        "whether skins get to change settings, through the [neomod] section of their skin.ini");
+@@ -1004,6 +1014,30 @@ CONVAR(draw_video, true, CLIENT | SERVER);
  CONVAR(draw_storyboard, true, CLIENT | SERVER | GAMEPLAY);
  CONVAR(save_failed_scores, false, CLIENT | HIDDEN, "save scores locally, even if there was a fail");
  

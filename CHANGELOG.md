@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.0.9-beta (2026-12-24)
+
+- Redesigned the Lazer results screen after osu!lazer's new results: grade ring, pp breakdown, statistics, local and online ranking, and an **Open Studio** button.
+- Added automatic skin switching by mod: pick a skin for DT/NC, HT, FL, EZ, HR or HD in *Options > Skin*.
+- The experimental mods panel in Mod Select now starts closed and slides away by itself; hover the left edge to open it.
+- Fixed a crash when changing skins, and your score not being highlighted in the ranking when its replay was loaded from disk.
+
 ## v0.0.8-beta (2026-12-23)
 
 - Cleaned up Lazer scoreboard mod tags: omitted redundant `1.5×`/`0.75×` speed labels when `DT`/`NC`/`HT`/`DC` is already shown and made room to fit 5+ mods cleanly before collapsing.
