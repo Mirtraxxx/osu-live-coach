@@ -4709,11 +4709,12 @@ index b1ee5b7..7799ebd 100644
  
      const auto drawRow = [&](UISlider *slider, const std::string &label, const std::string &value) {
 diff --git a/src/App/Neomod/ModSelector.cpp b/src/App/Neomod/ModSelector.cpp
-index 03715cb..4cea193 100644
+index 03715cb..fec116a 100644
 --- a/src/App/Neomod/ModSelector.cpp
 +++ b/src/App/Neomod/ModSelector.cpp
-@@ -1,9 +1,13 @@
+@@ -1,9 +1,14 @@
  // Copyright (c) 2015, PG, All rights reserved.
++#include "Timing.h"
  #include "ModSelector.h"
  #include "Algorithms.h"
 +#include "Themes/ThemeManager.h"
@@ -4726,7 +4727,7 @@ index 03715cb..4cea193 100644
  
  #include "AnimationHandler.h"
  #include "Bancho.h"
-@@ -14,6 +18,7 @@
+@@ -14,6 +19,7 @@
  #include "CBaseUILabel.h"
  #include "CBaseUIScrollView.h"
  #include "CBaseUISlider.h"
@@ -4734,7 +4735,7 @@ index 03715cb..4cea193 100644
  #include "Chat.h"
  #include "ContainerRanges.h"
  #include "Logging.h"
-@@ -168,6 +173,100 @@ class OvrSliderLockButton final : public CBaseUICheckbox {
+@@ -168,6 +174,100 @@ class OvrSliderLockButton final : public CBaseUICheckbox {
      std::string sIconStrings[2];
  };
  
@@ -4835,7 +4836,7 @@ index 03715cb..4cea193 100644
  void add_text_outlines(std::span<CBaseUIElement *const> elements) {
      const f32 outline_size = 1.f * Osu::getUIScale();
      for(auto *e : elements) {
-@@ -261,6 +360,30 @@ ModSelector::ModSelector() : UIScreen() {
+@@ -261,6 +361,30 @@ ModSelector::ModSelector() : UIScreen() {
      this->speedSlider = overrideSpeed.slider;
      this->speedSlider->setName("modsel_speed");
  
@@ -4866,7 +4867,7 @@ index 03715cb..4cea193 100644
      // build experimental buttons
      this->addExperimentalLabel(_(" Experimental mods"));
      this->addExperimentalCheckbox(_("Flip Up/Down"),
-@@ -484,6 +607,76 @@ void ModSelector::updateButtons(bool initial) {
+@@ -484,6 +608,76 @@ void ModSelector::updateButtons(bool initial) {
      }
  
  #undef MKIMGGETR
@@ -4943,7 +4944,7 @@ index 03715cb..4cea193 100644
  }
  
  void ModSelector::updateScoreMultiplierLabelText() {
-@@ -514,6 +707,26 @@ void ModSelector::updateExperimentalButtons() {
+@@ -514,6 +708,26 @@ void ModSelector::updateExperimentalButtons() {
  
  ModSelector::~ModSelector() = default;
  
@@ -4970,7 +4971,7 @@ index 03715cb..4cea193 100644
  void ModSelector::draw() {
      if(!this->bVisible && !this->bScheduledHide) return;
  
-@@ -525,8 +738,29 @@ void ModSelector::draw() {
+@@ -525,8 +739,29 @@ void ModSelector::draw() {
  
      // outside of play mode the base screen stays visible beneath us, so dim it osu-style
      if(!this->isInCompactMode()) {
@@ -5002,7 +5003,42 @@ index 03715cb..4cea193 100644
      }
  
      if(this->showsGridOnly()) {
-@@ -780,7 +1014,7 @@ void ModSelector::onKeyDown(KeyboardEvent &key) {
+@@ -756,9 +991,9 @@ void ModSelector::updateInput(CBaseUIEventCtx &c) {
+             }
+         }
+ 
+-        // handle experimental mods visibility
+-        const bool experimentalModEnabled = this->isExperimentalModEnabled();
+-
++        // handle experimental mods visibility: slide away after the mouse has been
++        // outside the panel for a few seconds (hover the left edge to reopen),
++        // even if an experimental mod is on. the delay stops hide/reopen flicker.
+         McRect experimentalTrigger = McRect(
+             0, 0,
+             this->bExperimentalVisible ? this->experimentalContainer->getSize().x : osu->getVirtScreenWidth() * 0.05f,
+@@ -768,10 +1003,18 @@ void ModSelector::updateInput(CBaseUIEventCtx &c) {
+                 this->bExperimentalVisible = true;
+                 this->fExperimentalAnimation.set(1.0f, (1.0f - this->fExperimentalAnimation) * 0.11f, anim::QuadOut);
+             }
++            this->experimentalAwaySince = -1.0;
+         } else if(this->bExperimentalVisible && !this->experimentalContainer->isMouseInside() &&
+-                  !this->experimentalContainer->isActive() && !experimentalModEnabled) {
+-            this->bExperimentalVisible = false;
+-            this->fExperimentalAnimation.set(0.0f, this->fExperimentalAnimation * 0.11f, anim::QuadIn);
++                  !this->experimentalContainer->isActive()) {
++            if(this->experimentalAwaySince < 0.0) {
++                this->experimentalAwaySince = Timing::getTimeReal();
++            } else if(Timing::getTimeReal() - this->experimentalAwaySince > 2.0) {
++                this->bExperimentalVisible = false;
++                this->experimentalAwaySince = -1.0;
++                this->fExperimentalAnimation.set(0.0f, this->fExperimentalAnimation * 0.11f, anim::QuadIn);
++            }
++        } else {
++            this->experimentalAwaySince = -1.0;
+         }
+     }
+ }
+@@ -780,7 +1023,7 @@ void ModSelector::onKeyDown(KeyboardEvent &key) {
      UIScreen::onKeyDown(key);  // only used for options menu
      if(!this->bVisible || key.isConsumed()) return;
  
@@ -5011,7 +5047,7 @@ index 03715cb..4cea193 100644
      if(key.isConsumed()) return;
  
      const SCANCODE scanCode = key.getScanCode();
-@@ -827,6 +1061,7 @@ CBaseUIContainer *ModSelector::setVisible(bool visible) {
+@@ -827,23 +1070,16 @@ CBaseUIContainer *ModSelector::setVisible(bool visible) {
          this->updateLayout();
          this->updateScoreMultiplierLabelText();
          this->updateOverrideSliderLabels();
@@ -5019,7 +5055,37 @@ index 03715cb..4cea193 100644
  
          this->fAnimation = 0.0f;
          this->fAnimation.set(1.0f, 0.1f, anim::QuadOut);
-@@ -906,6 +1141,91 @@ void ModSelector::updateLayout() {
+ 
+-        if(this->isExperimentalModEnabled()) {
+-            this->bExperimentalVisible = true;
+-            if(this->isInCompactMode())
+-                this->fExperimentalAnimation.set(1.0f, (1.0f - this->fExperimentalAnimation) * 0.06f, anim::QuadOut);
+-            else {
+-                this->fExperimentalAnimation.stop();
+-                this->fExperimentalAnimation = 1.0f;
+-            }
+-        } else {
+-            this->bExperimentalVisible = false;
+-            this->fExperimentalAnimation.stop();
+-            this->fExperimentalAnimation = 0.0f;
+-        }
++        // start collapsed: hover the left edge to slide the experimental panel in
++        this->bExperimentalVisible = false;
++        this->experimentalAwaySince = -1.0;
++        this->fExperimentalAnimation.stop();
++        this->fExperimentalAnimation = 0.0f;
+     } else if(!visible && this->bVisible) {
+         this->bScheduledHide = this->isInCompactMode();
+ 
+@@ -853,6 +1089,7 @@ CBaseUIContainer *ModSelector::setVisible(bool visible) {
+         this->updateOverrideSliderLabels();
+ 
+         this->bExperimentalVisible = false;
++        this->experimentalAwaySince = -1.0;
+         this->fExperimentalAnimation.set(0.0f, 0.06f, anim::QuadIn);
+     }
+ 
+@@ -906,6 +1143,91 @@ void ModSelector::updateLayout() {
  
      if(!this->isInCompactMode())  // normal layout
      {
@@ -5111,7 +5177,7 @@ index 03715cb..4cea193 100644
          vec2 center = osu->getVirtScreenSize() / 2.0f;
          vec2 size = osu->getSkin()->i_modselect_ez.getSizeBase() * uiScale;
          vec2 offset = vec2(size.x * 1.0f, size.y * 0.33f);
-@@ -1016,6 +1336,9 @@ void ModSelector::updateLayout() {
+@@ -1016,6 +1338,9 @@ void ModSelector::updateLayout() {
              this->scoreMultiplierLabel->setPos(
                  0, (this->nonSubmittableWarning->getPos().y + this->nonSubmittableWarning->getSize().y) + 20 * uiScale);
          }
@@ -5121,7 +5187,7 @@ index 03715cb..4cea193 100644
      } else  // compact in-beatmap mode
      {
          // mod grid buttons
-@@ -1077,6 +1400,8 @@ void ModSelector::updateLayout() {
+@@ -1077,6 +1402,8 @@ void ModSelector::updateLayout() {
  
          // score multiplier info label
          this->scoreMultiplierLabel->setVisible(false);
@@ -5130,7 +5196,7 @@ index 03715cb..4cea193 100644
      }
  
      this->updateExperimentalLayout();
-@@ -1282,6 +1607,7 @@ void ModSelector::resetMods() {
+@@ -1282,6 +1609,7 @@ void ModSelector::resetMods() {
              if(cvar != nullptr) cvar->setValue(0.0f);
          }
      }
@@ -5138,7 +5204,7 @@ index 03715cb..4cea193 100644
  }
  
  LegacyFlags ModSelector::getModFlags() const {
-@@ -1343,6 +1669,7 @@ void ModSelector::useCurrentMods() {
+@@ -1343,6 +1671,7 @@ void ModSelector::useCurrentMods() {
      this->updateScoreMultiplierLabelText();
      this->updateOverrideSliderLabels();
      this->updateExperimentalButtons();
@@ -5146,7 +5212,7 @@ index 03715cb..4cea193 100644
  }
  
  void ModSelector::close(bool force) {
-@@ -1401,6 +1728,7 @@ void ModSelector::onOverrideSliderChange(CBaseUISlider *slider) {
+@@ -1401,6 +1730,7 @@ void ModSelector::onOverrideSliderChange(CBaseUISlider *slider) {
  
      // (once the player lets go of it)
      if(!slider->isBusy()) ui->getRoomScreen()->onModsChanged();
@@ -5154,7 +5220,7 @@ index 03715cb..4cea193 100644
  }
  
  void ModSelector::onOverrideSliderLockChange(CBaseUICheckbox *checkbox) {
-@@ -1581,3 +1909,121 @@ void ModSelector::onResolutionChange(vec2 newResolution) {
+@@ -1581,3 +1911,121 @@ void ModSelector::onResolutionChange(vec2 newResolution) {
      this->allChildren.push_back(this->experimentalContainer.get());
      return this->allChildren;
  }
@@ -6272,7 +6338,7 @@ index ff072b2..995bff5 100644
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(slider); it != this->uiToOptElemMap.end() && (element = it->second)) {
 diff --git a/src/App/Neomod/Osu.cpp b/src/App/Neomod/Osu.cpp
-index daaef7a..d97bfc6 100644
+index daaef7a..5c0413f 100644
 --- a/src/App/Neomod/Osu.cpp
 +++ b/src/App/Neomod/Osu.cpp
 @@ -1,7 +1,10 @@
@@ -6302,19 +6368,23 @@ index daaef7a..d97bfc6 100644
  #include "TooltipOverlay.h"
  #include "TransferOverlay.h"
  #include "Touch.h"
-@@ -299,7 +304,22 @@ Osu::Osu()
+@@ -299,7 +304,26 @@ Osu::Osu()
      // Avoids initializing the sound device twice, which can take a while depending on the driver
      this->setupAudio();
  
 -    cv::skin.setCallback(SA::MakeDelegate<&Osu::onSkinChange>(this));
-+    const auto onSkinChanged = [this](std::string_view) -> void {
++    const auto refreshSkinLabel = [this]() -> void {
++        if(this->UIReady() && this->ui_memb->getOptionsOverlay() != nullptr)
++            this->ui_memb->getOptionsOverlay()->updateSkinNameLabel();
++    };
++    const auto onSkinChanged = [this, refreshSkinLabel](std::string_view) -> void {
 +        this->applyEffectiveSkin();
-+        if(this->UIReady()) this->ui_memb->getOptionsOverlay()->updateSkinNameLabel();
++        refreshSkinLabel();
 +    };
 +    cv::skin.setCallback(onSkinChanged);
-+    const auto onSkinByModChanged = [this]() -> void {
++    const auto onSkinByModChanged = [this, refreshSkinLabel]() -> void {
 +        this->applyEffectiveSkin();
-+        if(this->UIReady()) this->ui_memb->getOptionsOverlay()->updateSkinNameLabel();
++        refreshSkinLabel();
 +    };
 +    cv::skin_by_mod_enable.setCallback(onSkinByModChanged);
 +    cv::skin_by_mod_dt.setCallback(onSkinByModChanged);
@@ -6326,7 +6396,7 @@ index daaef7a..d97bfc6 100644
      // no callback for skin_fallback: it's read on-demand by onSkinChange.
      // to apply a new fallback, change skin or use skin_reload.
      cv::skin_reload.setCallback(SA::MakeDelegate<&Osu::onSkinReload>(this));
-@@ -327,7 +347,7 @@ Osu::Osu()
+@@ -327,7 +351,7 @@ Osu::Osu()
          osu->reloadSkin();
      });
      // Initialize skin after sound engine has started, or else sounds won't load properly
@@ -6335,7 +6405,7 @@ index daaef7a..d97bfc6 100644
  
      // Init neomod_version after loading config for correct bleedingedge detection
      if(Env::cfg(BUILD::DEBUG)) {
-@@ -393,6 +413,14 @@ Osu::Osu()
+@@ -393,6 +417,14 @@ Osu::Osu()
          resourceManager->loadFont("SourceSansPro-Bold", "FONT_OSU_SONGBROWSER_BOLD", 30, true, newDPI);
  
      this->fontIcons = resourceManager->loadFont("forkawesome", "FONT_OSU_ICONS", Icons::icons, 26, true, newDPI);
@@ -6350,7 +6420,7 @@ index daaef7a..d97bfc6 100644
  
      this->fonts.push_back(defaultFont);
      this->fonts.push_back(this->titleFont);
-@@ -400,6 +428,9 @@ Osu::Osu()
+@@ -400,6 +432,9 @@ Osu::Osu()
      this->fonts.push_back(this->songBrowserFont);
      this->fonts.push_back(this->songBrowserFontBold);
      this->fonts.push_back(this->fontIcons);
@@ -6360,7 +6430,7 @@ index daaef7a..d97bfc6 100644
  
      float averageIconHeight = 0.0f;
      for(char32_t icon : Icons::icons) {
-@@ -440,6 +471,8 @@ void Osu::doDeferredInitTasks() {
+@@ -440,6 +475,8 @@ void Osu::doDeferredInitTasks() {
      // update mod settings
      this->updateMods();
  
@@ -6369,7 +6439,7 @@ index daaef7a..d97bfc6 100644
      this->loadCJKFont();
  
      // Init online functionality (multiplayer/leaderboards/etc)
-@@ -482,6 +515,8 @@ void Osu::doDeferredInitTasks() {
+@@ -482,6 +519,8 @@ void Osu::doDeferredInitTasks() {
  }
  
  Osu::~Osu() {
@@ -6378,7 +6448,7 @@ index daaef7a..d97bfc6 100644
      // remove mouse listener status (TODO: don't register ourselves explicitly, let apprunner do that)
      {
          mouse->removeListener(this);
-@@ -568,6 +603,13 @@ Osu::~Osu() {
+@@ -568,6 +607,13 @@ Osu::~Osu() {
          cv::confine_cursor.removeAllCallbacks();
          cv::osu_folder.removeAllCallbacks();
          cv::skin.removeAllCallbacks();
@@ -6392,7 +6462,7 @@ index daaef7a..d97bfc6 100644
          cv::skin_reload.removeAllCallbacks();
          cv::skin_export.removeAllCallbacks();
          cv::ignore_beatmap_skins.removeAllCallbacks();
-@@ -639,6 +681,9 @@ void Osu::update() {
+@@ -639,6 +685,9 @@ void Osu::update() {
      // gated out of play mode so we don't auto-select a map mid-gameplay.
      if(!this->isInPlayMode()) {
          this->beatmapInstaller->update();
@@ -6402,7 +6472,7 @@ index daaef7a..d97bfc6 100644
  
          // a score opened from the command line (e.g. the website's score-preview link) can't show its
          // ranking screen until its beatmap is in the db: the map may still be installing from a .osz
-@@ -681,8 +726,8 @@ void Osu::update() {
+@@ -681,8 +730,8 @@ void Osu::update() {
          }
      }
  
@@ -6413,7 +6483,7 @@ index daaef7a..d97bfc6 100644
          // XXX: there are too many flags/states to individually check whether or not we're in a "low-latency session" or not
          // TODO: offline/local avatars?
          if(!this->isInPlayModeAndNotPaused() || this->map_iface->isInBreak() ||
-@@ -797,7 +842,7 @@ void Osu::update() {
+@@ -797,7 +846,7 @@ void Osu::update() {
              }
  
              // cv::skin may have changed while this one was loading (e.g. an .osk opened at launch)
@@ -6422,7 +6492,7 @@ index daaef7a..d97bfc6 100644
                  this->onSkinChange(wanted);
              }
          }
-@@ -860,6 +905,8 @@ void Osu::updateMods() {
+@@ -860,6 +909,8 @@ void Osu::updateMods() {
  
      // handle windows key disable/enable
      this->updateWindowsKeyDisable();
@@ -6431,7 +6501,7 @@ index daaef7a..d97bfc6 100644
  }
  
  namespace {
-@@ -958,6 +1005,8 @@ void Osu::onKeyDown(KeyboardEvent &key) {
+@@ -958,6 +1009,8 @@ void Osu::onKeyDown(KeyboardEvent &key) {
          if(!BanchoState::is_online()) {
              ui->getNotificationOverlay()->addNotification(_("You must log in to chat!"));
              ui->getOptionsOverlay()->askForLoginDetails();
@@ -6440,7 +6510,7 @@ index daaef7a..d97bfc6 100644
          } else if(ui->getOptionsOverlay()->isVisible()) {
              // When options menu is open, instead of toggling extended chat, always enable it
              ui->getOptionsOverlay()->setVisible(false);
-@@ -1823,6 +1872,8 @@ void Osu::doChangeFocus(bool focused) {
+@@ -1823,6 +1876,8 @@ void Osu::doChangeFocus(bool focused) {
      // grab/ungrab cursor+keyboard
      this->updateConfineCursor();
      this->updateWindowsKeyDisable();
@@ -6449,7 +6519,7 @@ index daaef7a..d97bfc6 100644
  }
  
  void Osu::onMinimized() {
-@@ -1849,6 +1900,8 @@ bool Osu::onShutdown() {
+@@ -1849,6 +1904,8 @@ bool Osu::onShutdown() {
          return false;
      }
  
@@ -6458,7 +6528,7 @@ index daaef7a..d97bfc6 100644
      this->saveEverything();
      BanchoState::disconnect(true);
      Discord::clear_activity();
-@@ -1865,7 +1918,7 @@ bool Osu::onShutdown() {
+@@ -1865,7 +1922,7 @@ bool Osu::onShutdown() {
  
  void Osu::onSkinReload() {
      this->bSkinLoadWasReload = true;
@@ -6467,7 +6537,7 @@ index daaef7a..d97bfc6 100644
  }
  
  void Osu::exportSkin(std::string_view name) {
-@@ -1915,6 +1968,44 @@ static std::string resolve_skin_path(std::string_view skinName) {
+@@ -1915,6 +1972,44 @@ static std::string resolve_skin_path(std::string_view skinName) {
      return ppyFolder;
  }
  
