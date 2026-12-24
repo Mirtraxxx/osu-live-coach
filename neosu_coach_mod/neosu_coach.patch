@@ -1,11 +1,12 @@
 diff --git a/assets/shaders/VK_roundedshear_f.glsl b/assets/shaders/VK_roundedshear_f.glsl
 new file mode 100644
-index 0000000..17d5025
+index 0000000..7144d89
 --- /dev/null
 +++ b/assets/shaders/VK_roundedshear_f.glsl
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,52 @@
 +#version 450
 +
++layout(location = 0) in vec4 fragColor;  // d3d11 links by position, so it has to be declared and used
 +layout(location = 1) in vec2 fragTexcoord;
 +
 +layout(location = 0) out vec4 outColor;
@@ -45,7 +46,7 @@ index 0000000..17d5025
 +
 +    float fillA = 1.0 - smoothstep(-1.0, 1.0, d);
 +    float tgrad = clamp(fu.u_tintAxis > 0.5 ? q.x / max(ww, 1.0) : q.y / max(hh, 1.0), 0.0, 1.0);
-+    fillA *= fu.col.a * mix(1.0, fu.u_grad, tgrad);
++    fillA *= fu.col.a * fragColor.a * mix(1.0, fu.u_grad, tgrad);
 +    float shA = fu.u_shadow * (1.0 - smoothstep(0.0, max(fu.u_inset.x, 1.0), d));
 +    vec3 texC = texture(tex0, fragTexcoord).rgb * fu.col.rgb;
 +    vec3 rgb = mix(fu.col.rgb, texC, step(0.5, fu.u_tex));
@@ -58,7 +59,7 @@ index 0000000..17d5025
 \ No newline at end of file
 diff --git a/assets/shaders/VK_roundedshear_v.glsl b/assets/shaders/VK_roundedshear_v.glsl
 new file mode 100644
-index 0000000..609901c
+index 0000000..563aef1
 --- /dev/null
 +++ b/assets/shaders/VK_roundedshear_v.glsl
 @@ -0,0 +1,18 @@
@@ -2677,6 +2678,110 @@ index 21f04e1..7935c57 100644
      [[nodiscard]] inline bool isFinished() const { return (this->getProgress() >= 1.0f); }
  
      BeatmapDifficulty *getBeatmapDifficulty(const MD5Hash &md5hash) const;
+diff --git a/src/App/Neomod/DiffCalc/AsyncPPCalculator.cpp b/src/App/Neomod/DiffCalc/AsyncPPCalculator.cpp
+index 1a1a8d8..bf1e854 100644
+--- a/src/App/Neomod/DiffCalc/AsyncPPCalculator.cpp
++++ b/src/App/Neomod/DiffCalc/AsyncPPCalculator.cpp
+@@ -288,7 +288,7 @@ void drain_work(const std::shared_ptr<calc_session>& s, const Sync::stop_token&
+                                                 .legacyTotalScore = rqt.legacyTotalScore,
+                                                 .isMcOsuImported = rqt.scoreFromMcOsu};
+ 
+-        computed_info->info.pp = DiffCalc::calculatePPv2(ppv2calcparams);
++        computed_info->info.pp = DiffCalc::calculatePPv2(ppv2calcparams, &computed_info->info.breakdown);
+ 
+         {
+             Sync::unique_lock cache_lock(s->cache_mtx);
+@@ -323,6 +323,8 @@ void set_map(const DatabaseBeatmap* new_map) {
+     }
+ }
+ 
++const DatabaseBeatmap* get_map() { return current_map; }
++
+ pp_res query_result(const pp_calc_request& rqt, bool ignoreBGThreadPause) {
+     if(!session) return not_computed();
+ 
+diff --git a/src/App/Neomod/DiffCalc/AsyncPPCalculator.h b/src/App/Neomod/DiffCalc/AsyncPPCalculator.h
+index 3ae684a..cda8822 100644
+--- a/src/App/Neomod/DiffCalc/AsyncPPCalculator.h
++++ b/src/App/Neomod/DiffCalc/AsyncPPCalculator.h
+@@ -2,6 +2,7 @@
+ // Copyright (c) 2024, kiwec, All rights reserved.
+ #include "types.h"
+ #include "Replay.h"
++#include "DifficultyCalculator.h"
+ 
+ #include <vector>
+ 
+@@ -20,6 +21,7 @@ struct pp_res {
+     f64 difficult_aim_strains{0.0};
+     f64 difficult_speed_strains{0.0};
+     f64 pp{-1.0};
++    neomod::DiffCalc::PPv2Breakdown breakdown{};
+ 
+     std::vector<f32> aimStrains{};
+     std::vector<f32> speedStrains{};
+@@ -51,6 +53,9 @@ struct pp_calc_request {
+ // Set currently selected map. Clears pp cache. Pass NULL to init/reset.
+ void set_map(const DatabaseBeatmap* map);
+ 
++// The map results are for
++const DatabaseBeatmap* get_map();
++
+ // Get pp for given parameters. Returns -1 pp values if not computed yet.
+ // Second parameter == true forces calculation even during gameplay
+ pp_res query_result(const pp_calc_request& rqt, bool ignoreBGThreadPause = false);
+diff --git a/src/App/Neomod/DiffCalc/DifficultyCalculator.cpp b/src/App/Neomod/DiffCalc/DifficultyCalculator.cpp
+index 17c81a7..46edf77 100644
+--- a/src/App/Neomod/DiffCalc/DifficultyCalculator.cpp
++++ b/src/App/Neomod/DiffCalc/DifficultyCalculator.cpp
+@@ -1109,7 +1109,7 @@ f64 recomputeStarRating(const RawDifficultyValues &raw, const BeatmapDiffcalcDat
+                                           calculateDifficultyRating(reading), calculateDifficultyRating(flashlight));
+ }
+ 
+-f64 calculatePPv2(PPv2CalcParams &cpar) {
++f64 calculatePPv2(PPv2CalcParams &cpar, PPv2Breakdown *outBreakdown) {
+     // NOTE: depends on active mods + OD + AR
+ 
+     if(cpar.c300 < 0) cpar.c300 = cpar.numHitObjects - cpar.c100 - cpar.c50 - cpar.misses;
+@@ -1234,6 +1234,14 @@ f64 calculatePPv2(PPv2CalcParams &cpar) {
+     const f64 flashlightValue = computeFlashlightValue(score, cpar.attributes, effectiveMissCount);
+     const f64 cognitionValue = sumCognitionDifficulty(readingValue, flashlightValue);
+ 
++    if(outBreakdown) {
++        *outBreakdown = {.aim = aimValue,
++                         .speed = speedValue,
++                         .accuracy = accuracyValue,
++                         .reading = readingValue,
++                         .flashlight = flashlightValue};
++    }
++
+     const f64 totalValue = norm(1.1, {aimValue, speedValue, accuracyValue, cognitionValue}) * multiplier;
+ 
+     return totalValue;
+diff --git a/src/App/Neomod/DiffCalc/DifficultyCalculator.h b/src/App/Neomod/DiffCalc/DifficultyCalculator.h
+index 233cd63..b95fb28 100644
+--- a/src/App/Neomod/DiffCalc/DifficultyCalculator.h
++++ b/src/App/Neomod/DiffCalc/DifficultyCalculator.h
+@@ -289,7 +289,18 @@ struct PPv2CalcParams {
+ };
+ 
+ // pp, standalone
+-f64 calculatePPv2(PPv2CalcParams &cparams);
++// the parts total pp are made of
++struct PPv2Breakdown {
++    f64 aim{0.0};
++    f64 speed{0.0};
++    f64 accuracy{0.0};
++    f64 reading{0.0};
++    f64 flashlight{0.0};
++
++    bool operator==(const PPv2Breakdown &) const = default;
++};
++
++f64 calculatePPv2(PPv2CalcParams &cparams, PPv2Breakdown *outBreakdown = nullptr);
+ 
+ // misc public utils
+ [[nodiscard]] f64 getScoreV1ScoreMultiplier(ModFlags flags, f64 speedOverride, bool mcosu = false);
 diff --git a/src/App/Neomod/DownloadHandle.h b/src/App/Neomod/DownloadHandle.h
 index ca1f927..cbf339c 100644
 --- a/src/App/Neomod/DownloadHandle.h
@@ -5982,7 +6087,7 @@ index ff072b2..38335de 100644
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(slider); it != this->uiToOptElemMap.end() && (element = it->second)) {
 diff --git a/src/App/Neomod/Osu.cpp b/src/App/Neomod/Osu.cpp
-index daaef7a..150ec67 100644
+index daaef7a..851e72c 100644
 --- a/src/App/Neomod/Osu.cpp
 +++ b/src/App/Neomod/Osu.cpp
 @@ -1,7 +1,10 @@
@@ -6085,7 +6190,17 @@ index daaef7a..150ec67 100644
          } else if(ui->getOptionsOverlay()->isVisible()) {
              // When options menu is open, instead of toggling extended chat, always enable it
              ui->getOptionsOverlay()->setVisible(false);
-@@ -1823,6 +1848,8 @@ void Osu::doChangeFocus(bool focused) {
+@@ -1403,7 +1428,8 @@ void Osu::onPlayEnd(const FinishedScore &score, bool quit, bool just_played) {
+     } else {
+         ui->getRankingScreen()->setScore(score, just_played);
+         ui->setScreen(ui->getRankingScreen());
+-        soundEngine->play(this->skin->getApplause(score.calculate_grade()));
++        // (osu!lazer's results wait for the rank to show)
++        if(!ThemeManager::isLazer()) soundEngine->play(this->skin->getApplause(score.calculate_grade()));
+     }
+ 
+     ui->getSongBrowser()->onPlayEnd(quit);
+@@ -1823,6 +1849,8 @@ void Osu::doChangeFocus(bool focused) {
      // grab/ungrab cursor+keyboard
      this->updateConfineCursor();
      this->updateWindowsKeyDisable();
@@ -6094,7 +6209,7 @@ index daaef7a..150ec67 100644
  }
  
  void Osu::onMinimized() {
-@@ -1849,6 +1876,8 @@ bool Osu::onShutdown() {
+@@ -1849,6 +1877,8 @@ bool Osu::onShutdown() {
          return false;
      }
  
@@ -6542,7 +6657,7 @@ index 6c4757a..b87cb5f 100644
      UIScreen::draw();
  }
 diff --git a/src/App/Neomod/RankingScreen.cpp b/src/App/Neomod/RankingScreen.cpp
-index ab7ef24..c509cc4 100644
+index ab7ef24..e293b91 100644
 --- a/src/App/Neomod/RankingScreen.cpp
 +++ b/src/App/Neomod/RankingScreen.cpp
 @@ -1,15 +1,22 @@
@@ -6551,7 +6666,7 @@ index ab7ef24..c509cc4 100644
 +
 +#include "Themes/ThemeManager.h"
 +#include "Themes/Lazer/LazerSongSelectStyle.h"
-+#include "Themes/Lazer/LazerResultsPauseStyle.h"
++#include "Themes/Lazer/LazerResultsV2.h"
  #include "Algorithms.h"
  
  #include <array>
@@ -6592,7 +6707,7 @@ index ab7ef24..c509cc4 100644
  #include "TooltipOverlay.h"
  #include "UI.h"
  #include "UIButton.h"
-@@ -59,6 +71,191 @@
+@@ -59,6 +71,164 @@
  namespace {
  constexpr vec2 RANKING_PANEL_STATS_SIZE{622, 505};
  
@@ -6636,32 +6751,6 @@ index ab7ef24..c509cc4 100644
 +        const vec2 pos = this->getPos();
 +        const vec2 size = this->getSize();
 +        if(size.x < 80.f || size.y < 40.f) return;
-+
-+        if(ThemeManager::isLazer()) {
-+            const float scale = size.x / 308.f;
-+            LazerResultsPauseStyle::ResultsLayout r(true);
-+            r.x = pos.x;
-+            r.y = pos.y;
-+            r.scale = scale;
-+            auto *bold = osu->getLazerFontBold();
-+            auto *body = osu->getLazerFont();
-+            const bool valid = report.valid && report.hasReplayData;
-+            r.box(0, 0, 308, 226, rgba(0x201E29, .94f), 15);
-+            r.text(bold, "Timing", 20, 29, 268, 21, Colors::WHITE);
-+            const auto key = [&](float x, const std::string &label, float ms, u32 hits) {
-+                r.text(body, label, x, 71, 122, 15, rgb(0xBFCDE2));
-+                r.text(bold, valid && hits ? formatSignedMs(ms) : "--", x, 103, 122, 20, Colors::WHITE);
-+            };
-+            key(20, k1Label, report.k1MeanErrMs, report.k1HitCount);
-+            key(164, k2Label, report.k2MeanErrMs, report.k2HitCount);
-+            r.box(20, 130, 268, 1, rgb(0x424C61));
-+            r.text(body, "Average offset", 20, 155, 268, 15, rgb(0xBFCDE2));
-+            const float ms = report.meanOffsetMs;
-+            const char *dir = std::abs(ms) < .05f ? "on beat" : ms < 0 ? "early" : "late";
-+            r.text(bold, valid ? fmt::format("{} {}", formatSignedMs(ms), dir) : "No replay data",
-+                   20, 191, 268, 21, valid ? offsetStatusColor(std::abs(ms)) : rgb(0xBFCDE2));
-+            return;
-+        }
 +
 +        const f32 s = Osu::getUIScale();
 +        const f32 pad = 11.f * s;
@@ -6716,7 +6805,6 @@ index ab7ef24..c509cc4 100644
 +        drawCardTextFit(smallFont, offVal, pos.x + size.x - pad - offValW, row2Y, innerW * 0.62f, offCol, textScale);
 +    }
 +
-+   private:
 +    CoachReport report{};
 +    std::string k1Label{"K1"};
 +    std::string k2Label{"K2"};
@@ -6784,7 +6872,7 @@ index ab7ef24..c509cc4 100644
  class RankingScreenIndexLabel final : public CBaseUILabel {
     public:
      RankingScreenIndexLabel() : CBaseUILabel(-1, 0, 0, 0, "", _("You achieved the #1 score on local rankings!")) {
-@@ -192,6 +389,292 @@ class RankingScreenOnlinePanel final : public CBaseUIElement {
+@@ -192,6 +362,292 @@ class RankingScreenOnlinePanel final : public CBaseUIElement {
      std::array<Column, 2> columns;
      std::string rating;
  };
@@ -7077,7 +7165,7 @@ index ab7ef24..c509cc4 100644
  }  // namespace
  
  struct RankingScreen::RankingScreenImpl {
-@@ -204,6 +687,16 @@ struct RankingScreen::RankingScreenImpl {
+@@ -204,6 +660,16 @@ struct RankingScreen::RankingScreenImpl {
          this->rankings->setDrawScrollbars(false);
          parent->addBaseUIElement(this->rankings);
  
@@ -7094,7 +7182,7 @@ index ab7ef24..c509cc4 100644
          this->songInfo = new UIRankingScreenInfoLabel(5, 5, 0, 0, "");
          parent->addBaseUIElement(this->songInfo);
  
-@@ -238,6 +731,42 @@ struct RankingScreen::RankingScreenImpl {
+@@ -238,6 +704,53 @@ struct RankingScreen::RankingScreenImpl {
          this->watch_btn->setClickCallback(SA::MakeDelegate<&RankingScreen::onWatchClicked>(parent));
          this->rankings->container.addBaseUIElement(this->watch_btn);
  
@@ -7104,6 +7192,16 @@ index ab7ef24..c509cc4 100644
 +        this->openStudioBtn = new StudioLaunchButton();
 +        this->openStudioBtn->setClickCallback(SA::MakeDelegate<&RankingScreen::onOpenStudioClicked>(parent));
 +        this->rankings->container.addBaseUIElement(this->openStudioBtn);
++
++        this->rankingPageBtn = new CBaseUIButton(0, 0, 0, 0, "rankingPageBtn", "");
++        this->rankingPageBtn->setClickCallback([parent] { parent->setLazerPage(true); });
++        this->statisticsPageBtn = new CBaseUIButton(0, 0, 0, 0, "statisticsPageBtn", "");
++        this->statisticsPageBtn->setClickCallback([parent] { parent->setLazerPage(false); });
++        for(auto *button : {this->rankingPageBtn, this->statisticsPageBtn}) {
++            button->setVisible(false);
++            button->setDrawsOnTop(true);
++            parent->addBaseUIElement(button);
++        }
 +
 +        for(auto &row : *localScoreRows) {
 +            auto *slot = &row;
@@ -7129,6 +7227,7 @@ index ab7ef24..c509cc4 100644
 +                }
 +                if(!selected) return;
 +                parent->setScore(*selected, false);
++                lazerAnimationPending = false;
 +                parent->updateLayout();
 +            });
 +            this->rankings->container.addBaseUIElement(row.button);
@@ -7137,7 +7236,7 @@ index ab7ef24..c509cc4 100644
          this->onlinePanel = new RankingScreenOnlinePanel();
          this->rankings->container.addBaseUIElement(this->onlinePanel);
  
-@@ -258,6 +787,8 @@ struct RankingScreen::RankingScreenImpl {
+@@ -258,6 +771,8 @@ struct RankingScreen::RankingScreenImpl {
          this->bIsUnranked = false;
      }
      CBaseUIScrollView *rankings;
@@ -7146,14 +7245,21 @@ index ab7ef24..c509cc4 100644
  
      UIRankingScreenInfoLabel *songInfo;
      UIRankingScreenRankingPanel *rankingPanel;
-@@ -268,6 +799,41 @@ struct RankingScreen::RankingScreenImpl {
+@@ -268,6 +783,48 @@ struct RankingScreen::RankingScreenImpl {
  
      UIButton *retry_btn;
      UIButton *watch_btn;
 +    RankingStudioMiniCard *studioMiniCard{nullptr};
 +    StudioLaunchButton *openStudioBtn{nullptr};
 +    bool actionsInFooter{false};
-+    McFont *resultsDisplayFont{nullptr};
++
++    std::unique_ptr<LazerResultsV2::View> lazerView = std::make_unique<LazerResultsV2::View>();
++    CBaseUIButton *rankingPageBtn{nullptr};
++    CBaseUIButton *statisticsPageBtn{nullptr};
++    bool lazerDataPending{true};
++    bool lazerReplayPending{true};
++    bool lazerAnimationPending{false};
++    bool lazerApplausePending{false};
 +    struct LocalScoreRow {
 +        CBaseUIButton *button{nullptr};
 +        std::optional<FinishedScore> key;
@@ -7188,176 +7294,131 @@ index ab7ef24..c509cc4 100644
  
      RankingScreenOnlinePanel *onlinePanel;
      UIButton *like_btn;
-@@ -287,6 +853,7 @@ struct RankingScreen::RankingScreenImpl {
-     float fHitErrorAvgMax;
- 
-     std::string sMods;
-+    std::string resultMods;
-     std::vector<SkinImage Skin::*> modImages;
-     std::vector<std::string> extraMods;
- 
-@@ -302,6 +869,138 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
+@@ -302,6 +859,34 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
  void RankingScreen::draw() {
      if(!this->bVisible) return;
  
 +    if(ThemeManager::isLazer()) {
-+        const LazerResultsPauseStyle::ResultsLayout layout(m_impl->watch_btn->bVisible2);
-+        if(cv::draw_rankingscreen_background_image.getBool()) {
-+            osu->getBackgroundImageHandler()->draw(db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash));
-+        }
-+
-+        const auto *diff = db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash);
-+        const std::string title = diff ? std::string(diff->getTitle()) : std::string("Beatmap Results");
-+        std::string artist, creator, diffName;
-+        if(diff) {
-+            artist = std::string(diff->getArtist());
-+            creator = std::string(diff->getCreator());
-+            diffName = std::string(diff->getDifficultyName());
-+        }
-+        const std::string &playerMeta = m_impl->storedScore.playerName;
-+
-+        g->setColor(rgba(0x000000, .5f));
-+        g->fillRectf(0, 0, osu->getVirtScreenWidth(), osu->getVirtScreenHeight());
-+        const auto &sc = m_impl->storedScore;
-+        const float acc = LiveScore::calculateAccuracy(sc.num300s, sc.num100s, sc.num50s, sc.numMisses) * 100.0f;
-+        const float ppVal = static_cast<float>(sc.get_pp() > 0.0 ? sc.get_pp() : sc.ppv2_score);
-+        // Dedicated high-resolution atlas for the large numeric score and grade; no low-res glyph enlargement.
-+        if(!m_impl->resultsDisplayFont) {
-+            const bool hasTorus = Environment::fileExists(Mc::Paths::fonts() + "/Torus-Bold.otf");
-+            m_impl->resultsDisplayFont = resourceManager->loadFont(hasTorus ? "Torus-Bold" : "SourceSansPro-Bold",
-+                                                                 "FONT_LAZER_RESULTS_DISPLAY", 92, true, 96);
-+        }
-+        const float displayStars = sc.ppv2_total_stars > 0.f
-+                                       ? sc.ppv2_total_stars
-+                                       : (diff ? diff->getStarRating(StarPrecalc::active_idx) : 0.f);
-+        LazerResultsPauseStyle::drawScorePanelCard(
-+            layout, m_impl->resultsDisplayFont, title, artist, creator, diffName, displayStars, playerMeta,
-+            m_impl->resultMods, static_cast<int>(m_impl->grade), sc.score, acc, sc.comboMax, sc.num300s,
-+            sc.num100s, sc.num50s, sc.numMisses, ppVal, m_impl->fUnstableRate, sc.maxPossibleCombo);
-+        // Upstream BeatmapLeaderboardPanel: right-side local score cards, best first.
-+        auto side = layout;
-+        side.scale = 1.f;
-+        side.x = layout.sideMargin;
-+        side.y = LazerToolbar::HEIGHT + 24.f;
-+        if(diff && layout.sideWidth >= 120.f) {
-+            side.text(osu->getSubTitleFont(),
-+                      fmt::format("CS {:.1f}   AR {:.2f}   OD {:.1f}   HP {:.1f}", diff->getCS(), diff->getAR(),
-+                                  diff->getOD(), diff->getHP()),
-+                      0.f, 0.f, layout.sideWidth, 15.f, rgb(0xCCD4E2));
-+        }
-+        const float panelW = layout.sideWidth;
-+        size_t visibleLocalScores = 0;
-+        if(panelW >= 150.f && !m_impl->multiplayerResultsView->isVisible()) {
-+            Sync::shared_lock lock(db->scores_mtx);
-+            const auto &scoreMap = db->getScores();
-+            if(const auto it = scoreMap.find(sc.beatmap_hash); it != scoreMap.end()) {
-+                std::vector<const FinishedScore *> rows;
-+                for(const auto &cand : it->second) rows.push_back(&cand);
-+                std::sort(rows.begin(), rows.end(),
-+                          [](const FinishedScore *a, const FinishedScore *b) {
-+                              return a->score > b->score;
-+                          });
-+                const float s = layout.uiScale, cardH = 60.f * s, gap = 7.f * s;
-+                const float px = osu->getVirtScreenWidth() - panelW - layout.sideMargin;
-+                auto *font = osu->getLazerFont();
-+                auto *bold = osu->getLazerFontBold();
-+                side.x = px;
-+                side.text(bold, _("Local scores"), 0.f, 0.f, panelW, 16.f * s, rgb(0xE9E6EF));
-+                for(int i = 0; i < (int)rows.size() && i < 8; ++i) {
-+                    const FinishedScore &entry = *rows[i];
-+                    const float cy = LazerToolbar::HEIGHT + (24.f + 22.f * s) + float(i) * (cardH + gap);
-+                    if(cy + cardH > layout.footerY - layout.sideMargin) break;
-+                    auto &row = (*m_impl->localScoreRows)[visibleLocalScores++];
-+                    row.show(entry);
-+                    const bool selected = entry == sc && entry.server == sc.server;
-+                    side.x = px;
-+                    side.y = cy;
-+                    g->setColor(selected ? rgba(0x4C3F5C, .95f) :
-+                                row.button->isMouseInside() ? rgba(0x3A3147, .92f) : rgba(0x211F2A, .83f));
-+                    g->fillRectf(Graphics::FillRectOptions{.x = px, .y = cy, .width = panelW, .height = cardH,
-+                                                           .cornerRadius = 8.f});
-+                    if(selected) {
-+                        g->setColor(rgb(0xCFB4EF));
-+                        g->fillRectf(px + 2.f, cy + 8.f * s, 2.f * s, cardH - 16.f * s);
-+                    }
-+                    const Color medal = i == 0   ? rgb(0xFFD700)
-+                                        : i == 1 ? rgb(0xC0C0C0)
-+                                        : i == 2 ? rgb(0xCD7F32)
-+                                                 : rgb(0x666666);
-+                    g->setColor(medal);
-+                    g->fillRectf(Graphics::FillRectOptions{.x = px + 10.f * s, .y = cy + 12.f * s, .width = 36.f * s,
-+                                                           .height = 36.f * s, .cornerRadius = 18.f * s});
-+                    side.fitted(bold, std::to_string(i + 1), 28.f * s, 30.f * s, 30.f * s, 16.f * s, rgb(0x222222));
-+                    const float nameX = 55.f * s, valueW = std::min(100.f * s, panelW * .36f);
-+                    side.text(bold, entry.playerName, nameX, 20.f * s, panelW - nameX - valueW - 15.f * s,
-+                              15.f * s, Colors::WHITE);
-+                    char dateBuf[32]{};
-+                    const std::time_t t = static_cast<std::time_t>(entry.unix_timestamp);
-+                    std::tm tm{};
-+                    localtime_x(&t, &tm);
-+                    std::strftime(dateBuf, sizeof(dateBuf), "%d %b %Y", &tm);
-+                    side.text(font, dateBuf, nameX, 41.f * s, panelW - nameX - valueW - 15.f * s,
-+                              11.f * s, rgb(0xB7BCCB));
-+                    side.fitted(bold, std::to_string(entry.score), panelW - valueW * .5f - 9.f * s, 30.f * s,
-+                                valueW, 15.f * s, Colors::WHITE);
-+                }
-+            }
-+        }
-+        for(size_t i = visibleLocalScores; i < m_impl->localScoreRows->size(); ++i)
-+            (*m_impl->localScoreRows)[i].hide();
-+        // Upstream ResultsScreen.cs bottom panel: full-width #333 bar.
-+        g->setColor(rgba(0x14131C, .94f));
-+        g->fillRectf(0, layout.footerY, osu->getVirtScreenWidth(), osu->getVirtScreenHeight() - layout.footerY);
-+
-+        if(m_impl->watch_btn->bVisible2) {
-+            m_impl->studioMiniCard->draw();
-+            const auto drawAction = [&](CBaseUIButton *btn, Color normal, Color hover) {
-+                const auto pos = btn->getPos(), size = btn->getSize();
-+                const float top = (pos.y - layout.y) / layout.scale;
-+                const float left = (pos.x - layout.x) / layout.scale;
-+                const float w = size.x / layout.scale, h = size.y / layout.scale;
-+                layout.box(left, top, w, h, !btn->isEnabled() ? rgb(0x222838) :
-+                           btn->isMouseInside() ? hover : normal, 8);
-+                layout.fitted(osu->getLazerFontSemi(), btn->getText(), left + w * .5f, top + h * .5f,
-+                              std::max(1.f, w - 18.f / layout.scale), 18.f * layout.uiScale / layout.scale,
-+                              btn->isEnabled() ? Colors::WHITE : rgb(0x929FB6));
-+            };
-+            if(m_impl->retry_btn->bVisible2) drawAction(m_impl->retry_btn, rgb(0x88B300), rgb(0x9CCF33));
-+            drawAction(m_impl->watch_btn, rgb(0x302A3D), rgb(0x463A54));
-+            drawAction(m_impl->openStudioBtn, rgb(0x302A3D), rgb(0x463A54));
-+        }
-+        // End-of-match multiplayer comparison (participants only), right of the score panel.
++        using FooterButton = LazerResultsV2::View::FooterButton;
++        if(m_impl->lazerDataPending) this->updateLazerData();
++        auto &view = *m_impl->lazerView;
++        view.draw(db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash));
++        // End-of-match multiplayer comparison (participants only), below the rank.
 +        m_impl->multiplayerResultsView->draw();
-+        if(this->backButton) this->backButton->draw();
++
++        LazerResultsV2::View::FooterStates footer{};
++        const auto show = [&footer](FooterButton kind, CBaseUIElement *button, bool visible, bool enabled) {
++            footer[(size_t)kind] = {.rect = McRect(button->getPos(), button->getSize()),
++                                    .visible = visible,
++                                    .enabled = enabled,
++                                    .hovered = button->isMouseInside()};
++        };
++        show(FooterButton::BACK, this->backButton.get(), this->backable, true);
++        for(const auto &[kind, button] :
++            {std::pair<FooterButton, CBaseUIButton *>{FooterButton::RANKING, m_impl->rankingPageBtn},
++             {FooterButton::STATISTICS, m_impl->statisticsPageBtn},
++             {FooterButton::STUDIO, m_impl->openStudioBtn},
++             {FooterButton::WATCH, m_impl->watch_btn},
++             {FooterButton::RETRY, m_impl->retry_btn}}) {
++            show(kind, button, button->isVisible(), button->isEnabled());
++        }
++        view.drawFooter(footer);
 +        return;
 +    }
 +
      // draw background image
      if(cv::draw_rankingscreen_background_image.getBool()) {
          osu->getBackgroundImageHandler()->draw(db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash));
-@@ -423,8 +1122,11 @@ void RankingScreen::updateInput(CBaseUIEventCtx &c) {
+@@ -399,12 +984,23 @@ void RankingScreen::draw() {
+ 
+ void RankingScreen::tick() {
+     ScreenBackable::tick();
++    if(this->bVisible && ThemeManager::isLazer()) {
++        if(m_impl->lazerDataPending) this->updateLazerData();
++        m_impl->lazerView->update();
++        if(m_impl->lazerApplausePending && m_impl->lazerView->isRankShown()) {
++            m_impl->lazerApplausePending = false;
++            soundEngine->play(osu->getSkin()->getApplause(m_impl->grade));
++        }
++        this->updateLazerPerformance();
++        this->updateLazerLayout();
++    }
+     if(!this->bVisible || !m_impl->songInfoPending) return;
+ 
+     // (the database learns about a play's changed file after the play)
+     if(const DatabaseBeatmap *map = db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash)) {
+         m_impl->songInfo->setFromBeatmap(map);
+         m_impl->songInfoPending = false;
++        m_impl->lazerDataPending = m_impl->lazerReplayPending = true;
+     }
+ }
+ 
+@@ -419,12 +1015,16 @@ void RankingScreen::drawModImage(const SkinImage &image, vec2 &pos, vec2 &max) c
+ 
+ void RankingScreen::updateInput(CBaseUIEventCtx &c) {
+     if(!this->bVisible) return;
++    if(ThemeManager::isLazer()) c.addWheelClaim(this);
+     ScreenBackable::updateInput(c);
  
      // tooltip (pp + accuracy + unstable rate), while the score is in view
      const bool scoreInView = m_impl->rankings->getRelPosY() > -m_impl->rankings->getSize().y * 0.25;
 -    if(scoreInView && !ui->getOptionsOverlay()->isMouseInside() &&
 -       mouse->getPos().x < osu->getVirtScreenWidth() * 0.5f) {
-+    const LazerResultsPauseStyle::ResultsLayout r(m_impl->watch_btn->bVisible2);
 +    const bool hoverStats = ThemeManager::isLazer()
-+        ? McRect(r.x + 85*r.scale, r.y + 140*r.scale, 190*r.scale, 190*r.scale).contains(mouse->getPos())
-+        : mouse->getPos().x < osu->getVirtScreenWidth() * 0.5f;
++                                ? !m_impl->lazerView->isScrolled() &&
++                                      m_impl->lazerView->getRankRect().contains(mouse->getPos())
++                                : mouse->getPos().x < osu->getVirtScreenWidth() * 0.5f;
 +    if(scoreInView && !ui->getOptionsOverlay()->isMouseInside() && hoverStats) {
          auto *tto = ui->getTooltipOverlay();
          tto->begin();
          {
-@@ -478,6 +1180,7 @@ CBaseUIContainer *RankingScreen::setVisible(bool visible) {
+@@ -472,15 +1072,30 @@ void RankingScreen::updateInput(CBaseUIEventCtx &c) {
+     }
+ }
+ 
++bool RankingScreen::onWheel(WheelDelta vertical, WheelDelta /*horizontal*/) {
++    if(!ThemeManager::isLazer() || vertical.delta == 0) return false;
++    constexpr f32 UNITS_PER_NOTCH = 110.f;
++    m_impl->lazerView->scrollBy(-(f32)vertical.delta / 120.f * UNITS_PER_NOTCH);
++    return true;
++}
++
+ CBaseUIContainer *RankingScreen::setVisible(bool visible) {
+     ScreenBackable::setVisible(visible);
+ 
      if(this->bVisible) {
          this->backButton->resetAnimation();
          m_impl->rankings->scrollToY(0, false);
 +        m_impl->multiplayerResultsView->scrollToY(0, false);
++        if(std::exchange(m_impl->lazerAnimationPending, false) && ThemeManager::isLazer()) {
++            // (the first frame shouldn't skip what loading the replay took)
++            if(m_impl->lazerDataPending) this->updateLazerData();
++            m_impl->lazerView->startAnimation();
++        }
  
          this->updateLayout();
      } else {
-@@ -503,7 +1206,16 @@ void RankingScreen::onRetryClicked() {
++        m_impl->lazerApplausePending = false;
++        m_impl->lazerView->finishAnimation();
+         // Stop applause sound
+         soundEngine->stop(osu->getSkin()->getApplause(m_impl->grade));
+     }
+@@ -496,6 +1111,14 @@ CBaseUIContainer *RankingScreen::setVisible(bool visible) {
+     return this;
+ }
+ 
++void RankingScreen::setLazerPage(bool ranking) {
++    using LazerResultsV2::Page;
++    soundEngine->play(osu->getSkin()->s_click_button);
++    auto &view = *m_impl->lazerView;
++    const Page page = ranking ? Page::RANKING : Page::STATISTICS;
++    view.setPage(view.getPage() == page ? Page::MAIN : page);
++}
++
+ void RankingScreen::onRetryClicked() {
+     ui->setScreen(ui->getSongBrowser());
+     osu->getMapInterface()->play();
+@@ -503,7 +1126,22 @@ void RankingScreen::onRetryClicked() {
  
  void RankingScreen::onWatchClicked() { Replay::load_and_watch(m_impl->storedScore); }
  
@@ -7371,10 +7432,16 @@ index ab7ef24..c509cc4 100644
 +    m_impl->multiplayerResultsContent->setData({}, WinCondition::SCOREV1);
 +    m_impl->multiplayerResultsView->setVisible(false);
 +    for(auto &row : *m_impl->localScoreRows) row.hide();
++    m_impl->lazerView->setCompactRank(false);
++    m_impl->lazerView->setPage(LazerResultsV2::Page::MAIN, true);
++    m_impl->lazerView->finishAnimation();
++    m_impl->lazerDataPending = m_impl->lazerReplayPending = true;
++    m_impl->lazerAnimationPending = true;
++    m_impl->lazerApplausePending = just_played;
      m_impl->storedScore = newscore;
      auto &sc = m_impl->storedScore;
  
-@@ -547,11 +1259,50 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -547,7 +1185,45 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setGrade(sc.calculate_grade());
      this->setIndex(-1);
  
@@ -7420,18 +7487,14 @@ index ab7ef24..c509cc4 100644
      m_impl->fHitErrorAvgMin = sc.hitErrorAvgMin;
      m_impl->fHitErrorAvgMax = sc.hitErrorAvgMax;
  
-     const std::string modsString = ScoreButton::getModsStringForDisplay(sc.mods);
-+    m_impl->resultMods = modsString;
-     if(modsString.length() > 0) {
-         m_impl->sMods = _("Mods: ");
-         m_impl->sMods.append(modsString);
-@@ -575,6 +1326,13 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -575,6 +1251,14 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setOnlinePanelText();
  }
  
 +void RankingScreen::setMultiplayerResults(std::vector<MultiplayerResultEntry> results, WinCondition win_condition) {
 +    m_impl->multiplayerResultsContent->setData(std::move(results), win_condition);
 +    m_impl->multiplayerResultsView->setVisible(true);
++    m_impl->lazerView->setCompactRank(true);
 +    this->updateLayout();
 +    m_impl->multiplayerResultsView->scrollToY(0, false);
 +}
@@ -7439,17 +7502,26 @@ index ab7ef24..c509cc4 100644
  void RankingScreen::onScoreSubmitted(const FinishedScore &score, const BANCHO::Net::SubmissionResult &result) {
      if(m_impl->online != RankingScreenImpl::Online::SUBMITTING || !(m_impl->storedScore == score)) return;
  
-@@ -696,8 +1454,96 @@ void RankingScreen::updateLayout() {
+@@ -627,6 +1311,7 @@ void RankingScreen::onRatingResponse(const Mc::Net::Response &response) {
+ 
+ void RankingScreen::setOnlinePanelText() {
+     using Result = BANCHO::Net::SubmissionResult;
++    m_impl->lazerDataPending = true;
+     auto &panel = *m_impl->onlinePanel;
+     const Result &result = m_impl->submission;
+ 
+@@ -696,8 +1381,65 @@ void RankingScreen::updateLayout() {
      const float uiScale = Osu::getRawUIScale();
      const float dpiScale = Osu::getUIScale();
  
++    const bool fixedFooter = ThemeManager::isLazer();
 +    const auto layoutMultiplayerResults = [this, dpiScale](f32 x, f32 y, f32 width, f32 height) {
 +        auto *view = m_impl->multiplayerResultsView;
 +        auto *content = m_impl->multiplayerResultsContent;
 +        view->setRelPos(x, y);
 +        view->setSize(width, Mc::max(80.f * dpiScale, height));
-+        view->setBackgroundColor(ThemeManager::isLazer() ? rgba(14, 20, 34, 232) : rgba(0x000000, 0xdd));
-+        view->setFrameColor(ThemeManager::isLazer() ? rgb(0x26344d) : rgba(0xffffff, 0x88));
++        view->setBackgroundColor(rgba(0x000000, 0xdd));
++        view->setFrameColor(rgba(0xffffff, 0x88));
 +
 +        const f32 contentHeight = Mc::max(view->getSize().y, content->contentHeight(dpiScale));
 +        content->setRelPos(0, 0);
@@ -7463,7 +7535,6 @@ index ab7ef24..c509cc4 100644
 +    // The Lazer footer is fixed to the screen. Its buttons must not depend on
 +    // the scrolling results panel's visible-child cache or clipping rectangle.
 +    CBaseUIButton *btns[3] = {m_impl->retry_btn, m_impl->watch_btn, m_impl->openStudioBtn};
-+    const bool fixedFooter = ThemeManager::isLazer();
 +    if(m_impl->actionsInFooter != fixedFooter) {
 +        auto &content = m_impl->rankings->container;
 +        for(auto *button : btns) {
@@ -7479,50 +7550,15 @@ index ab7ef24..c509cc4 100644
 +        m_impl->actionsInFooter = fixedFooter;
 +    }
 +    if(fixedFooter) {
-+        const LazerResultsPauseStyle::ResultsLayout r(m_impl->watch_btn->bVisible2);
 +        m_impl->rankings->setRelPos(0, 0);
 +        m_impl->rankings->setSize(osu->getVirtScreenSize());
 +        m_impl->rankings->setVerticalScrolling(false);
-+        // Upstream ResultsScreen.cs: centred button row inside the #333 bottom bar (50 high, 5 gap).
-+        const float sw = osu->getVirtScreenWidth(), unit = r.uiScale;
-+        const float gap = 8.f * unit;
-+        const float buttonW = std::min(186.f * unit, std::max(1.f, (sw * .70f - gap * 2.f) / 3.f));
-+        const bool vis[3] = {m_impl->retry_btn->bVisible2, m_impl->watch_btn->bVisible2,
-+                             m_impl->watch_btn->bVisible2};
-+        float total = 0;
-+        for(int i = 0; i < 3; ++i) {
-+            if(vis[i]) total += buttonW + gap;
-+        }
-+        total = std::max(0.f, total - gap);
-+        float x = (sw - total) * .5f;
-+        const float barY = r.footerY + 10.f * unit;
-+        const float rowsX = sw - r.sideWidth - r.sideMargin;
-+        const float rowsY = LazerToolbar::HEIGHT + 24.f + 22.f * unit;
-+        for(size_t i = 0; i < m_impl->localScoreRows->size(); ++i) {
-+            auto *button = (*m_impl->localScoreRows)[i].button;
-+            button->setRelPos(rowsX, rowsY + static_cast<float>(i) * 67.f * unit);
-+            button->setSize(r.sideWidth, 60.f * unit);
-+        }
-+        for(int i = 0; i < 3; ++i) {
-+            btns[i]->setVisible(vis[i]);
-+            if(!vis[i]) continue;
-+            btns[i]->setRelPos(x, barY);
-+            btns[i]->setSize(buttonW, 50.f * unit);
-+            x += buttonW + gap;
-+        }
-+        // Timing and local scores occupy opposite lanes, each bounded by the centered result card.
-+        const float timingTop = LazerToolbar::HEIGHT + 62.f * unit;
-+        const float timingW = std::min(r.sideWidth, std::max(0.f, (r.footerY - timingTop - r.sideMargin) * 308.f / 226.f));
-+        m_impl->studioMiniCard->setVisible(m_impl->watch_btn->bVisible2 && timingW >= 80.f);
-+        m_impl->studioMiniCard->setRelPos(r.sideMargin, timingTop);
-+        m_impl->studioMiniCard->setSize(timingW, timingW * 226.f / 308.f);
-+        {
-+            // End-of-match multiplayer comparison: fills the full right lane beside the centred score panel.
-+            const float top = LazerToolbar::HEIGHT + r.sideMargin;
-+            const float mpX = r.x + r.mainWidth * r.scale + r.sideMargin;
-+            const float mpW = std::max(1.f, sw - mpX - r.sideMargin);
-+            layoutMultiplayerResults(mpX, top, mpW,
-+                                     std::max(1.f, r.footerY - top - r.sideMargin));
++        m_impl->studioMiniCard->setVisible(false);
++        m_impl->lazerView->update();
++        this->updateLazerLayout();
++        if(m_impl->multiplayerResultsView->isVisible()) {
++            const McRect rect = m_impl->lazerView->getMultiplayerRect();
++            layoutMultiplayerResults(rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight());
 +        }
 +        this->update_pos();
 +        m_impl->rankings->container.update_pos();
@@ -7530,13 +7566,17 @@ index ab7ef24..c509cc4 100644
 +        return;
 +    }
 +
++    m_impl->rankingPageBtn->setVisible(false);
++    m_impl->statisticsPageBtn->setVisible(false);
++    m_impl->studioMiniCard->setVisible(m_impl->watch_btn->bVisible2);
++    m_impl->openStudioBtn->setVisible(m_impl->watch_btn->bVisible2);
 +    for(auto &row : *m_impl->localScoreRows) row.hide();
 +    m_impl->retry_btn->setVisible(true);
 +    m_impl->watch_btn->setVisible(true);
      m_impl->rankingTitle->setImage(osu->getSkin()->i_ranking_title);
      m_impl->rankingTitle->setScale(Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale,
                                     Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale);
-@@ -757,9 +1603,34 @@ void RankingScreen::updateLayout() {
+@@ -757,12 +1499,301 @@ void RankingScreen::updateLayout() {
  
      this->setGrade(m_impl->grade);
  
@@ -7568,11 +7608,278 @@ index ab7ef24..c509cc4 100644
 +    const f32 resultsY = osu->getVirtScreenHeight() * 0.60f;
 +    const f32 resultsHeight = osu->getVirtScreenHeight() - resultsY - 12.0f * dpiScale;
 +    layoutMultiplayerResults(0.f, resultsY, osu->getVirtScreenWidth(), resultsHeight);
++}
++
++void RankingScreen::updateLazerLayout() {
++    using View = LazerResultsV2::View;
++    using FooterButton = View::FooterButton;
++    auto &view = *m_impl->lazerView;
++
++    const bool alone = m_impl->watch_btn->bVisible2;  // not in a multiplayer room
++    const View::FooterVisibility visible{true, alone, true, alone, alone, m_impl->retry_btn->bVisible2};
++    const auto place = [](CBaseUIElement *element, const McRect &rect) {
++        element->setRelPos(rect.getPos());
++        element->setSize(rect.getSize());
++    };
++    for(const auto &[kind, button] : {std::pair<FooterButton, CBaseUIButton *>{FooterButton::RANKING, m_impl->rankingPageBtn},
++                                      {FooterButton::STATISTICS, m_impl->statisticsPageBtn},
++                                      {FooterButton::STUDIO, m_impl->openStudioBtn},
++                                      {FooterButton::WATCH, m_impl->watch_btn},
++                                      {FooterButton::RETRY, m_impl->retry_btn}}) {
++        button->setVisible(visible[(size_t)kind]);
++        place(button, view.getFooterRect(kind, visible));
++    }
++    const McRect back = view.getFooterRect(FooterButton::BACK, visible);
++    this->backButton->setPos(back.getPos());
++    this->backButton->setSize(back.getSize());
++
++    // scrolls away with the main screen
++    if(m_impl->multiplayerResultsView->isVisible()) {
++        m_impl->multiplayerResultsView->setRelPos(view.getMultiplayerRect().getPos());
++    }
++
++    auto &shown = view.data.localScores;
++    for(size_t i = 0; i < m_impl->localScoreRows->size(); ++i) {
++        auto &row = (*m_impl->localScoreRows)[i];
++        const McRect rect = view.getLocalScoreRect(i);
++        const bool clickable = i < shown.size() && row.key && rect.getHeight() > 0.f;
++        row.button->setVisible(clickable);
++        if(!clickable) continue;
++        place(row.button, rect);
++        shown[i].hovered = row.button->isMouseInside();
++    }
++    this->update_pos();
++    m_impl->rankings->container.update_pos();
++}
++
++void RankingScreen::updateLazerPerformance() {
++    auto &data = m_impl->lazerView->data;
++    if(!data.skills.empty()) return;
++    const auto &sc = m_impl->storedScore;
++    const DatabaseBeatmap *map = db->getBeatmapDifficulty(sc.beatmap_hash);
++    if(map == nullptr || AsyncPPC::get_map() != map) return;
++
++    AsyncPPC::pp_calc_request request{.modFlags = sc.mods.flags,
++                                      .speedOverride = sc.mods.speed,
++                                      .AR = sc.mods.get_naive_ar(map),
++                                      .HP = sc.mods.get_naive_hp(map),
++                                      .CS = sc.mods.get_naive_cs(map),
++                                      .OD = sc.mods.get_naive_od(map),
++                                      .comboMax = sc.comboMax,
++                                      .numMisses = sc.numMisses,
++                                      .num300s = sc.num300s,
++                                      .num100s = sc.num100s,
++                                      .num50s = sc.num50s,
++                                      .legacyTotalScore = (u32)sc.score,
++                                      .scoreFromMcOsu = sc.is_mcosu_imported()};
++    const AsyncPPC::pp_res achieved = AsyncPPC::query_result(request);
++    request.comboMax = -1;
++    request.numMisses = 0;
++    request.num300s = -1;
++    request.num100s = 0;
++    request.num50s = 0;
++    request.legacyTotalScore = 0;
++    const AsyncPPC::pp_res perfect = AsyncPPC::query_result(request);
++    if(achieved.pp < 0.0 || perfect.pp < 0.0) return;
++
++    if(data.pp < 0.0) data.pp = achieved.pp;
++    data.perfectPP = Mc::max(perfect.pp, data.pp);
++    data.stars = (f32)achieved.total_stars;  // with the mods of the score, not the selected ones
++    // in alphabetical order, as in osu!lazer
++    const auto add = [&data](const char *name, f64 got, f64 most) {
++        if(most > 0.0) data.skills.push_back({name, got, most});
++    };
++    add("Accuracy", achieved.breakdown.accuracy, perfect.breakdown.accuracy);
++    add("Aim", achieved.breakdown.aim, perfect.breakdown.aim);
++    add("Flashlight", achieved.breakdown.flashlight, perfect.breakdown.flashlight);
++    add("Reading", achieved.breakdown.reading, perfect.breakdown.reading);
++    add("Speed", achieved.breakdown.speed, perfect.breakdown.speed);
++}
++
++void RankingScreen::updateLazerData() {
++    m_impl->lazerDataPending = false;
++    const auto &sc = m_impl->storedScore;
++    const DatabaseBeatmap *map = db->getBeatmapDifficulty(sc.beatmap_hash);
++    auto &view = *m_impl->lazerView;
++    auto &data = view.data;
++
++    // the online ranking comes in while the same score is shown: its replay needn't be judged again
++    const bool judgeReplay = std::exchange(m_impl->lazerReplayPending, false);
++    auto replay = judgeReplay ? LazerResultsV2::collectReplayStats(sc, map) : std::move(data.replay);
++    data = {};
++    data.replay = std::move(replay);
++
++    if(map != nullptr) {
++        data.title = map->getTitle();
++        data.artist = map->getArtist();
++        data.creator = map->getCreator();
++        data.difficulty = map->getDifficultyName();
++
++        const auto number = [](f32 value) {
++            std::string text = fmt::format("{:.2f}", value);
++            while(text.back() == '0') text.pop_back();
++            if(text.back() == '.') text.pop_back();
++            return text;
++        };
++        // a map that was just added isn't counted yet, but its objects were when the replay was judged
++        std::array<i32, 3> counts{map->getNumCircles(), map->getNumSliders(), map->getNumSpinners()};
++        if(map->getNumObjects() == 0) counts = data.replay.objects;
++        const f32 objects = (f32)Mc::max(1, counts[0] + counts[1] + counts[2]);
++        const auto count = [&](std::string label, i32 value, f32 max) {
++            return LazerResultsV2::Data::Attribute{std::move(label), std::to_string(value), (f32)value, (f32)value, max};
++        };
++        const auto setting = [&](std::string label, f32 base, f32 value) {
++            return LazerResultsV2::Data::Attribute{std::move(label), number(value), base, value, 10.f};
++        };
++        data.attributes = {
++            count("Circles", counts[0], objects),
++            count("Sliders", counts[1], objects),
++            count("Spinners", counts[2], 10.f),
++            setting("Circle Size", map->getCS(), sc.mods.get_naive_cs(map)),
++            setting("Approach Rate", map->getAR(), GameRules::arWithSpeed(sc.mods.get_naive_ar(map), sc.mods.speed)),
++            setting("Accuracy", map->getOD(), GameRules::odWithSpeed(sc.mods.get_naive_od(map), sc.mods.speed)),
++            setting("HP Drain", map->getHP(), sc.mods.get_naive_hp(map)),
++        };
++    } else {
++        data.title = _("Beatmap Results");
++    }
++    data.stars = sc.ppv2_total_stars > 0.f ? sc.ppv2_total_stars
++                 : map != nullptr          ? map->getStarRating(StarPrecalc::active_idx)
++                                           : 0.f;
++
++    const auto formatDate = [](i64 timestamp, bool withTime) {
++        std::tm tm{};
++        const std::time_t time = (std::time_t)timestamp;
++        localtime_x(&time, &tm);
++        std::array<char, 64> month{};
++        std::strftime(month.data(), month.size(), "%B", &tm);
++        std::string text = fmt::format("{} {} {}", tm.tm_mday, month.data(), tm.tm_year + 1900);
++        if(withTime) {
++            text += fmt::format(" {}:{:02d} {}", tm.tm_hour % 12 == 0 ? 12 : tm.tm_hour % 12, tm.tm_min,
++                                tm.tm_hour < 12 ? "AM" : "PM");
++        }
++        return text;
++    };
++    data.player = sc.playerName;
++    data.playerId = sc.player_id;
++    data.date = formatDate(sc.unix_timestamp, true);
++    data.score = sc.score;
++    data.accuracy = LiveScore::calculateAccuracy(sc.num300s, sc.num100s, sc.num50s, sc.numMisses);
++    data.combo = sc.comboMax;
++    data.maxCombo = Mc::max(0, sc.maxPossibleCombo);
++    data.hits = {sc.num300s, sc.num100s, sc.num50s, sc.numMisses};
++    data.grade = m_impl->grade;
++    data.modMultiplier = sc.mods.get_scorev1_multiplier();
++    data.pp = sc.get_pp();
++
++    const std::string mods = ScoreButton::getModsStringForDisplay(sc.mods);
++    for(size_t start = 0; start < mods.size();) {
++        const size_t end = Mc::min(mods.find(',', start), mods.size());
++        data.mods.push_back(mods.substr(start, end - start));
++        start = end + 1;
++    }
++    if(sc.mods.speed != 1.f && sc.mods.speed != 1.5f && sc.mods.speed != .75f) {
++        data.mods.push_back(fmt::format("{:.4g}x", sc.mods.speed));
++    }
++    LazerResultsV2::sortMods(data.mods);
++
++    const auto &card = *m_impl->studioMiniCard;
++    data.hasReplay = !data.replay.health.empty();
++    if(data.maxCombo == 0) data.maxCombo = data.replay.maxCombo;
++    data.averageError = card.report.meanOffsetMs;
++    data.unstableRate = m_impl->fUnstableRate > 0.f ? m_impl->fUnstableRate : card.report.urOverall;
++    data.keys = {{{card.k1Label, card.report.k1MeanErrMs, card.report.k1HitCount > 0},
++                  {card.k2Label, card.report.k2MeanErrMs, card.report.k2HitCount > 0}}};
++
++    using Online = RankingScreenImpl::Online;
++    if(m_impl->online != Online::NONE) {
++        const auto &result = m_impl->submission;
++        data.showOverallRanking = true;
++        if(m_impl->online == Online::SUBMITTING) {
++            data.overallRankingStatus = _("Submitting score...");
++        } else if(!result.rejection_reason.empty()) {
++            data.overallRankingStatus = tformat("Score submission rejected: {}", result.rejection_reason);
++        } else if(!result.has_charts) {
++            data.overallRankingStatus = _("Score submitted");
++        } else {
++            if(result.beatmap.rank.after > 0.0) {
++                data.position = "#" + SString::thousands((u64)result.beatmap.rank.after);
++            }
++            const auto add = [&data](std::string caption, const BANCHO::Net::SubmissionResult::Stat &stat, auto &&format,
++                                     bool lowerIsBetter = false) {
++                if(stat.after == 0.0) return;
++                const f64 change = stat.before == 0.0 ? 0.0 : stat.after - stat.before;
++                const int direction = change == 0.0 ? 0 : (change > 0.0) != lowerIsBetter ? 1 : -1;
++                data.overallRanking.push_back(
++                    {std::move(caption), format(stat.after),
++                     change == 0.0 ? std::string{"-"} : (change > 0.0 ? "+" : "-") + format(std::abs(change)),
++                     direction});
++            };
++            const auto thousands = [](f64 v) { return SString::thousands((u64)std::round(v)); };
++            const auto &overall = result.overall;
++            add(_("Rank"), overall.rank, thousands, true);
++            add(_("Performance"), overall.pp, [&](f64 v) { return thousands(v) + "pp"; });
++            add(_("Max combo"), overall.max_combo, [&](f64 v) { return thousands(v) + "x"; });
++            add(_("Ranked score"), overall.ranked_score, thousands);
++            add(_("Accuracy"), overall.accuracy, [](f64 v) { return fmt::format("{:.2f}%", v); });
++            add(_("Total score"), overall.total_score, thousands);
++        }
++    }
++
++    std::vector<const FinishedScore *> scores;
++    Sync::shared_lock lock(db->scores_mtx);
++    const auto &all = db->getScores();
++    if(const auto it = all.find(sc.beatmap_hash); it != all.end()) {
++        for(const auto &score : it->second) scores.push_back(&score);
++    }
++    std::ranges::stable_sort(scores, [](const auto *a, const auto *b) { return a->score > b->score; });
++
++    const auto best = std::ranges::find_if(scores, [&sc](const auto *s) { return s->playerName == sc.playerName; });
++    data.personalBest = best != scores.end() && **best == sc && (*best)->server == sc.server;
++
++    for(size_t i = 0; i < m_impl->localScoreRows->size(); ++i) {
++        auto &row = (*m_impl->localScoreRows)[i];
++        if(i >= scores.size()) {
++            row.hide();
++            continue;
++        }
++        const FinishedScore &score = *scores[i];
++        row.show(score);
++        const std::string scoreMods = ScoreButton::getModsStringForDisplay(score.mods);
++        data.localScores.push_back({
++            .player = score.playerName,
++            .details = formatDate(score.unix_timestamp, false) + (scoreMods.empty() ? "" : "  |  " + scoreMods),
++            .score = SString::thousands(score.score),
++            .accuracy = fmt::format("{:.2f}%  |  {}x", 100.f * LiveScore::calculateAccuracy(score.num300s, score.num100s,
++                                                                                         score.num50s, score.numMisses),
++                                    score.comboMax),
++            .grade = score.calculate_grade(),
++            // (a replay opened from a file names no server)
++            .selected = score == sc && (sc.server.empty() || score.server == sc.server),
++            .hovered = false,
++        });
++    }
++    if(BanchoState::is_online()) view.loadAvatar();
  }
  
  void RankingScreen::onBack() {
++    if(ThemeManager::isLazer()) {
++        auto &view = *m_impl->lazerView;
++        if(view.isAnimating()) {
++            view.finishAnimation();
++            return;
++        }
++        if(view.getPage() != LazerResultsV2::Page::MAIN) {
++            view.setPage(LazerResultsV2::Page::MAIN);
++            return;
++        }
++    }
++
+     if(BanchoState::is_in_a_multi_room()) {
+         ui->setScreen(ui->getRoomScreen());
+ 
 diff --git a/src/App/Neomod/RankingScreen.h b/src/App/Neomod/RankingScreen.h
-index 8bdfd7d..79e3b07 100644
+index 8bdfd7d..97e6f23 100644
 --- a/src/App/Neomod/RankingScreen.h
 +++ b/src/App/Neomod/RankingScreen.h
 @@ -4,6 +4,10 @@
@@ -7610,7 +7917,13 @@ index 8bdfd7d..79e3b07 100644
  
  class RankingScreen final : public ScreenBackable {
      NOCOPY_NOMOVE(RankingScreen)
-@@ -31,9 +52,11 @@ class RankingScreen final : public ScreenBackable {
+@@ -26,14 +47,17 @@ class RankingScreen final : public ScreenBackable {
+     void draw() override;
+     void tick() override;
+     void updateInput(CBaseUIEventCtx &c) override;
++    bool onWheel(WheelDelta vertical, WheelDelta horizontal) override;
+ 
+     CBaseUIContainer *setVisible(bool visible) override;
  
      void onRetryClicked();
      void onWatchClicked();
@@ -7622,15 +7935,24 @@ index 8bdfd7d..79e3b07 100644
      const FinishedScore &getScore();
  
      // shows the online ranking of the score, if it is the one on screen
-@@ -56,5 +79,5 @@ class RankingScreen final : public ScreenBackable {
+@@ -53,8 +77,14 @@ class RankingScreen final : public ScreenBackable {
+     void onRatingResponse(const Mc::Net::Response &response);
+     void setOnlinePanelText();
+ 
++    // the osu!lazer results
++    void updateLazerData();
++    void updateLazerPerformance();
++    void updateLazerLayout();
++    void setLazerPage(bool ranking);
++
      [[nodiscard]] std::string getPPString() const;
  
      struct RankingScreenImpl;
 -    StaticPImpl<RankingScreenImpl, 1280> m_impl;
-+    StaticPImpl<RankingScreenImpl, 1664> m_impl;
++    StaticPImpl<RankingScreenImpl, 1728> m_impl;
  };
 diff --git a/src/App/Neomod/ReplayFile.cpp b/src/App/Neomod/ReplayFile.cpp
-index d013f9d..b65727b 100644
+index d013f9d..292b16a 100644
 --- a/src/App/Neomod/ReplayFile.cpp
 +++ b/src/App/Neomod/ReplayFile.cpp
 @@ -16,9 +16,11 @@
@@ -7673,7 +7995,30 @@ index d013f9d..b65727b 100644
      return true;
  }
  
-@@ -624,6 +640,12 @@ void load_and_watch(FinishedScore score) {
+@@ -570,6 +586,10 @@ void watch(const FinishedScore& score) {
+ }  // namespace
+ 
+ bool load_from_disk(FinishedScore& score, bool update_db) {
++    // a replay saved before its score was submitted doesn't know the id it got online
++    const auto bancho_score_id = score.bancho_score_id;
++    const bool is_legacy_score_id = score.is_legacy_score_id;
++
+     bool succeeded = false;
+     for(const auto& osr :
+         std::array{// peppy replay
+@@ -597,6 +617,11 @@ bool load_from_disk(FinishedScore& score, bool update_db) {
+         }
+     }
+ 
++    if(succeeded && score.bancho_score_id == 0) {
++        score.bancho_score_id = bancho_score_id;
++        score.is_legacy_score_id = is_legacy_score_id;
++    }
++
+     if(succeeded && update_db) {
+         Sync::unique_lock lk(db->scores_mtx);
+         if(const auto& it = db->getScoresMutable().find(score.beatmap_hash); it != db->getScoresMutable().end()) {
+@@ -624,6 +649,12 @@ void load_and_watch(FinishedScore score) {
  
      // We don't have the replay, try loading it from the server
      if(score.server != BanchoState::endpoint) {

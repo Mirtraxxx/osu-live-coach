@@ -4,6 +4,9 @@
 #include "CoachHabits.h"
 #include "HitObjects.h"
 #include "HitSounds.h"
+#include "Paths.h"
+#include "ReplayFile.h"
+#include "score.h"
 #include "StudioAudioSync.h"
 #include "StudioReplayGeometry.h"
 #include "SpeedPresets.h"
@@ -737,6 +740,29 @@ void CoachFeaturesTest::runTests() {
         TEST_ASSERT(isActive(1.0f, -1.0f), "default override matches 1.0 preset");
         TEST_ASSERT_EQ(speedOverrideForPreset(1.0f), -1.0f, "1.0 preset maps to default override");
         TEST_ASSERT_EQ(speedOverrideForPreset(1.4f), 1.4f, "non-1 preset maps to itself");
+    }
+
+    TEST_SECTION("Replay loaded for a submitted score");
+    {
+        // the replay is saved before the server gives the score its id
+        FinishedScore score{};
+        score.server = "coach-features-test";
+        score.player_id = 1;
+        score.unix_timestamp = 1700000000;
+        score.playerName = "test";
+        score.replay = {{.cur_music_pos = 0, .milliseconds_since_last_frame = 0, .x = 1.f, .y = 1.f, .key_flags = 0},
+                        {.cur_music_pos = 16, .milliseconds_since_last_frame = 16, .x = 2.f, .y = 2.f, .key_flags = 0}};
+        const auto folder = std::filesystem::path{Mc::Paths::replays()} / score.server;
+        std::filesystem::create_directories(folder);
+        TEST_ASSERT(Replay::save_osr(score, {}), "the replay is saved");
+
+        score.bancho_score_id = 620;
+        const FinishedScore listed = score;
+        score.replay.clear();
+        TEST_ASSERT(Replay::load_from_disk(score, false), "the replay is loaded");
+        TEST_ASSERT_EQ(score.bancho_score_id, listed.bancho_score_id, "loading the replay keeps the online id");
+        TEST_ASSERT(score == listed, "the score still equals the listed one");
+        std::filesystem::remove_all(folder);
     }
 
     std::filesystem::remove_all(tempRoot);
