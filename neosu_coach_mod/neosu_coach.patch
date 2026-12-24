@@ -6087,7 +6087,7 @@ index ff072b2..38335de 100644
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(slider); it != this->uiToOptElemMap.end() && (element = it->second)) {
 diff --git a/src/App/Neomod/Osu.cpp b/src/App/Neomod/Osu.cpp
-index daaef7a..851e72c 100644
+index daaef7a..150ec67 100644
 --- a/src/App/Neomod/Osu.cpp
 +++ b/src/App/Neomod/Osu.cpp
 @@ -1,7 +1,10 @@
@@ -6190,17 +6190,7 @@ index daaef7a..851e72c 100644
          } else if(ui->getOptionsOverlay()->isVisible()) {
              // When options menu is open, instead of toggling extended chat, always enable it
              ui->getOptionsOverlay()->setVisible(false);
-@@ -1403,7 +1428,8 @@ void Osu::onPlayEnd(const FinishedScore &score, bool quit, bool just_played) {
-     } else {
-         ui->getRankingScreen()->setScore(score, just_played);
-         ui->setScreen(ui->getRankingScreen());
--        soundEngine->play(this->skin->getApplause(score.calculate_grade()));
-+        // (osu!lazer's results wait for the rank to show)
-+        if(!ThemeManager::isLazer()) soundEngine->play(this->skin->getApplause(score.calculate_grade()));
-     }
- 
-     ui->getSongBrowser()->onPlayEnd(quit);
-@@ -1823,6 +1849,8 @@ void Osu::doChangeFocus(bool focused) {
+@@ -1823,6 +1848,8 @@ void Osu::doChangeFocus(bool focused) {
      // grab/ungrab cursor+keyboard
      this->updateConfineCursor();
      this->updateWindowsKeyDisable();
@@ -6209,7 +6199,7 @@ index daaef7a..851e72c 100644
  }
  
  void Osu::onMinimized() {
-@@ -1849,6 +1877,8 @@ bool Osu::onShutdown() {
+@@ -1849,6 +1876,8 @@ bool Osu::onShutdown() {
          return false;
      }
  
@@ -6657,7 +6647,7 @@ index 6c4757a..b87cb5f 100644
      UIScreen::draw();
  }
 diff --git a/src/App/Neomod/RankingScreen.cpp b/src/App/Neomod/RankingScreen.cpp
-index ab7ef24..e293b91 100644
+index ab7ef24..1f07630 100644
 --- a/src/App/Neomod/RankingScreen.cpp
 +++ b/src/App/Neomod/RankingScreen.cpp
 @@ -1,15 +1,22 @@
@@ -7182,7 +7172,7 @@ index ab7ef24..e293b91 100644
          this->songInfo = new UIRankingScreenInfoLabel(5, 5, 0, 0, "");
          parent->addBaseUIElement(this->songInfo);
  
-@@ -238,6 +704,53 @@ struct RankingScreen::RankingScreenImpl {
+@@ -238,6 +704,52 @@ struct RankingScreen::RankingScreenImpl {
          this->watch_btn->setClickCallback(SA::MakeDelegate<&RankingScreen::onWatchClicked>(parent));
          this->rankings->container.addBaseUIElement(this->watch_btn);
  
@@ -7227,7 +7217,6 @@ index ab7ef24..e293b91 100644
 +                }
 +                if(!selected) return;
 +                parent->setScore(*selected, false);
-+                lazerAnimationPending = false;
 +                parent->updateLayout();
 +            });
 +            this->rankings->container.addBaseUIElement(row.button);
@@ -7236,7 +7225,7 @@ index ab7ef24..e293b91 100644
          this->onlinePanel = new RankingScreenOnlinePanel();
          this->rankings->container.addBaseUIElement(this->onlinePanel);
  
-@@ -258,6 +771,8 @@ struct RankingScreen::RankingScreenImpl {
+@@ -258,6 +770,8 @@ struct RankingScreen::RankingScreenImpl {
          this->bIsUnranked = false;
      }
      CBaseUIScrollView *rankings;
@@ -7245,7 +7234,7 @@ index ab7ef24..e293b91 100644
  
      UIRankingScreenInfoLabel *songInfo;
      UIRankingScreenRankingPanel *rankingPanel;
-@@ -268,6 +783,48 @@ struct RankingScreen::RankingScreenImpl {
+@@ -268,6 +782,46 @@ struct RankingScreen::RankingScreenImpl {
  
      UIButton *retry_btn;
      UIButton *watch_btn;
@@ -7258,8 +7247,6 @@ index ab7ef24..e293b91 100644
 +    CBaseUIButton *statisticsPageBtn{nullptr};
 +    bool lazerDataPending{true};
 +    bool lazerReplayPending{true};
-+    bool lazerAnimationPending{false};
-+    bool lazerApplausePending{false};
 +    struct LocalScoreRow {
 +        CBaseUIButton *button{nullptr};
 +        std::optional<FinishedScore> key;
@@ -7294,7 +7281,7 @@ index ab7ef24..e293b91 100644
  
      RankingScreenOnlinePanel *onlinePanel;
      UIButton *like_btn;
-@@ -302,6 +859,34 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
+@@ -302,6 +856,34 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
  void RankingScreen::draw() {
      if(!this->bVisible) return;
  
@@ -7329,17 +7316,13 @@ index ab7ef24..e293b91 100644
      // draw background image
      if(cv::draw_rankingscreen_background_image.getBool()) {
          osu->getBackgroundImageHandler()->draw(db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash));
-@@ -399,12 +984,23 @@ void RankingScreen::draw() {
+@@ -399,12 +981,19 @@ void RankingScreen::draw() {
  
  void RankingScreen::tick() {
      ScreenBackable::tick();
 +    if(this->bVisible && ThemeManager::isLazer()) {
 +        if(m_impl->lazerDataPending) this->updateLazerData();
 +        m_impl->lazerView->update();
-+        if(m_impl->lazerApplausePending && m_impl->lazerView->isRankShown()) {
-+            m_impl->lazerApplausePending = false;
-+            soundEngine->play(osu->getSkin()->getApplause(m_impl->grade));
-+        }
 +        this->updateLazerPerformance();
 +        this->updateLazerLayout();
 +    }
@@ -7353,7 +7336,7 @@ index ab7ef24..e293b91 100644
      }
  }
  
-@@ -419,12 +1015,16 @@ void RankingScreen::drawModImage(const SkinImage &image, vec2 &pos, vec2 &max) c
+@@ -419,12 +1008,16 @@ void RankingScreen::drawModImage(const SkinImage &image, vec2 &pos, vec2 &max) c
  
  void RankingScreen::updateInput(CBaseUIEventCtx &c) {
      if(!this->bVisible) return;
@@ -7372,7 +7355,7 @@ index ab7ef24..e293b91 100644
          auto *tto = ui->getTooltipOverlay();
          tto->begin();
          {
-@@ -472,15 +1072,30 @@ void RankingScreen::updateInput(CBaseUIEventCtx &c) {
+@@ -472,12 +1065,20 @@ void RankingScreen::updateInput(CBaseUIEventCtx &c) {
      }
  }
  
@@ -7390,20 +7373,10 @@ index ab7ef24..e293b91 100644
          this->backButton->resetAnimation();
          m_impl->rankings->scrollToY(0, false);
 +        m_impl->multiplayerResultsView->scrollToY(0, false);
-+        if(std::exchange(m_impl->lazerAnimationPending, false) && ThemeManager::isLazer()) {
-+            // (the first frame shouldn't skip what loading the replay took)
-+            if(m_impl->lazerDataPending) this->updateLazerData();
-+            m_impl->lazerView->startAnimation();
-+        }
  
          this->updateLayout();
      } else {
-+        m_impl->lazerApplausePending = false;
-+        m_impl->lazerView->finishAnimation();
-         // Stop applause sound
-         soundEngine->stop(osu->getSkin()->getApplause(m_impl->grade));
-     }
-@@ -496,6 +1111,14 @@ CBaseUIContainer *RankingScreen::setVisible(bool visible) {
+@@ -496,6 +1097,14 @@ CBaseUIContainer *RankingScreen::setVisible(bool visible) {
      return this;
  }
  
@@ -7418,7 +7391,7 @@ index ab7ef24..e293b91 100644
  void RankingScreen::onRetryClicked() {
      ui->setScreen(ui->getSongBrowser());
      osu->getMapInterface()->play();
-@@ -503,7 +1126,22 @@ void RankingScreen::onRetryClicked() {
+@@ -503,7 +1112,19 @@ void RankingScreen::onRetryClicked() {
  
  void RankingScreen::onWatchClicked() { Replay::load_and_watch(m_impl->storedScore); }
  
@@ -7434,14 +7407,11 @@ index ab7ef24..e293b91 100644
 +    for(auto &row : *m_impl->localScoreRows) row.hide();
 +    m_impl->lazerView->setCompactRank(false);
 +    m_impl->lazerView->setPage(LazerResultsV2::Page::MAIN, true);
-+    m_impl->lazerView->finishAnimation();
 +    m_impl->lazerDataPending = m_impl->lazerReplayPending = true;
-+    m_impl->lazerAnimationPending = true;
-+    m_impl->lazerApplausePending = just_played;
      m_impl->storedScore = newscore;
      auto &sc = m_impl->storedScore;
  
-@@ -547,7 +1185,45 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -547,7 +1168,45 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setGrade(sc.calculate_grade());
      this->setIndex(-1);
  
@@ -7487,7 +7457,7 @@ index ab7ef24..e293b91 100644
      m_impl->fHitErrorAvgMin = sc.hitErrorAvgMin;
      m_impl->fHitErrorAvgMax = sc.hitErrorAvgMax;
  
-@@ -575,6 +1251,14 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -575,6 +1234,14 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setOnlinePanelText();
  }
  
@@ -7502,7 +7472,7 @@ index ab7ef24..e293b91 100644
  void RankingScreen::onScoreSubmitted(const FinishedScore &score, const BANCHO::Net::SubmissionResult &result) {
      if(m_impl->online != RankingScreenImpl::Online::SUBMITTING || !(m_impl->storedScore == score)) return;
  
-@@ -627,6 +1311,7 @@ void RankingScreen::onRatingResponse(const Mc::Net::Response &response) {
+@@ -627,6 +1294,7 @@ void RankingScreen::onRatingResponse(const Mc::Net::Response &response) {
  
  void RankingScreen::setOnlinePanelText() {
      using Result = BANCHO::Net::SubmissionResult;
@@ -7510,7 +7480,7 @@ index ab7ef24..e293b91 100644
      auto &panel = *m_impl->onlinePanel;
      const Result &result = m_impl->submission;
  
-@@ -696,8 +1381,65 @@ void RankingScreen::updateLayout() {
+@@ -696,8 +1364,65 @@ void RankingScreen::updateLayout() {
      const float uiScale = Osu::getRawUIScale();
      const float dpiScale = Osu::getUIScale();
  
@@ -7576,7 +7546,7 @@ index ab7ef24..e293b91 100644
      m_impl->rankingTitle->setImage(osu->getSkin()->i_ranking_title);
      m_impl->rankingTitle->setScale(Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale,
                                     Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale);
-@@ -757,12 +1499,301 @@ void RankingScreen::updateLayout() {
+@@ -757,12 +1482,297 @@ void RankingScreen::updateLayout() {
  
      this->setGrade(m_impl->grade);
  
@@ -7865,10 +7835,6 @@ index ab7ef24..e293b91 100644
  void RankingScreen::onBack() {
 +    if(ThemeManager::isLazer()) {
 +        auto &view = *m_impl->lazerView;
-+        if(view.isAnimating()) {
-+            view.finishAnimation();
-+            return;
-+        }
 +        if(view.getPage() != LazerResultsV2::Page::MAIN) {
 +            view.setPage(LazerResultsV2::Page::MAIN);
 +            return;

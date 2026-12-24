@@ -22,8 +22,6 @@
 #include "Paths.h"
 #include "ResourceManager.h"
 #include "SString.h"
-#include "Sound.h"
-#include "SoundEngine.h"
 #include "UIAvatar.h"
 #include "VertexArrayObject.h"
 #include "score.h"
@@ -32,7 +30,6 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
-#include <utility>
 
 namespace LazerResultsV2 {
 
@@ -49,12 +46,6 @@ constexpr f32 FOOTER = 50.f;
 constexpr f32 SCORE_PANEL_RIGHT = 685.9f;  // of its top edge
 constexpr f32 RANK_SIZE = 540.f;
 constexpr f32 RING_DIAMETER = 460.f;
-constexpr f64 ROLL_DURATION = 3000.0;
-constexpr f64 ROLL_START = 240.0;
-constexpr f64 RING_START = ROLL_START + 50.0;
-constexpr f64 RING_DURATION = ROLL_DURATION - 50.0;
-constexpr f64 RANK_REVEAL = ROLL_START + ROLL_DURATION - 500.0;
-constexpr f64 FINISHED = 1e9;
 
 // statistics
 constexpr f32 PAGE_PADDING = 30.f;
@@ -236,18 +227,6 @@ struct ModLook {
     return font->isReady() ? font : osu->getLazerFont();
 }
 
-[[nodiscard]] Sound *sound(const char *name) {
-    const std::string resourceName = fmt::format("LAZER_SND_RESULTS_{}", name);
-    if(Sound *loaded = resourceManager->getSound(resourceName)) return loaded;
-    return resourceManager->loadSound(fmt::format("lazer/{}.wav", name), resourceName, false, true);
-}
-
-void playSound(const char *name, f32 volume = 1.f, f32 frequency = 1.f) {
-    if(Sound *snd = sound(name); snd != nullptr && snd->isReady()) {
-        soundEngine->play(snd, 0.f, frequency - 1.f, volume * cv::volume_effects.getFloat());
-    }
-}
-
 // anti-aliased shapes in screen pixels, drawn together
 class Mesh {
    public:
@@ -348,7 +327,6 @@ struct View::Painter {
     f32 unit;
     vec2 origin{0.f};
     f32 alpha{1.f};
-    f64 time{FINISHED};
 
     [[nodiscard]] Painter moved(f32 x, f32 y, f32 opacity = 1.f) const {
         Painter p = *this;
@@ -359,10 +337,6 @@ struct View::Painter {
 
     [[nodiscard]] vec2 at(f32 x, f32 y) const { return this->origin + vec2{x, y} * this->unit; }
     [[nodiscard]] Color tone(Color color) const { return faded(color, this->alpha); }
-    [[nodiscard]] f32 ease(LazerEasing easing, f64 start, f64 duration) const {
-        if(this->time >= start + duration) return 1.f;
-        return this->time <= start ? 0.f : (f32)applyLazerEasing(easing, (this->time - start) / duration);
-    }
 
     void box(f32 x, f32 y, f32 w, f32 h, f32 radius, Color color, f32 shear = 0.f, const Image *image = nullptr) const {
         if(radius == 0.f && shear == 0.f && image == nullptr) {
@@ -456,25 +430,23 @@ struct View::Painter {
     }
 
     // centred and as large as fits
-    void image(const Image *image, f32 cx, f32 cy, f32 w, f32 h, Color color, f32 degrees = 0.f) const {
+    void image(const Image *image, f32 cx, f32 cy, f32 w, f32 h, Color color) const {
         if(image == nullptr || !image->isReady() || image->getWidth() <= 0 || image->getHeight() <= 0) return;
         const f32 scale = std::min(w / (f32)image->getWidth(), h / (f32)image->getHeight()) * this->unit;
         const vec2 pos = this->at(cx, cy);
         g->setColor(this->tone(color));
         g->pushTransform();
         g->scale(scale, scale);
-        if(degrees != 0.f) g->rotate(degrees);
         g->translate(pos.x, pos.y);
         g->drawImage(image);
         g->popTransform();
     }
 
     // colours: top left, top right, bottom left, bottom right
-    void badge(const Image *image, f32 cx, f32 cy, f32 size, const std::array<Color, 4> &corners, f32 degrees = 0.f) const {
+    void badge(const Image *image, f32 cx, f32 cy, f32 size, const std::array<Color, 4> &corners) const {
         if(image == nullptr || !image->isReady()) return;
         const f32 half = size * .5f * this->unit;
         g->pushTransform();
-        if(degrees != 0.f) g->rotate(degrees);
         const vec2 pos = this->at(cx, cy);
         g->translate(pos.x, pos.y);
         auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLE_STRIP);
@@ -649,27 +621,8 @@ const Image *View::getAvatar() const {
     return icon("avatar-guest");
 }
 
-void View::startAnimation() {
-    this->animationStart = engine->getTime();
-    this->lastSoundTime = -1.0;
-    this->lastTickTime = -1.0;
-}
-
-void View::finishAnimation() { this->animationStart = -1.0; }
-
-f64 View::getAnimationTime() const {
-    return this->animationStart < 0.0 ? FINISHED : (engine->getTime() - this->animationStart) * 1000.0;
-}
-
-bool View::isAnimating() const { return this->animationStart >= 0.0; }
-
-bool View::isRankShown() const { return this->getAnimationTime() >= RANK_REVEAL + 545.0; }
-
 void View::setPage(Page newPage, bool instant) {
-    if(newPage != Page::MAIN) {
-        this->finishAnimation();
-        this->lastPage = newPage;
-    }
+    if(newPage != Page::MAIN) this->lastPage = newPage;
     this->page = newPage;
     this->scrollTarget = newPage == Page::MAIN ? 0.f : this->pageHeight;
     if(instant) this->scroll = this->scrollTarget;
@@ -716,10 +669,6 @@ void View::update() {
     this->scroll = std::abs(distance) < .3f
                        ? this->scrollTarget
                        : this->scroll + distance * (1.f - std::exp(-(f32)engine->getFrameTime() * 13.f));
-
-    if(!this->isAnimating()) return;
-    this->playSounds();
-    if(this->getAnimationTime() > ROLL_START + ROLL_DURATION + 3500.0) this->finishAnimation();
 }
 
 namespace {
@@ -734,41 +683,6 @@ namespace {
     return std::min(data.accuracy, limit);
 }
 }  // namespace
-
-void View::playSounds() {
-    const f64 now = this->getAnimationTime();
-    const f64 before = std::exchange(this->lastSoundTime, now);
-    const auto passed = [before, now](f64 time) { return before < time && time <= now; };
-
-    if(passed(443.0)) playSound("swoosh-up", .4f);
-
-    const f32 progress = ringProgress(this->data);
-    if(now >= RING_START && now < RANK_REVEAL) {
-        const f32 eased = (f32)applyLazerEasing(LazerEasing::OutSine, std::min(1.0, (now - RING_START) / RING_DURATION));
-        if(now - this->lastTickTime >= std::lerp(18.f, 300.f, eased)) {
-            this->lastTickTime = now;
-            playSound("score-tick", std::lerp(.6f, 1.f, eased), 1.f + progress * eased);
-        }
-    }
-
-    // one for every rank the ring passes
-    constexpr std::array<f32, 6> CUTOFFS{0.f, .7f, .8f, .9f, .95f, .99f};
-    for(size_t i = 0; i < CUTOFFS.size(); ++i) {
-        if(progress < CUTOFFS[i] || (i == 5 && progress < 1.f)) break;
-        // where OutPow10 gets there
-        const f64 at = 1.0 - std::pow(std::max(0.0, 1.0 - (f64)CUTOFFS[i] / std::max(.01f, progress)), .1);
-        if(passed(RING_START + std::max(.001, at) * RING_DURATION)) {
-            playSound(i == 5 ? "badge-dink-max" : "badge-dink", 1.f, 1.f + (f32)i * .05f);
-        }
-    }
-
-    if(passed(RANK_REVEAL)) {
-        const ScoreGrade grade = this->data.grade;
-        playSound(grade == ScoreGrade::X || grade == ScoreGrade::XH ? "rank-impact-pass-ss"
-                  : grade <= ScoreGrade::B                          ? "rank-impact-pass"
-                                                                    : "rank-impact-fail");
-    }
-}
 
 void View::draw(const DatabaseBeatmap *map) {
     this->updateGeometry();
@@ -798,10 +712,9 @@ void View::draw(const DatabaseBeatmap *map) {
         g->fillRectf(0.f, 0.f, screenW, screenH);
     }
 
-    Painter p{.unit = this->unit, .origin = {0.f, 0.f}, .alpha = 1.f, .time = this->getAnimationTime()};
+    Painter p{.unit = this->unit, .origin = {0.f, 0.f}, .alpha = 1.f};
     if(this->scroll < this->pageHeight - 1.f) this->drawMain(p.moved(0.f, -this->scroll));
     if(this->scroll > 1.f) {
-        p.time = FINISHED;
         const Painter pageP = p.moved(0.f, this->pageHeight - this->scroll);
         if(this->lastPage == Page::RANKING) {
             this->drawLocalScores(pageP, background);
@@ -818,13 +731,10 @@ void View::drawMain(const Painter &screen) const {
 
     // the toolbar covers the empty top of the map panel, unless the window is small
     const f32 down = std::max(0.f, this->top - 38.f);
-    const auto slideIn = [&](f64 start) {
-        const f32 t = screen.ease(LazerEasing::OutQuint, start, 500.0);
-        return screen.moved(-50.f * (1.f - t), down, t);
-    };
+    const Painter lowered = screen.moved(0.f, down);
 
     {  // map
-        const Painter p = slideIn(0.0);
+        const Painter &p = lowered;
         p.shadow(-47.f, -7.f, 600.f, 150.f, CORNER, SHEAR);
         p.box(-47.f, -7.f, 600.f, 150.f, CORNER, faded(c.Background3(), .9f), SHEAR);
         p.box(-69.f, 103.f, 600.f, 40.f, CORNER, c.Background5(), SHEAR);
@@ -837,7 +747,7 @@ void View::drawMain(const Painter &screen) const {
     }
 
     {  // player
-        const Painter p = slideIn(0.0);
+        const Painter &p = lowered;
         p.shadow(-79.2f, 154.f, 600.f, 60.f, CORNER, SHEAR);
         p.box(-79.2f, 154.f, 600.f, 60.f, CORNER, c.Background4(), SHEAR);
         p.fade(140.f, 154.f, 380.8f, 60.f, CORNER, rgba(0x222729, .45f), SHEAR, true);
@@ -848,23 +758,20 @@ void View::drawMain(const Painter &screen) const {
     }
 
     const bool fullCombo = d.maxCombo > 0 && d.combo >= d.maxCombo && d.hits[3] == 0;
-    f64 previousEnd = ROLL_START + ROLL_DURATION;
     {  // total score
-        const Painter p = slideIn(ROLL_START);
+        const Painter &p = lowered;
         p.shadow(-80.f, 226.f, SCORE_PANEL_RIGHT + 80.f, 115.f, CORNER, SHEAR);
         p.box(-80.f, 226.f, SCORE_PANEL_RIGHT + 80.f, 115.f, CORNER, faded(c.Background5(), .98f), SHEAR);
 
-        const f32 rolled = p.ease(LazerEasing::OutPow10, ROLL_START, ROLL_DURATION);
-        const u64 shown = rolled >= 1.f ? d.score : (u64)((f64)d.score * rolled);
         const size_t digits = std::to_string(d.score).size();
         const f32 size = 120.f * 7.f / (f32)std::max<size_t>(7, digits);
         const f32 baseline = 283.4f + size * .28f;
 
-        // digits of one width, so they stay in place while they roll
+        // digits of one width
         auto *font = displayFont();
         const f32 digitWidth = p.textWidth(font, "0", size);
         const f32 commaWidth = digitWidth * .3f;
-        const std::string text = SString::thousands(shown);
+        const std::string text = SString::thousands(d.score);
         f32 total = 0.f;
         for(const char ch : text) total += ch >= '0' && ch <= '9' ? digitWidth : commaWidth;
         f32 x = 559.4f - total;
@@ -876,57 +783,28 @@ void View::drawMain(const Painter &screen) const {
         }
 
         if(fullCombo) {
-            const f64 start = previousEnd - 650.0;
-            const f32 fadeIn = p.ease(LazerEasing::OutQuint, start, 150.0);
-            const f32 grown = .7f + .3f * p.ease(LazerEasing::OutElasticHalf, start, 750.0);
-            const f64 seconds = engine->getTime();
-            const Painter perfect = p.moved(0.f, 0.f, fadeIn);
-            const f32 wiggle = 4.f * (f32)std::cos(seconds * PI_F * .5);
-            const f32 size75 = 75.f * grown;
-            perfect.badge(icon("perfect-star"), 611.9f, 283.5f, size75, PERFECT_CORNERS, wiggle);
-            perfect.badge(icon("perfect-sparkle"), 611.9f, 283.5f, size75, PERFECT_CORNERS,
-                          (f32)std::fmod(seconds * 10.0, 360.0));
-            perfect.badge(icon("perfect-text"), 611.9f, 283.5f, size75, PERFECT_CORNERS);
-            // it lights up every now and then
-            const f64 cycle = std::fmod(seconds * 1000.0, 6150.0);
-            const f32 lit = cycle < 150.0 ? (f32)applyLazerEasing(LazerEasing::OutQuint, cycle / 150.0)
-                                          : 1.f - (f32)applyLazerEasing(LazerEasing::OutQuint, std::min(1.0, (cycle - 150.0) / 3000.0));
-            if(lit > 0.f) {
-                g->setBlendMode(DrawBlendMode::ADDITIVE);
-                p.moved(0.f, 0.f, fadeIn * lit).badge(icon("perfect-text"), 611.9f, 283.5f, size75, PERFECT_CORNERS);
-                g->setBlendMode(DrawBlendMode::ALPHA);
+            for(const char *name : {"perfect-star", "perfect-sparkle", "perfect-text"}) {
+                p.badge(icon(name), 611.9f, 283.5f, 75.f, PERFECT_CORNERS);
             }
-            previousEnd = start + 750.0;
         }
         if(d.personalBest) {
-            const f64 start = previousEnd - 250.0;
-            const f32 shownAt = p.ease(LazerEasing::OutQuint, start, 400.0);
-            const f32 grown = 1.6f - .6f * p.ease(LazerEasing::In, start, 400.0);
             constexpr std::string_view label = "PERSONAL BEST";
-            const f32 textW = p.textWidth(bold, label, 16.f * grown);
-            const f32 w = textW + 28.f * grown, h = 23.f * grown;
-            const Painter badge = p.moved(638.f - w * .5f + h * .1f, 226.f - h * .5f, shownAt);
+            const f32 textW = p.textWidth(bold, label, 16.f);
+            const f32 w = textW + 28.f, h = 23.f;
+            const Painter badge = p.moved(638.f - w * .5f + h * .1f, 226.f - h * .5f);
             badge.shadow(0.f, 0.f, w, h, CORNER, SHEAR);
             badge.box(0.f, 0.f, w, h, CORNER, rgb(0xffb800), SHEAR);
             badge.fade(0.f, 0.f, w, h, CORNER, rgb(0xffe7a8), SHEAR, false, false);
-            badge.text(bold, label, w * .5f - h * .1f, h * .5f + 4.5f * grown, 16.f * grown, c.Background5(),
+            badge.text(bold, label, w * .5f - h * .1f, h * .5f + 4.5f, 16.f, c.Background5(),
                        Align::CENTER, 0.f, false);
-            const f32 flash = 1.f - p.ease(LazerEasing::OutQuint, start + 400.0, 2600.0);
-            if(p.time >= start + 400.0 && flash > 0.f) {
-                badge.box(0.f, 0.f, w, h, CORNER, rgba(0xffffff, flash), SHEAR);
-            }
         }
     }
 
     {  // statistics
-        f64 start = 640.0;
         const auto cell = [&](f32 x, f32 y, f32 w, f32 size, std::string_view caption, std::string_view value,
                               std::string_view max, const Color *accent, bool perfect, f32 opacity) {
             const f32 h = size * 2.f - 2.f;
-            const f32 shown = screen.ease(LazerEasing::OutQuint, start, 600.0);
-            const f32 slide = screen.ease(LazerEasing::OutElasticQuarter, start, 600.0);
-            start += 80.0;
-            const Painter p = screen.moved(x - 20.f * (1.f - slide), y + down, shown * opacity);
+            const Painter p = lowered.moved(x, y, opacity);
             p.shadow(0.f, 0.f, w, h, CORNER, SHEAR);
             Fill captionFill = c.Content1(), valueFill = TEXT_GRADIENT;
             if(perfect) {
@@ -962,9 +840,7 @@ void View::drawMain(const Painter &screen) const {
         }
 
         if(!d.mods.empty()) {
-            const f32 shown = screen.ease(LazerEasing::OutQuint, start, 600.0);
-            const f32 slide = screen.ease(LazerEasing::OutElasticQuarter, start, 600.0);
-            const Painter p = screen.moved(36.f - 20.f * (1.f - slide), 516.f + down, shown);
+            const Painter p = lowered.moved(36.f, 516.f);
             const f32 step = 42.7f, iconW = 37.2f;
             const f32 content = std::max(42.f, step * (f32)(d.mods.size() - 1) + iconW);
             p.shadow(0.f, 0.f, content + 26.4f, 62.f, CORNER, SHEAR);
@@ -981,36 +857,23 @@ void View::drawMain(const Painter &screen) const {
 
 void View::drawRank(const Painter &screen) const {
     const Data &d = this->data;
-    const f32 shown = screen.ease(LazerEasing::OutPow10, 80.0, 1000.0);
     const f32 scale = this->compactRank ? .42f : 1.f;
     const f32 size = RANK_SIZE * scale;
     const f32 centerY = this->compactRank ? this->top + 12.f + size * .5f : this->height * .5f - 25.f;
     const f32 left = this->width - size;
-    const Painter p = screen.moved(left + 30.f * (1.f - shown), centerY - size * .5f, shown);
+    const Painter p = screen.moved(left, centerY - size * .5f);
     const Color glow = rankGlowColour(d.grade);
 
     const f32 panelX = size * .1f, panelW = size * 1.2f, radius = 28.f * scale;
     p.shadow(panelX, 0.f, panelW, size, radius, SHEAR);
     p.box(panelX, 0.f, panelW, size, radius, faded(colours().Background5(), .96f), SHEAR);
 
-    const bool top = d.grade <= ScoreGrade::S, passed = d.grade <= ScoreGrade::B;
-    const f64 flashStart = RANK_REVEAL + (passed ? 50.0 : 0.0);
-    f32 glowAlpha = 0.f;
-    if(top) {
-        glowAlpha = screen.time < flashStart ? 0.f : 1.f - .6f * screen.ease(LazerEasing::OutSine, flashStart, 3000.0);
-    } else if(passed) {
-        glowAlpha = screen.time < flashStart ? 0.f : .7f - .3f * screen.ease(LazerEasing::OutSine, flashStart, 1000.0);
-    } else {
-        glowAlpha = .4f * screen.ease(LazerEasing::OutQuint, flashStart, 500.0);
-    }
-    if(glowAlpha > 0.f) {
-        g->setBlendMode(DrawBlendMode::ADDITIVE);
-        p.fade(panelX, 0.f, panelW, size, radius, faded(glow, glowAlpha), SHEAR, true);
-        g->setBlendMode(DrawBlendMode::ALPHA);
-    }
+    g->setBlendMode(DrawBlendMode::ADDITIVE);
+    p.fade(panelX, 0.f, panelW, size, radius, faded(glow, .4f), SHEAR, true);
+    g->setBlendMode(DrawBlendMode::ALPHA);
 
     // GradedCirclesV2: every rank has its part, with round ends over the next one's start
-    const f32 progress = ringProgress(d) * screen.ease(LazerEasing::OutPow10, RING_START, RING_DURATION);
+    const f32 progress = ringProgress(d);
     const vec2 center = p.at(size * .5f, size * .5f);
     const f32 outer = RING_DIAMETER * .5f * scale * this->unit, thickness = outer * .1f;
     struct Part {
@@ -1042,28 +905,8 @@ void View::drawRank(const Painter &screen) const {
         mesh.draw();
     }
 
-    // the letter
-    if(screen.time < RANK_REVEAL) return;
     const f32 fit = RING_DIAMETER * .66f * scale;
-    f32 grown = 1.f, letter = 1.f;
-    if(passed) {
-        const f32 t = screen.ease(LazerEasing::OutElasticHalf, RANK_REVEAL, top ? 1400.0 : 800.0);
-        grown = .9f + (top ? .2f : .1f) * t;
-        letter = screen.ease(LazerEasing::None, RANK_REVEAL, 200.0);
-    } else {
-        letter = screen.ease(LazerEasing::OutQuint, RANK_REVEAL, 300.0);
-    }
-    p.rank(d.grade, size * .5f, size * .5f, fit, fit, grown, rgba(0xffffff, letter));
-    if(passed && screen.time < flashStart + 2500.0) {
-        const f64 duration = top ? 2500.0 : 1500.0;
-        const f32 ghost = 1.f - screen.ease(top ? LazerEasing::OutPow10 : LazerEasing::OutQuint, flashStart, duration);
-        const f32 away = 1.f + (top ? .8f : .2f) * screen.ease(LazerEasing::OutQuint, flashStart, duration);
-        if(ghost > 0.f && screen.time >= flashStart) {
-            g->setBlendMode(DrawBlendMode::ADDITIVE);
-            p.rank(d.grade, size * .5f, size * .5f, fit, fit, away, rgba(0xffffff, ghost));
-            g->setBlendMode(DrawBlendMode::ALPHA);
-        }
-    }
+    p.rank(d.grade, size * .5f, size * .5f, fit, fit, d.grade <= ScoreGrade::S ? 1.1f : 1.f, Colors::WHITE);
 }
 
 f32 View::drawPageHeader(const Painter &p, const Image *background) const {

@@ -129,11 +129,6 @@ class View final {
     // after the player of the score changed
     void loadAvatar();
 
-    void startAnimation();
-    void finishAnimation();
-    [[nodiscard]] bool isAnimating() const;
-    [[nodiscard]] bool isRankShown() const;
-
     void setPage(Page page, bool instant = false);
     [[nodiscard]] Page getPage() const { return this->page; }
     [[nodiscard]] bool isScrolled() const { return this->scroll > 1.f; }
@@ -168,8 +163,6 @@ class View final {
     struct Painter;
 
     void updateGeometry();
-    [[nodiscard]] f64 getAnimationTime() const;
-    void playSounds();
 
     void drawMain(const Painter &p) const;
     void drawRank(const Painter &p) const;
@@ -199,10 +192,6 @@ class View final {
     f32 contentHeight{0.f};  // of the page below the main one
     f32 localScoresTop{0.f};
     bool compactRank{false};
-
-    f64 animationStart{-1.0};  // -1: finished
-    f64 lastSoundTime{-1.0};
-    f64 lastTickTime{-1.0};
 };
 
 }  // namespace LazerResultsV2
