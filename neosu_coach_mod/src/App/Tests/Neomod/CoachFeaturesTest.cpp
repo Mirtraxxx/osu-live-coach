@@ -11,6 +11,7 @@
 #include "StudioReplayGeometry.h"
 #include "SpeedPresets.h"
 #include "SkinByMod.h"
+#include "Themes/Lazer/LazerChatLayering.h"
 #include "Engine.h"
 #include "TestMacros.h"
 #include "VertexArrayObject.h"
@@ -839,6 +840,56 @@ void CoachFeaturesTest::runTests() {
                                                       [](std::string_view name) { return name != "MissingSkin"; });
         TEST_ASSERT_EQ(baseFallback.skin, std::string("Skin1"), "missing only DT skin falls back to base");
         TEST_ASSERT(!baseFallback.matchedSlot.has_value(), "missing only DT skin has no matched slot");
+    }
+
+    TEST_SECTION("Lazer dashboard and chat layering");
+    {
+        using namespace Lazer::ChatLayering;
+
+        // Opening dashboard alone keeps chat closed and draws dashboard first without chat drawer
+        const auto dashOnly = toggleDashboard(State{});
+        TEST_ASSERT(dashOnly.state.dashboardOpen && !dashOnly.state.chatOpen,
+                    "opening dashboard alone does not force chat open");
+        TEST_ASSERT(dashOnly.focus == FocusTarget::DashboardSearch, "opening dashboard focuses search");
+        TEST_ASSERT(shouldDrawDashboardBeforeChat(dashOnly.state, false), "dashboard draws in base layer");
+        TEST_ASSERT(!shouldDrawChatDrawer(dashOnly.state, false), "chat drawer stays hidden when only dashboard open");
+
+        // Opening chat while dashboard is open spawns chat ON TOP of dashboard
+        const auto chatOverDash = toggleChat(dashOnly.state);
+        TEST_ASSERT(chatOverDash.state.dashboardOpen && chatOverDash.state.chatOpen,
+                    "opening chat keeps dashboard open underneath");
+        TEST_ASSERT(chatOverDash.focus == FocusTarget::ChatInput, "opening chat focuses chat input");
+        TEST_ASSERT(shouldDrawDashboardBeforeChat(chatOverDash.state, false),
+                    "dashboard draws before chat drawer so chat renders on top");
+        TEST_ASSERT(!shouldDrawDashboardAfterChat(chatOverDash.state, false),
+                    "dashboard never draws after chat drawer outside room");
+        TEST_ASSERT(shouldDrawChatDrawer(chatOverDash.state, false), "chat drawer renders on top of dashboard");
+        TEST_ASSERT(chatDrawerCapturesMouse(chatOverDash.state, false, true),
+                    "chat drawer captures mouse inside its bounds over dashboard");
+        TEST_ASSERT(!chatDrawerCapturesMouse(chatOverDash.state, false, false),
+                    "dashboard remains interactive above chat drawer");
+
+        // Escape closes chat (top layer) first, leaving dashboard open; second Escape closes dashboard
+        const auto esc1 = handleEscape(chatOverDash.state, false);
+        TEST_ASSERT(!esc1.state.chatOpen && esc1.state.dashboardOpen, "first Escape closes chat before dashboard");
+        TEST_ASSERT(esc1.focus == FocusTarget::DashboardSearch, "closing chat returns focus to dashboard search");
+        const auto esc2 = handleEscape(esc1.state, false);
+        TEST_ASSERT(!esc2.state.chatOpen && !esc2.state.dashboardOpen, "second Escape closes dashboard");
+
+        // Opening dashboard while chat is open keeps chat on top
+        const auto chatOnly = toggleChat(State{});
+        const auto dashUnderChat = toggleDashboard(chatOnly.state);
+        TEST_ASSERT(dashUnderChat.state.chatOpen && dashUnderChat.state.dashboardOpen,
+                    "opening dashboard while chat is open keeps both open");
+        TEST_ASSERT(shouldDrawDashboardBeforeChat(dashUnderChat.state, false) &&
+                        shouldDrawChatDrawer(dashUnderChat.state, false),
+                    "chat stays on top when dashboard opens while chat is already open");
+
+        // Opening a DM from dashboard spawns chat on top with input focus
+        const auto dmFromDash = openChannel(dashOnly.state, false);
+        TEST_ASSERT(dmFromDash.state.chatOpen && dmFromDash.state.dashboardOpen,
+                    "starting a DM from dashboard opens chat on top of dashboard");
+        TEST_ASSERT(dmFromDash.focus == FocusTarget::ChatInput, "starting a DM focuses chat input");
     }
 
     std::filesystem::remove_all(tempRoot);

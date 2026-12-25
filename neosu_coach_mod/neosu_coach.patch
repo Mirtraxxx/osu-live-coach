@@ -1992,19 +1992,20 @@ index 126038b..bad4514 100644
      // playfield
      f32 fScaleFactor;
 diff --git a/src/App/Neomod/Chat.cpp b/src/App/Neomod/Chat.cpp
-index 78712b0..5ad85ce 100644
+index 78712b0..3409a12 100644
 --- a/src/App/Neomod/Chat.cpp
 +++ b/src/App/Neomod/Chat.cpp
-@@ -1,5 +1,8 @@
+@@ -1,5 +1,9 @@
  // Copyright (c) 2024, kiwec, All rights reserved.
  #include "Chat.h"
 +#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerChatLayering.h"
 +#include "Themes/Lazer/LazerOverlaysStyle.h"
 +#include "Themes/Lazer/LazerMultiplayerStyle.h"
  
  #include "AnimationHandler.h"
  #include "Bancho.h"
-@@ -69,6 +72,7 @@ class ChatLogView final : public CBaseUISelectableTextView {
+@@ -69,6 +73,7 @@ class ChatLogView final : public CBaseUISelectableTextView {
          this->setDrawBackground(false);
      }
      ~ChatLogView() override = default;
@@ -2012,7 +2013,7 @@ index 78712b0..5ad85ce 100644
  
      void draw() override;
      void freeElements() override;
-@@ -117,6 +121,7 @@ bool ChatLogView::onWheel(WheelDelta vertical, WheelDelta horizontal) {
+@@ -117,6 +122,7 @@ bool ChatLogView::onWheel(WheelDelta vertical, WheelDelta horizontal) {
  }
  
  void ChatLogView::addRun(CBaseUILabel *label, std::string_view separator) {
@@ -2020,7 +2021,7 @@ index 78712b0..5ad85ce 100644
      this->container.addBaseUIElement(label);
      this->runs.push_back({.label = label, .separator = separator});
  }
-@@ -128,15 +133,15 @@ ChatLogView::TextRun ChatLogView::getRun(size_t index) const {
+@@ -128,15 +134,15 @@ ChatLogView::TextRun ChatLogView::getRun(size_t index) const {
              .pos = label->getRelPos(),
              .height = label->getSize().y,
              .width = label->getStringWidth(),
@@ -2039,7 +2040,7 @@ index 78712b0..5ad85ce 100644
  
      void onMouseDownInside(MouseButtonFlags buttons) override {
          if(!flags::has<MouseButtonFlags::MF_MIDDLE>(buttons)) return UIButton::onMouseDownInside(buttons);
-@@ -181,10 +186,11 @@ void ChatChannel::onChannelButtonClick(CBaseUIButton * /*btn*/) {
+@@ -181,10 +187,11 @@ void ChatChannel::onChannelButtonClick(CBaseUIButton * /*btn*/) {
  }
  
  void ChatChannel::add_message(ChatMessage msg) {
@@ -2053,7 +2054,7 @@ index 78712b0..5ad85ce 100644
  
      const bool is_action = msg.text.starts_with("\001ACTION");
      if(is_action) {
-@@ -198,7 +204,7 @@ void ChatChannel::add_message(ChatMessage msg) {
+@@ -198,7 +205,7 @@ void ChatChannel::add_message(ChatMessage msg) {
      localtime_x(&msg.tms, &tm);
      std::string timestamp_str = fmt::format("{:02d}:{:02d} ", tm.tm_hour, tm.tm_min);
      if(is_action) timestamp_str.push_back('*');
@@ -2062,7 +2063,7 @@ index 78712b0..5ad85ce 100644
      auto *timestamp = new CBaseUILabel(x, this->y_total, time_width, line_height, "", timestamp_str);
      timestamp->setDrawFrame(false);
      timestamp->setDrawBackground(false);
-@@ -208,7 +214,7 @@ void ChatChannel::add_message(ChatMessage msg) {
+@@ -208,7 +215,7 @@ void ChatChannel::add_message(ChatMessage msg) {
  
      bool is_system_message = msg.author_name.length() == 0;
      if(!is_system_message) {
@@ -2071,7 +2072,7 @@ index 78712b0..5ad85ce 100644
          auto user_box = new UIUserLabel(msg.author_id, msg.author_name);
          user_box->setTextColor(rgb(0x2596be));
          user_box->setPos(x, this->y_total);
-@@ -329,8 +335,8 @@ void ChatChannel::add_message(ChatMessage msg) {
+@@ -329,8 +336,8 @@ void ChatChannel::add_message(ChatMessage msg) {
  
          const auto codepoints = UniString::codepoints(fragment_text);
          for(auto it = codepoints.begin(); it != codepoints.end(); ++it) {
@@ -2082,7 +2083,7 @@ index 78712b0..5ad85ce 100644
                  auto *link_fragment = dynamic_cast<ChatLink *>(fragment);
                  if(link_fragment == nullptr) {
                      auto *text = new CBaseUILabel(x, this->y_total, line_width - x, line_height, "", text_str);
-@@ -347,7 +353,7 @@ void ChatChannel::add_message(ChatMessage msg) {
+@@ -347,7 +354,7 @@ void ChatChannel::add_message(ChatMessage msg) {
                      this->ui->addRun(link, "");
                  }
  
@@ -2091,7 +2092,7 @@ index 78712b0..5ad85ce 100644
                  this->y_total += line_height;
                  line_width = x;
                  text_str.clear();
-@@ -388,7 +394,7 @@ void ChatChannel::updateLayout(vec2 pos, vec2 size) {
+@@ -388,7 +395,7 @@ void ChatChannel::updateLayout(vec2 pos, vec2 size) {
      this->ui->freeElements();
      this->ui->setPos(pos);
      this->ui->setSize(size);
@@ -2100,7 +2101,7 @@ index 78712b0..5ad85ce 100644
  
      for(const auto &msg : this->messages) {
          this->add_message(msg);
-@@ -404,14 +410,14 @@ Chat::Chat() : UIScreen() {
+@@ -404,14 +411,14 @@ Chat::Chat() : UIScreen() {
  
      this->button_container = new CBaseUIContainer(0, 0, 0, 0, "");
  
@@ -2117,7 +2118,7 @@ index 78712b0..5ad85ce 100644
      this->user_sort_btn->setUseDefaultSkin();
      this->user_sort_btn->setColor(rgb(0x2a8a8a));
      this->user_sort_btn->setVisible(false);
-@@ -426,6 +432,18 @@ Chat::Chat() : UIScreen() {
+@@ -426,6 +433,18 @@ Chat::Chat() : UIScreen() {
      this->input_box->setBackgroundColor(rgba(0x000000, 0xdd));
      this->addBaseUIElement(this->input_box);
  
@@ -2136,7 +2137,7 @@ index 78712b0..5ad85ce 100644
      this->user_list = new CBaseUIScrollView(0, 0, 0, 0, "chat_user_list");
      this->user_list->setDrawFrame(false);
      this->user_list->setDrawBackground(true);
-@@ -447,10 +465,65 @@ Chat::~Chat() {
+@@ -447,63 +466,269 @@ Chat::~Chat() {
      SAFE_DELETE(this->ticker);
  }
  
@@ -2145,16 +2146,75 @@ index 78712b0..5ad85ce 100644
 +           ui->getSongBrowser() && !ui->getSongBrowser()->isVisible() && !BanchoState::is_playing_a_multi_map();
 +}
 +
++static void applyLazerFocus(Chat *chat, Lazer::ChatLayering::FocusTarget focus) {
++    if(!chat->isVisible()) return;
++    if(focus == Lazer::ChatLayering::FocusTarget::ChatInput && chat->input_box) {
++        chat->input_box->focus(false);
++    } else if(focus == Lazer::ChatLayering::FocusTarget::DashboardSearch && chat->dashboardSearch) {
++        chat->dashboardSearch->focus();
++    }
++}
++
++bool Chat::isDashboardOpen() const {
++    return ThemeManager::isLazer() && this->user_list != nullptr && this->user_list->isVisible();
++}
++
++bool Chat::isLazerChatOpen() const {
++    return this->bVisible && ThemeManager::isLazer() && !inLazerRoom() && this->user_wants_chat;
++}
++
++void Chat::toggleChat() {
++    if(!BanchoState::is_online()) {
++        ui->getNotificationOverlay()->addNotification(_("You must log in to chat!"));
++        ui->getOptionsOverlay()->askForLoginDetails();
++        return;
++    }
++    const bool wasVisible = this->bVisible;
++    const bool optionsOpen = ui->getOptionsOverlay()->isVisible();
++    if(optionsOpen) ui->getOptionsOverlay()->setVisible(false);
++
++    if(!ThemeManager::isLazer()) {
++        this->user_wants_chat = optionsOpen ? true : !this->user_wants_chat;
++        this->updateVisibility();
++        return;
++    }
++
++    const auto next = Lazer::ChatLayering::toggleChat(
++        {.chatOpen = this->user_wants_chat, .dashboardOpen = this->user_list->isVisible()}, optionsOpen);
++    this->user_wants_chat = next.state.chatOpen;
++    this->user_list->setVisible(next.state.dashboardOpen);
++    this->updateVisibility();
++    if(wasVisible && this->bVisible) {
++        soundEngine->play(osu->getSkin()->s_click_button);
++        if(this->user_wants_chat) {
++            if(this->selected_channel != nullptr && !this->selected_channel->read) {
++                this->mark_as_read(this->selected_channel);
++            }
++            if(this->layout_update_scheduled) this->updateLayout(osu->getVirtScreenSize());
++        }
++    }
++    applyLazerFocus(this, next.focus);
++}
++
 +void Chat::toggleDashboard() {
-+    const bool opening = !user_list->isVisible();
-+    if(opening) {
-+        restoreChat = user_wants_chat;
++    if(!BanchoState::is_online()) {
++        ui->getNotificationOverlay()->addNotification(_("You must log in to chat!"));
++        ui->getOptionsOverlay()->askForLoginDetails();
++        return;
++    }
++    const bool wasVisible = this->bVisible;
++    const auto next = Lazer::ChatLayering::toggleDashboard(
++        {.chatOpen = this->user_wants_chat, .dashboardOpen = this->user_list->isVisible()});
++    if(next.state.dashboardOpen) {
 +        ui->getOptionsOverlay()->setVisible(false);
 +    }
-+    user_wants_chat = opening || restoreChat;
-+    user_list->setVisible(opening);
-+    updateVisibility();
-+    if(opening) dashboardSearch->focus();
++    this->user_wants_chat = next.state.chatOpen;
++    this->user_list->setVisible(next.state.dashboardOpen);
++    this->updateVisibility();
++    if(wasVisible && this->bVisible) {
++        soundEngine->play(osu->getSkin()->s_click_button);
++    }
++    applyLazerFocus(this, next.focus);
 +}
 +
 +void Chat::drawDashboard() {
@@ -2198,125 +2258,199 @@ index 78712b0..5ad85ce 100644
      this->drawTicker();
  
 -    const bool isAnimating = this->fAnimation.animating();
+-    if(!this->bVisible && !isAnimating) return;
 +    const bool embedded = inLazerRoom();
-+    const bool isAnimating = !embedded && this->fAnimation.animating();
-     if(!this->bVisible && !isAnimating) return;
++    const bool lazer = ThemeManager::isLazer();
++    const Lazer::ChatLayering::State layerState{.chatOpen = this->bVisible && this->user_wants_chat,
++                                                .dashboardOpen = this->bVisible && this->user_list->isVisible()};
++    const bool drawDashboardFirst = lazer && Lazer::ChatLayering::shouldDrawDashboardBeforeChat(layerState, embedded);
++    const bool drawDashboardLast = lazer && Lazer::ChatLayering::shouldDrawDashboardAfterChat(layerState, embedded);
  
-     if(isAnimating) {
-@@ -459,18 +532,78 @@ void Chat::draw() {
-         g->setBlendMode(DrawBlendMode::PREMUL_ALPHA);
+-    if(isAnimating) {
+-        // XXX: Setting PREMUL_ALPHA is not enough, transparency is still incorrect
+-        osu->getSliderFrameBuffer()->enable();
+-        g->setBlendMode(DrawBlendMode::PREMUL_ALPHA);
++    if(!this->bVisible && !this->fAnimation.animating()) {
++        this->chat_closing_anim = false;
      }
  
 -    g->setColor(argb(100, 0, 10, 50));
 -    g->fillRect(this->button_container->getPos().x, this->button_container->getPos().y,
 -                this->button_container->getSize().x, this->button_container->getSize().y);
 -    this->button_container->draw();
-+    if(embedded) {
-+        using namespace Lazer::MultiplayerStyle;
-+        const RoomLayout l(osu->getVirtScreenSize());
-+        loungeRect(l.x(2),l.content,l.width,l.height,rgb(0x0B090B),8*l.u);
-+        g->pushClipRect(McRect(l.x(2)+5*l.u,l.content+4*l.u,l.width-10*l.u,l.height-8*l.u));
-+        button_container->draw();
-+    } else if(ThemeManager::isLazer()) {
-+        using namespace Lazer::MultiplayerStyle;
-+        const vec2 screen = this->getSize();
-+        const float u = loungeUnit(screen);
-+        const float headerH = 40.f * u;
-+        const float drawerH = std::round(screen.y * 0.34f);
-+        const float drawerY = screen.y - drawerH;
-+        const float sideW = std::min(240.f * u, screen.x * 0.24f);
-+        const float inputH = this->input_box_height;
-+        const float inputY = screen.y - inputH;
-+
-+        // Main right-side Plum conversation body
-+        g->setColor(rgba(0x28242B, 0.98f));
-+        g->fillRectf(sideW, drawerY, screen.x - sideW, drawerH);
-+
-+        // Left channel sidebar (darker Plum)
-+        g->setColor(rgba(0x161318, 0.99f));
-+        g->fillRectf(0.f, drawerY, sideW, drawerH);
-+
-+        // Subtle divider between sidebar and messages
-+        g->setColor(rgba(0xFFFFFF, 0.06f));
-+        g->fillRectf(sideW - 1.f, drawerY, 1.f, drawerH);
-+
-+        // Top "chat" header bar
-+        g->setColor(rgba(0x363039, 0.99f));
-+        g->fillRectf(0.f, drawerY - headerH, screen.x, headerH);
-+        g->setColor(rgb(0xFF66AB));
-+        g->fillRectf(0.f, drawerY - 2.f, screen.x, 2.f);
-+
-+        // Header icon + "chat" title
-+        using Lazer::SongSelectStyle::drawCell;
-+        const float hCy = drawerY - headerH * 0.5f;
-+        drawCell(osu->getFontIcons(), "\xEF\x81\xB5", 18.f * u, hCy, 24.f * u, 18.f * u, rgb(0xE8E0EC));
-+        drawCell(semi(), "chat", 46.f * u, hCy, 120.f * u, 19.f * u, rgb(0xF5F0F7));
-+
-+        // Sidebar section label "CHANNELS"
-+        drawCell(semi(), "CHANNELS", 16.f * u, drawerY + 18.f * u, sideW - 32.f * u, 11.f * u, rgb(0x9E92A4));
-+
-+        // Bottom input bar chrome + "talking with <channel>" prefix
-+        g->setColor(rgba(0x1E1A21, 0.99f));
-+        g->fillRectf(sideW, inputY, screen.x - sideW, inputH);
-+        g->setColor(rgba(0xFFFFFF, 0.07f));
-+        g->fillRectf(sideW, inputY, screen.x - sideW, 1.f);
-+        if(this->selected_channel != nullptr) {
-+            const std::string talking = fmt::format("talking with {}", this->selected_channel->name);
-+            drawCell(semi(), talking, sideW + 14.f * u, inputY + inputH * 0.5f, 210.f * u, 12.f * u, rgb(0x9B8FA1));
-+        }
-+
-+        this->button_container->draw();
-+    } else {
-+        g->setColor(argb(100, 0, 10, 50));
-+        g->fillRect(this->button_container->getPos().x, this->button_container->getPos().y,
-+                    this->button_container->getSize().x, this->button_container->getSize().y);
-+        this->button_container->draw();
-+    }
++    const bool showChat = lazer
++                              ? ((embedded && this->bVisible) ||
++                                 Lazer::ChatLayering::shouldDrawChatDrawer(layerState, embedded) ||
++                                 (!this->bVisible && this->chat_closing_anim && this->fAnimation.animating()))
++                              : (this->bVisible || this->fAnimation.animating());
++    const bool isAnimating = !embedded && showChat && this->fAnimation.animating();
  
-     if(this->selected_channel == nullptr) {
+-    if(this->selected_channel == nullptr) {
 -        const f32 chat_h = std::round(this->getSize().y * 0.3f);
 -        const f32 chat_y = this->getSize().y - chat_h;
 -        g->setColor(argb(150, 0, 0, 0));
 -        g->fillRect(0, chat_y, this->getSize().x, chat_h);
-+        if(!ThemeManager::isLazer()) {
-+            const f32 chat_h = std::round(this->getSize().y * 0.3f);
-+            const f32 chat_y = this->getSize().y - chat_h;
-+            g->setColor(argb(150, 0, 0, 0));
-+            g->fillRect(0, chat_y, this->getSize().x, chat_h);
-+        }
-     } else {
+-    } else {
 -        UIScreen::draw();
-+        if(ThemeManager::isLazer()) input_box->draw();
-+        else UIScreen::draw();
-         this->selected_channel->ui->draw();
- 
-         if(const i64 left = BanchoState::get_silence_seconds_left(); left > 0) {
-@@ -490,6 +623,16 @@ void Chat::draw() {
-         }
-     }
- 
-+    if(embedded) {
-+        if(selected_channel && input_box->getText().empty() && !input_box->isActive() &&
-+           BanchoState::get_silence_seconds_left() <= 0) {
-+            const auto p = input_box->getPos();
-+            const float u = Lazer::MultiplayerStyle::loungeUnit(osu->getVirtScreenSize());
-+            Lazer::SongSelectStyle::drawCell(Lazer::MultiplayerStyle::regular(),"type message...",p.x+6*u,
-+                p.y+input_box_height/2,input_box->getSize().x-12*u,11*u,rgb(0xA993A0));
+-        this->selected_channel->ui->draw();
+-
+-        if(const i64 left = BanchoState::get_silence_seconds_left(); left > 0) {
+-            const auto msg = tformat("You are silenced for another {:d}h {:02d}m {:02d}s.", left / 3600,
+-                                     (left / 60) % 60, left % 60);
+-            McFont *font = this->input_box->getFont();
+-            const vec2 pos = this->input_box->getPos();
+-            const vec2 size = this->input_box->getSize();
+-            g->setColor(argb(255, 150, 150, 150));
+-            g->pushTransform();
+-            {
+-                g->translate(std::round(pos.x + 3.f * Osu::getUIScale()),
+-                             std::round(pos.y + (size.y + font->getHeight()) / 2.f));
+-                g->drawString(font, msg);
++    if(!drawDashboardFirst && !drawDashboardLast && !showChat) return;
++
++    if(drawDashboardFirst) this->drawDashboard();
++
++    if(showChat) {
++        if(isAnimating) {
++            // XXX: Setting PREMUL_ALPHA is not enough, transparency is still incorrect
++            osu->getSliderFrameBuffer()->enable();
++            g->setBlendMode(DrawBlendMode::PREMUL_ALPHA);
 +        }
-+        g->popClipRect();
-+    }
-     if(isAnimating) {
-         osu->getSliderFrameBuffer()->disable();
- 
-@@ -504,6 +647,7 @@ void Chat::draw() {
++
++        if(embedded) {
++            using namespace Lazer::MultiplayerStyle;
++            const RoomLayout l(osu->getVirtScreenSize());
++            loungeRect(l.x(2),l.content,l.width,l.height,rgb(0x0B090B),8*l.u);
++            g->pushClipRect(McRect(l.x(2)+5*l.u,l.content+4*l.u,l.width-10*l.u,l.height-8*l.u));
++            button_container->draw();
++        } else if(lazer) {
++            using namespace Lazer::MultiplayerStyle;
++            const vec2 screen = this->getSize();
++            const float u = loungeUnit(screen);
++            const float headerH = 40.f * u;
++            const float drawerH = std::round(screen.y * 0.34f);
++            const float drawerY = screen.y - drawerH;
++            const float sideW = std::min(240.f * u, screen.x * 0.24f);
++            const float inputH = this->input_box_height;
++            const float inputY = screen.y - inputH;
++
++            // Main right-side Plum conversation body
++            g->setColor(rgba(0x28242B, 0.98f));
++            g->fillRectf(sideW, drawerY, screen.x - sideW, drawerH);
++
++            // Left channel sidebar (darker Plum)
++            g->setColor(rgba(0x161318, 0.99f));
++            g->fillRectf(0.f, drawerY, sideW, drawerH);
++
++            // Subtle divider between sidebar and messages
++            g->setColor(rgba(0xFFFFFF, 0.06f));
++            g->fillRectf(sideW - 1.f, drawerY, 1.f, drawerH);
++
++            // Top "chat" header bar
++            g->setColor(rgba(0x363039, 0.99f));
++            g->fillRectf(0.f, drawerY - headerH, screen.x, headerH);
++            g->setColor(rgb(0xFF66AB));
++            g->fillRectf(0.f, drawerY - 2.f, screen.x, 2.f);
++
++            // Header icon + "chat" title
++            using Lazer::SongSelectStyle::drawCell;
++            const float hCy = drawerY - headerH * 0.5f;
++            drawCell(osu->getFontIcons(), "\xEF\x81\xB5", 18.f * u, hCy, 24.f * u, 18.f * u, rgb(0xE8E0EC));
++            drawCell(semi(), "chat", 46.f * u, hCy, 120.f * u, 19.f * u, rgb(0xF5F0F7));
++
++            // Sidebar section label "CHANNELS"
++            drawCell(semi(), "CHANNELS", 16.f * u, drawerY + 18.f * u, sideW - 32.f * u, 11.f * u, rgb(0x9E92A4));
++
++            // Bottom input bar chrome + "talking with <channel>" prefix
++            g->setColor(rgba(0x1E1A21, 0.99f));
++            g->fillRectf(sideW, inputY, screen.x - sideW, inputH);
++            g->setColor(rgba(0xFFFFFF, 0.07f));
++            g->fillRectf(sideW, inputY, screen.x - sideW, 1.f);
++            if(this->selected_channel != nullptr) {
++                const std::string talking = fmt::format("talking with {}", this->selected_channel->name);
++                drawCell(semi(), talking, sideW + 14.f * u, inputY + inputH * 0.5f, 210.f * u, 12.f * u, rgb(0x9B8FA1));
+             }
+-            g->popTransform();
++
++            this->button_container->draw();
++        } else {
++            g->setColor(argb(100, 0, 10, 50));
++            g->fillRect(this->button_container->getPos().x, this->button_container->getPos().y,
++                        this->button_container->getSize().x, this->button_container->getSize().y);
++            this->button_container->draw();
          }
-         g->pop3DScene();
+-    }
+ 
+-    if(isAnimating) {
+-        osu->getSliderFrameBuffer()->disable();
++        if(this->selected_channel == nullptr) {
++            if(!lazer) {
++                const f32 chat_h = std::round(this->getSize().y * 0.3f);
++                const f32 chat_y = this->getSize().y - chat_h;
++                g->setColor(argb(150, 0, 0, 0));
++                g->fillRect(0, chat_y, this->getSize().x, chat_h);
++            }
++        } else {
++            if(lazer) input_box->draw();
++            else UIScreen::draw();
++            this->selected_channel->ui->draw();
++
++            if(const i64 left = BanchoState::get_silence_seconds_left(); left > 0) {
++                const auto msg = tformat("You are silenced for another {:d}h {:02d}m {:02d}s.", left / 3600,
++                                         (left / 60) % 60, left % 60);
++                McFont *font = this->input_box->getFont();
++                const vec2 pos = this->input_box->getPos();
++                const vec2 size = this->input_box->getSize();
++                g->setColor(argb(255, 150, 150, 150));
++                g->pushTransform();
++                {
++                    g->translate(std::round(pos.x + 3.f * Osu::getUIScale()),
++                                 std::round(pos.y + (size.y + font->getHeight()) / 2.f));
++                    g->drawString(font, msg);
++                }
++                g->popTransform();
++            }
++        }
+ 
+-        g->setBlendMode(DrawBlendMode::ALPHA);
+-        g->push3DScene(McRect(0, 0, this->getSize().x, this->getSize().y));
+-        {
+-            g->rotate3DScene(-(1.0f - this->fAnimation) * 90, 0, 0);
+-            g->translate3DScene(0, -(1.0f - this->fAnimation) * this->getSize().y * 1.25f,
+-                                -(1.0f - this->fAnimation) * 700);
++        if(embedded) {
++            if(selected_channel && input_box->getText().empty() && !input_box->isActive() &&
++               BanchoState::get_silence_seconds_left() <= 0) {
++                const auto p = input_box->getPos();
++                const float u = Lazer::MultiplayerStyle::loungeUnit(osu->getVirtScreenSize());
++                Lazer::SongSelectStyle::drawCell(Lazer::MultiplayerStyle::regular(),"type message...",p.x+6*u,
++                    p.y+input_box_height/2,input_box->getSize().x-12*u,11*u,rgb(0xA993A0));
++            }
++            g->popClipRect();
++        }
++        if(isAnimating) {
++            osu->getSliderFrameBuffer()->disable();
++
++            g->setBlendMode(DrawBlendMode::ALPHA);
++            g->push3DScene(McRect(0, 0, this->getSize().x, this->getSize().y));
++            {
++                g->rotate3DScene(-(1.0f - this->fAnimation) * 90, 0, 0);
++                g->translate3DScene(0, -(1.0f - this->fAnimation) * this->getSize().y * 1.25f,
++                                    -(1.0f - this->fAnimation) * 700);
+ 
+-            osu->getSliderFrameBuffer()->draw(0, 0, argb(f32(this->fAnimation), 1.0f, 1.0f, 1.0f));
++                osu->getSliderFrameBuffer()->draw(0, 0, argb(f32(this->fAnimation), 1.0f, 1.0f, 1.0f));
++            }
++            g->pop3DScene();
+         }
+-        g->pop3DScene();
      }
-+    if(bVisible && ThemeManager::isLazer() && user_list->isVisible()) drawDashboard();
++
++    if(drawDashboardLast) this->drawDashboard();
  }
  
  void Chat::drawTicker() {
-@@ -548,6 +692,11 @@ void Chat::tick() {
+@@ -548,6 +773,11 @@ void Chat::tick() {
      if(!this->bVisible) return;
  
      if(this->user_list->isVisible()) {
@@ -2328,42 +2462,136 @@ index 78712b0..5ad85ce 100644
          // Request presence & stats for on-screen user cards
          const McRect userlist_rect = this->user_list->getRect();
          for(auto *card : this->user_list->container.getElementsAs<UserCard2>()) {
-@@ -574,6 +723,12 @@ void Chat::tick() {
+@@ -574,6 +804,48 @@ void Chat::tick() {
  void Chat::updateInput(CBaseUIEventCtx &c) {
      if(!this->bVisible) return;
  
-+    if(ThemeManager::isLazer() && user_list->isVisible()) {
-+        dashboardSearch->updateInput(c);
-+        for(auto *button : dashboardSort) button->updateInput(c);
-+        user_list->updateInput(c);
++    if(ThemeManager::isLazer()) {
++        const bool embedded = inLazerRoom();
++        const Lazer::ChatLayering::State layerState{.chatOpen = this->user_wants_chat,
++                                                    .dashboardOpen = this->user_list->isVisible()};
++        const bool chatDrawer = Lazer::ChatLayering::shouldDrawChatDrawer(layerState, embedded);
++        if(chatDrawer) {
++            this->input_box->updateInput(c);
++            this->button_container->updateInput(c);
++            if(this->selected_channel) {
++                this->selected_channel->ui->updateInput(c);
++            }
++            const bool mouseInDrawer = this->button_container->getRect().contains(mouse->getPos());
++            if(Lazer::ChatLayering::chatDrawerCapturesMouse(layerState, embedded, mouseInDrawer)) {
++                if(mouse->isLeftPressed() || mouse->isMiddlePressed()) {
++                    this->input_box->focus(false);
++                }
++                c.consume_mouse();
++                return;
++            }
++        }
++
++        if(layerState.dashboardOpen) {
++            if(chatDrawer) c.beginHitGroup();
++            dashboardSearch->updateInput(c);
++            for(auto *button : dashboardSort) button->updateInput(c);
++            user_list->updateInput(c);
++            c.consume_mouse();
++            return;
++        }
++
++        if(embedded) {
++            this->input_box->updateInput(c);
++            this->button_container->updateInput(c);
++            if(this->selected_channel) {
++                this->selected_channel->ui->updateInput(c);
++            }
++            if((mouse->isLeftPressed() || mouse->isMiddlePressed()) && this->isMouseInside()) {
++                this->input_box->focus(false);
++            }
++        }
 +        return;
 +    }
      UIScreen::updateInput(c);
  
      // XXX: don't let mouse click through the buttons area
-@@ -768,6 +923,13 @@ void Chat::handle_command(std::string_view msg) {
+@@ -768,6 +1040,25 @@ void Chat::handle_command(std::string_view msg) {
  void Chat::onKeyDown(KeyboardEvent &key) {
      if(!this->bVisible) return;
      SCANCODE sc = key.getScanCode();
-+    if(ThemeManager::isLazer() && user_list->isVisible()) {
++    if(this->isDashboardOpen()) {
++        const bool embedded = inLazerRoom();
++        const Lazer::ChatLayering::State layerState{.chatOpen = this->user_wants_chat, .dashboardOpen = true};
 +        if(sc == KEY_ESCAPE) {
 +            key.consume();
-+            toggleDashboard();
-+        } else dashboardSearch->onKeyDown(key);
-+        return;
++            const bool wasVisible = this->bVisible;
++            const auto next = Lazer::ChatLayering::handleEscape(layerState, embedded);
++            this->user_wants_chat = next.state.chatOpen;
++            this->user_list->setVisible(next.state.dashboardOpen);
++            this->updateVisibility();
++            if(wasVisible && this->bVisible) soundEngine->play(osu->getSkin()->s_click_button);
++            applyLazerFocus(this, next.focus);
++            return;
++        }
++        if(!Lazer::ChatLayering::shouldDrawChatDrawer(layerState, embedded) || this->dashboardSearch->isFocused()) {
++            this->dashboardSearch->onKeyDown(key);
++            return;
++        }
 +    }
  
      if(keyboard->isAltDown() && sc >= KEY_1 && sc <= KEY_0) {
          static_assert((int)KEY_1 + 9 == (int)KEY_0);
-@@ -931,6 +1093,7 @@ void Chat::onKeyUp(KeyboardEvent &key) {
+@@ -924,13 +1215,28 @@ void Chat::onKeyDown(KeyboardEvent &key) {
+ }
+ 
+ void Chat::onKeyUp(KeyboardEvent &key) {
+-    if(!this->bVisible || key.isConsumed() || !this->input_box->isFocused()) return;
++    if(!this->bVisible || key.isConsumed()) return;
++    if(this->isDashboardOpen() && this->dashboardSearch->isFocused()) {
++        this->dashboardSearch->onKeyUp(key);
++        key.consume();
++        return;
++    }
++    if(!this->input_box->isFocused()) return;
+ 
+     this->input_box->onKeyUp(key);
+     key.consume();
  }
  
  CBaseUIElement *Chat::getTextTarget(CBaseUIElement *focus) {
-+    if(ThemeManager::isLazer() && user_list->isVisible()) return dashboardSearch;
++    if(this->isDashboardOpen()) {
++        const bool chatDrawer = !inLazerRoom() && this->user_wants_chat;
++        if(!chatDrawer) return this->dashboardSearch;
++        if(focus == this->dashboardSearch) return this->dashboardSearch;
++        if(focus == this->input_box) {
++            return BanchoState::get_silence_seconds_left() > 0 ? static_cast<CBaseUIElement *>(this) : this->input_box;
++        }
++        return this;
++    }
      CBaseUIElement *target = UIScreen::getTextTarget(focus);
      // silenced: the input box takes no text
      if(target == this->input_box && BanchoState::get_silence_seconds_left() > 0) return this;
-@@ -1179,19 +1342,69 @@ void Chat::updateLayout(vec2 newResolution) {
+@@ -967,8 +1273,21 @@ void Chat::switchToChannel(ChatChannel *chan) {
+ 
+ void Chat::openChannel(std::string_view channel_name) {
+     this->addChannel(channel_name, true);
+-    this->user_wants_chat = true;
+-    this->updateVisibility();
++    if(ThemeManager::isLazer()) {
++        const bool wasVisible = this->bVisible;
++        const auto next = Lazer::ChatLayering::openChannel(
++            {.chatOpen = this->user_wants_chat, .dashboardOpen = this->user_list->isVisible()}, inLazerRoom());
++        this->user_wants_chat = next.state.chatOpen;
++        this->user_list->setVisible(next.state.dashboardOpen);
++        this->updateVisibility();
++        if(wasVisible && this->bVisible && this->layout_update_scheduled) {
++            this->updateLayout(osu->getVirtScreenSize());
++        }
++        applyLazerFocus(this, next.focus);
++    } else {
++        this->user_wants_chat = true;
++        this->updateVisibility();
++    }
+ }
+ 
+ void Chat::addChannel(std::string_view channel_name, bool switch_to) {
+@@ -1179,19 +1498,69 @@ void Chat::updateLayout(vec2 newResolution) {
      }
  
      // In the lobby and in multi rooms don't take the full horizontal width to allow for cleaner UI designs.
@@ -2434,7 +2662,7 @@ index 78712b0..5ad85ce 100644
      this->input_box->setPos(vec2{0.f, chat_y + chat_h});
      this->input_box->setSize(vec2{chat_w, this->input_box_height});
  
-@@ -1214,6 +1427,87 @@ void Chat::updateButtonLayout(vec2 screen) {
+@@ -1214,6 +1583,87 @@ void Chat::updateButtonLayout(vec2 screen) {
  
      Mc::ranges::sort(this->channels, [](ChatChannel *a, ChatChannel *b) { return a->name < b->name; });
  
@@ -2522,7 +2750,7 @@ index 78712b0..5ad85ce 100644
      // the sort button keeps the right end of the first row: the channels (and the join button) wrap before it
      this->user_sort_btn->setText(cv::chat_userlist_sort.getInt() == 1 ? _("Users by rank") : _("Users by name"));
      const f32 sort_width = chat_font->getStringWidth(this->user_sort_btn->getText()) + space + border;
-@@ -1254,7 +1548,10 @@ void Chat::updateButtonLayout(vec2 screen) {
+@@ -1254,7 +1704,10 @@ void Chat::updateButtonLayout(vec2 screen) {
          // Buttons are drawn a bit smaller than they should, so we up the size here
          btn->setSize(button_width + border, this->button_height + border);
  
@@ -2534,7 +2762,7 @@ index 78712b0..5ad85ce 100644
              btn->setColor(rgb(0xc9c9c9));
          } else {
              if(chan->read) {
-@@ -1306,11 +1603,28 @@ void Chat::updateUserList() {
+@@ -1306,11 +1759,28 @@ void Chat::updateUserList() {
  
      auto size = this->getSize();
      size.y = this->button_container->getPos().y;
@@ -2565,7 +2793,7 @@ index 78712b0..5ad85ce 100644
      f32 total_y = INITIAL_MARGIN;
  
      // XXX: Optimize so fps doesn't halve when F9 is open
-@@ -1318,7 +1632,8 @@ void Chat::updateUserList() {
+@@ -1318,7 +1788,8 @@ void Chat::updateUserList() {
  
      std::vector<const UserInfo *> sorted_users;
      for(const auto &pair : BANCHO::User::online_users) {
@@ -2575,7 +2803,7 @@ index 78712b0..5ad85ce 100644
              sorted_users.push_back(pair.second);
          }
      }
-@@ -1335,7 +1650,7 @@ void Chat::updateUserList() {
+@@ -1335,7 +1806,7 @@ void Chat::updateUserList() {
      }
  
      for(const auto *user : sorted_users) {
@@ -2584,7 +2812,7 @@ index 78712b0..5ad85ce 100644
              total_x = INITIAL_MARGIN;
              total_y += card_size.y + MARGIN;
          }
-@@ -1366,7 +1681,8 @@ void Chat::updateUserList() {
+@@ -1366,7 +1837,8 @@ void Chat::updateUserList() {
          // (presence data is only fetched *after* UserCard2 is initialized)
          if(user->has_presence) {
              card->setVisible(true);
@@ -2594,7 +2822,7 @@ index 78712b0..5ad85ce 100644
          }
      }
  
-@@ -1463,6 +1779,8 @@ f32 Chat::getSmallChatWidth(vec2 resolution) {
+@@ -1463,6 +1935,8 @@ f32 Chat::getSmallChatWidth(vec2 resolution) {
  
  bool Chat::isVisibilityForced() {
      bool is_forced = this->isSmallChat();
@@ -2603,11 +2831,15 @@ index 78712b0..5ad85ce 100644
      if(is_forced != this->visibility_was_forced) {
          // Chat width changed: update the layout now
          this->visibility_was_forced = is_forced;
-@@ -1474,9 +1792,13 @@ bool Chat::isVisibilityForced() {
+@@ -1472,11 +1946,15 @@ bool Chat::isVisibilityForced() {
+ }
+ 
  void Chat::updateVisibility() {
-     // the user list closes with the user's chat, so the lobby/room's forced-open chat doesn't bring it back
-     if(!this->user_wants_chat) this->user_list->setVisible(false);
+-    // the user list closes with the user's chat, so the lobby/room's forced-open chat doesn't bring it back
+-    if(!this->user_wants_chat) this->user_list->setVisible(false);
 -    if(this->user_sort_btn->isVisible() != this->user_list->isVisible()) {
++    // the user list closes with the user's chat in classic mode; in Lazer mode, dashboard and chat layer independently
++    if(!ThemeManager::isLazer() && !this->user_wants_chat) this->user_list->setVisible(false);
 +    const bool dashboard = ThemeManager::isLazer() && user_list->isVisible();
 +    const bool classicSort = !ThemeManager::isLazer() && user_list->isVisible();
 +    if(dashboardSearch->isVisible() != dashboard || user_sort_btn->isVisible() != classicSort) {
@@ -2619,7 +2851,47 @@ index 78712b0..5ad85ce 100644
          this->updateLayout(osu->getVirtScreenSize());
      }
  
-@@ -1550,6 +1872,7 @@ bool Chat::isMouseInChat() {
+@@ -1504,7 +1982,11 @@ void Chat::updateVisibility() {
+     } else if(this->isVisibilityForced()) {
+         this->setVisible(true);
+     } else {
+-        this->setVisible(this->user_wants_chat);
++        this->setVisible(this->user_wants_chat || dashboard);
++    }
++
++    if(this->bVisible) {
++        this->chat_closing_anim = !ThemeManager::isLazer() || this->user_wants_chat;
+     }
+ }
+ 
+@@ -1522,7 +2004,12 @@ CBaseUIContainer *Chat::setVisible(bool visible) {
+     this->bVisible = visible;
+     if(visible) {
+         ui->getOptionsOverlay()->setVisible(false);
+-        this->fAnimation.set(1.0f, 0.25f * (1.0f - this->fAnimation), anim::QuartOut);
++        const bool animateChat = !ThemeManager::isLazer() || this->user_wants_chat || inLazerRoom();
++        if(animateChat) {
++            this->fAnimation.set(1.0f, 0.25f * (1.0f - this->fAnimation), anim::QuartOut);
++        } else {
++            this->fAnimation = 1.0f;
++        }
+ 
+         if(this->selected_channel != nullptr && !this->selected_channel->read) {
+             this->mark_as_read(this->selected_channel);
+@@ -1536,7 +2023,11 @@ CBaseUIContainer *Chat::setVisible(bool visible) {
+             this->updateUserList();
+         }
+     } else {
+-        this->fAnimation.set(0.0f, 0.25f * this->fAnimation, anim::QuadOut);
++        if(!ThemeManager::isLazer() || this->chat_closing_anim) {
++            this->fAnimation.set(0.0f, 0.25f * this->fAnimation, anim::QuadOut);
++        } else {
++            this->fAnimation = 0.0f;
++        }
+     }
+ 
+     return this;
+@@ -1550,6 +2041,7 @@ bool Chat::isMouseInChat() {
  }
  
  bool Chat::isMouseInside() {
@@ -2628,19 +2900,22 @@ index 78712b0..5ad85ce 100644
      // don't also require the screen's own bMouseInside, which the dispatcher does not set for a
      // clickthrough container that loses the top-most hover resolution to its own children
 diff --git a/src/App/Neomod/Chat.h b/src/App/Neomod/Chat.h
-index e9f7e4e..520b485 100644
+index e9f7e4e..c4b7246 100644
 --- a/src/App/Neomod/Chat.h
 +++ b/src/App/Neomod/Chat.h
-@@ -92,7 +92,13 @@ class Chat final : public UIScreen {
+@@ -92,7 +92,16 @@ class Chat final : public UIScreen {
      CBaseUIContainer *button_container;
      CBaseUITextbox *input_box;
  
++    void toggleChat();
 +    void toggleDashboard();
++    [[nodiscard]] bool isDashboardOpen() const;
++    [[nodiscard]] bool isLazerChatOpen() const;
      CBaseUIScrollView *user_list;
 +    CBaseUITextbox *dashboardSearch;
 +    CBaseUIButton *dashboardSort[2];
 +    std::string dashboardQuery;
-+    bool restoreChat = false;
++    bool chat_closing_anim = false;
 +    void drawDashboard();
  
      AnimFloat fAnimation;
@@ -3638,7 +3913,7 @@ index 35beded..cdc83f2 100644
  
  };  // namespace Icons
 diff --git a/src/App/Neomod/Lobby.cpp b/src/App/Neomod/Lobby.cpp
-index 7a8ac2d..af242b4 100644
+index 7a8ac2d..d35b934 100644
 --- a/src/App/Neomod/Lobby.cpp
 +++ b/src/App/Neomod/Lobby.cpp
 @@ -1,5 +1,7 @@
@@ -3850,7 +4125,7 @@ index 7a8ac2d..af242b4 100644
  void Lobby::onKeyDown(KeyboardEvent& key) {
      if(!this->bVisible) return;
  
-@@ -126,13 +255,54 @@ void Lobby::onKeyDown(KeyboardEvent& key) {
+@@ -126,13 +255,53 @@ void Lobby::onKeyDown(KeyboardEvent& key) {
          return;
      }
  
@@ -3869,10 +4144,11 @@ index 7a8ac2d..af242b4 100644
 +    if(!bVisible || !ThemeManager::isLazer()) return;
 +    auto *chat = ui->getChat();
 +    // Global chat normally forces itself open in multiplayer, including after an overlay closes.
-+    if(!chat->user_wants_chat && chat->isVisible()) chat->setVisible(false);
-+    if(search->getText() != query || chatExpanded != chat->isVisible()) {
++    if(!chat->user_wants_chat && !chat->isDashboardOpen() && chat->isVisible()) chat->setVisible(false);
++    const bool chatOpen = chat->isLazerChatOpen();
++    if(search->getText() != query || chatExpanded != chatOpen) {
 +        query = search->getText();
-+        chatExpanded = chat->isVisible();
++        chatExpanded = chatOpen;
 +        updateLayout(getSize());
 +    }
 +}
@@ -3888,9 +4164,7 @@ index 7a8ac2d..af242b4 100644
 +        if(stateIndex == 2) showPlaying = true;
 +    } else if(button == chatToggle) {
 +        auto *chat = ui->getChat();
-+        chat->user_wants_chat = !chatExpanded;
-+        if(chatExpanded) chat->setVisible(false);
-+        else chat->updateVisibility();
++        chat->toggleChat();
 +        return;
 +    }
 +    updateLayout(getSize());
@@ -3909,7 +4183,7 @@ index 7a8ac2d..af242b4 100644
  }
  
  void Lobby::onResolutionChange(vec2 newResolution) { this->updateLayout(newResolution); }
-@@ -170,24 +340,67 @@ CBaseUIContainer* Lobby::setVisible(bool visible) {
+@@ -170,24 +339,67 @@ CBaseUIContainer* Lobby::setVisible(bool visible) {
          packet.write_string("#lobby");
          BANCHO::Net::send_packet(packet);
          this->rooms.clear();
@@ -3920,9 +4194,9 @@ index 7a8ac2d..af242b4 100644
 +    if(visible && ThemeManager::isLazer()) {
 +        auto *chat = ui->getChat();
 +        chat->isVisibilityForced();
-+        if(!chat->user_wants_chat) chat->setVisible(false);
++        if(!chat->user_wants_chat && !chat->isDashboardOpen()) chat->setVisible(false);
 +        else chat->updateVisibility();
-+        chatExpanded = chat->isVisible();
++        chatExpanded = chat->isLazerChatOpen();
 +        updateLayout(getSize());
 +    } else {
 +        ui->getChat()->updateVisibility();
@@ -3981,7 +4255,7 @@ index 7a8ac2d..af242b4 100644
          noRoomsOpenElement->setTextJustification(TEXT_JUSTIFICATION::CENTERED);
          noRoomsOpenElement->setSizeToContent(padding, padding);
          noRoomsOpenElement->setPos(this->list->getSize().x / 2 - noRoomsOpenElement->getSize().x / 2,
-@@ -195,15 +408,27 @@ void Lobby::updateLayout(vec2 newResolution) {
+@@ -195,15 +407,27 @@ void Lobby::updateLayout(vec2 newResolution) {
          this->list->container.addBaseUIElement(noRoomsOpenElement);
      }
  
@@ -4017,7 +4291,7 @@ index 7a8ac2d..af242b4 100644
      const f32 room_margin = 20.f * Osu::getUIScale();
      f32 y = room_margin / 2.f;
      for(const auto& room : this->rooms) {
-@@ -219,6 +444,7 @@ void Lobby::updateLayout(vec2 newResolution) {
+@@ -219,6 +443,7 @@ void Lobby::updateLayout(vec2 newResolution) {
  
  void Lobby::joinRoom(u32 id, std::string_view password) {
      Packet packet;
@@ -4025,7 +4299,7 @@ index 7a8ac2d..af242b4 100644
      packet.id = OUTP_JOIN_ROOM;
      packet.write<u32>(id);
      packet.write_string(password);
-@@ -280,6 +506,6 @@ void Lobby::on_create_room_clicked() {
+@@ -280,6 +505,6 @@ void Lobby::on_create_room_clicked() {
  void Lobby::on_room_join_with_password(std::string_view password) { this->joinRoom(this->room_to_join, password); }
  
  void Lobby::on_room_join_failed() {
@@ -6479,7 +6753,7 @@ index ff072b2..995bff5 100644
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(slider); it != this->uiToOptElemMap.end() && (element = it->second)) {
 diff --git a/src/App/Neomod/Osu.cpp b/src/App/Neomod/Osu.cpp
-index daaef7a..e3753a1 100644
+index daaef7a..d9dced5 100644
 --- a/src/App/Neomod/Osu.cpp
 +++ b/src/App/Neomod/Osu.cpp
 @@ -1,7 +1,10 @@
@@ -6630,7 +6904,16 @@ index daaef7a..e3753a1 100644
  }
  
  namespace {
-@@ -958,6 +997,8 @@ void Osu::onKeyDown(KeyboardEvent &key) {
+@@ -941,6 +980,8 @@ void Osu::onKeyDown(KeyboardEvent &key) {
+         if(!BanchoState::is_online()) {
+             ui->getNotificationOverlay()->addNotification(_("You must log in to chat!"));
+             ui->getOptionsOverlay()->askForLoginDetails();
++        } else if(ThemeManager::isLazer()) {
++            if(!key.isRepeat()) chat->toggleChat();
+         } else if(ui->getOptionsOverlay()->isVisible()) {
+             // When options menu is open, instead of toggling chat, always open chat
+             ui->getOptionsOverlay()->setVisible(false);
+@@ -958,6 +999,8 @@ void Osu::onKeyDown(KeyboardEvent &key) {
          if(!BanchoState::is_online()) {
              ui->getNotificationOverlay()->addNotification(_("You must log in to chat!"));
              ui->getOptionsOverlay()->askForLoginDetails();
@@ -6639,7 +6922,7 @@ index daaef7a..e3753a1 100644
          } else if(ui->getOptionsOverlay()->isVisible()) {
              // When options menu is open, instead of toggling extended chat, always enable it
              ui->getOptionsOverlay()->setVisible(false);
-@@ -1823,6 +1864,8 @@ void Osu::doChangeFocus(bool focused) {
+@@ -1823,6 +1866,8 @@ void Osu::doChangeFocus(bool focused) {
      // grab/ungrab cursor+keyboard
      this->updateConfineCursor();
      this->updateWindowsKeyDisable();
@@ -6648,7 +6931,7 @@ index daaef7a..e3753a1 100644
  }
  
  void Osu::onMinimized() {
-@@ -1849,6 +1892,8 @@ bool Osu::onShutdown() {
+@@ -1849,6 +1894,8 @@ bool Osu::onShutdown() {
          return false;
      }
  
@@ -6657,7 +6940,7 @@ index daaef7a..e3753a1 100644
      this->saveEverything();
      BanchoState::disconnect(true);
      Discord::clear_activity();
-@@ -1865,7 +1910,7 @@ bool Osu::onShutdown() {
+@@ -1865,7 +1912,7 @@ bool Osu::onShutdown() {
  
  void Osu::onSkinReload() {
      this->bSkinLoadWasReload = true;
@@ -6666,7 +6949,7 @@ index daaef7a..e3753a1 100644
  }
  
  void Osu::exportSkin(std::string_view name) {
-@@ -1915,6 +1960,59 @@ static std::string resolve_skin_path(std::string_view skinName) {
+@@ -1915,6 +1962,59 @@ static std::string resolve_skin_path(std::string_view skinName) {
      return ppyFolder;
  }
  
@@ -8606,7 +8889,7 @@ index 3662401..f18aa8a 100644
          }
  
 diff --git a/src/App/Neomod/RoomScreen.cpp b/src/App/Neomod/RoomScreen.cpp
-index f9aa6c9..02d0b2a 100644
+index f9aa6c9..5d0cb5a 100644
 --- a/src/App/Neomod/RoomScreen.cpp
 +++ b/src/App/Neomod/RoomScreen.cpp
 @@ -1,5 +1,7 @@
@@ -9857,7 +10140,7 @@ index f9aa6c9..02d0b2a 100644
      }
  
      // Update at most once every 500ms, which is how often the server passes scores on
-@@ -1238,6 +1993,100 @@ void RoomScreen::onChangeWinConditionClicked() {
+@@ -1238,6 +1993,105 @@ void RoomScreen::onChangeWinConditionClicked() {
      this->contextMenu->setVisible(true);
  }
  
@@ -9930,10 +10213,15 @@ index f9aa6c9..02d0b2a 100644
 +    if(user_id == -2) return;
 +    if(user_id == -1) {
 +        auto *chat = ui->getChat();
-+        chat->user_wants_chat = true;
-+        chat->user_list->setVisible(true);
-+        chat->updateUserList();
-+        chat->updateVisibility();
++        if(ThemeManager::isLazer()) {
++            if(!chat->isDashboardOpen()) chat->toggleDashboard();
++            else chat->updateUserList();
++        } else {
++            chat->user_wants_chat = true;
++            chat->user_list->setVisible(true);
++            chat->updateUserList();
++            chat->updateVisibility();
++        }
 +        return;
 +    }
 +
@@ -9958,7 +10246,7 @@ index f9aa6c9..02d0b2a 100644
  void RoomScreen::onWinConditionSelected(std::string_view /*win_condition_str*/, int win_condition) {
      assert(win_condition >= 0 && win_condition <= 255);
  
-@@ -1269,6 +2118,8 @@ void RoomScreen::set_current_map(const DatabaseBeatmap *map) {
+@@ -1269,6 +2123,8 @@ void RoomScreen::set_current_map(const DatabaseBeatmap *map) {
          fmt::format("{:s} - {:s} [{:s}]", map->getArtistLatin(), map->getTitleLatin(), map->getDifficultyName());
      BanchoState::room.map_md5 = map->getMD5();
      BanchoState::room.map_id = map->getID();
@@ -9967,7 +10255,7 @@ index f9aa6c9..02d0b2a 100644
  
      Packet packet;
      packet.id = OUTP_MATCH_CHANGE_SETTINGS;
-@@ -1276,6 +2127,7 @@ void RoomScreen::set_current_map(const DatabaseBeatmap *map) {
+@@ -1276,6 +2132,7 @@ void RoomScreen::set_current_map(const DatabaseBeatmap *map) {
      BANCHO::Net::send_packet(packet);
  
      this->on_map_change();

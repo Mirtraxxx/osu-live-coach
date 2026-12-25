@@ -161,11 +161,11 @@ void LazerToolbar::onItemClick(const std::string &id) {
         }
     } else if(id == "chat") {
         if(ui && ui->getChat()) {
-            ui->getChat()->setVisible(!ui->getChat()->isVisible());
+            ui->getChat()->toggleChat();
         }
     } else if(id == "userlist") {
         if(ui && ui->getChat()) {
-            ui->getChat()->setVisible(!ui->getChat()->isVisible());
+            ui->getChat()->toggleDashboard();
         }
     } else if(id == "user") {
         if(ui && ui->getUIUserContextMenuScreen()) {
