@@ -11,6 +11,7 @@
 #include "StudioReplayGeometry.h"
 #include "SpeedPresets.h"
 #include "SkinByMod.h"
+#include "SpectatorBufferPolicy.h"
 #include "Engine.h"
 #include "TestMacros.h"
 #include "VertexArrayObject.h"
@@ -839,6 +840,35 @@ void CoachFeaturesTest::runTests() {
                                                       [](std::string_view name) { return name != "MissingSkin"; });
         TEST_ASSERT_EQ(baseFallback.skin, std::string("Skin1"), "missing only DT skin falls back to base");
         TEST_ASSERT(!baseFallback.matchedSlot.has_value(), "missing only DT skin has no matched slot");
+    }
+
+    TEST_SECTION("Spectator buffer policy");
+    {
+        using namespace Spectating::BufferPolicy;
+
+        TEST_ASSERT_EQ(effective_buffer_map_ms(2500, 1.0), 2500, "NoMod preserves 2500ms real-time buffer");
+        TEST_ASSERT_EQ(effective_buffer_map_ms(2500, 1.5), 3750, "DT scales 2500ms real-time buffer to 3750 map-ms");
+        TEST_ASSERT_EQ(effective_buffer_map_ms(2500, 0.75), 1875, "HT scales 2500ms real-time buffer to 1875 map-ms");
+        TEST_ASSERT_EQ(effective_buffer_map_ms(400, 1.5), 2250,
+                       "low spec_buffer still floors to 1500ms real time scaled by DT");
+        TEST_ASSERT_EQ(effective_buffer_map_ms(2500, -1.0), 2500, "invalid speed falls back to 1.0x");
+        TEST_ASSERT_EQ(catchup_limit_map_ms(2500, 1.5), 7500, "DT catchup limit scales with speed");
+        TEST_ASSERT(kBroadcastIntervalSec <= 0.5 && kHttpPollIntervalSec <= 0.5,
+                    "spectator broadcast and HTTP poll intervals stay <= 0.5s");
+
+        TEST_ASSERT(is_playing_bancho_action(2) && is_playing_bancho_action(5) && is_playing_bancho_action(8) &&
+                        is_playing_bancho_action(10) && is_playing_bancho_action(12),
+                    "playing, multiplayer, testing, paused, and multiplaying keep gameplay active");
+        TEST_ASSERT(!is_playing_bancho_action(0) && !is_playing_bancho_action(1) && !is_playing_bancho_action(6),
+                    "idle, afk, and watching are not active play actions");
+        TEST_ASSERT(should_stay_in_gameplay(true, true, false, true, false, false, true),
+                    "recent live frames keep gameplay open while USER_STATS catches up");
+        TEST_ASSERT(!should_stay_in_gameplay(true, true, false, true, true, true, true),
+                    "explicit SONG_SELECT or WATCHING_OTHER leaves gameplay once drained");
+        TEST_ASSERT(!should_stay_in_gameplay(true, true, false, false, true, false, false),
+                    "lobby waits for actual frames before entering gameplay");
+        TEST_ASSERT(should_stay_in_gameplay(true, true, true, false, false, false, false),
+                    "queued live frames enter gameplay immediately");
     }
 
     std::filesystem::remove_all(tempRoot);

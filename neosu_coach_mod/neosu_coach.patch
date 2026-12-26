@@ -755,7 +755,7 @@ index ccd28e4..13d522a 100644
  void fetch_online_scores(const DatabaseBeatmap *beatmap);
  }  // namespace BANCHO::Leaderboard
 diff --git a/src/App/Neomod/BanchoNetworking.cpp b/src/App/Neomod/BanchoNetworking.cpp
-index 9cfc405..48c4e88 100644
+index 9cfc405..dbb180d 100644
 --- a/src/App/Neomod/BanchoNetworking.cpp
 +++ b/src/App/Neomod/BanchoNetworking.cpp
 @@ -6,6 +6,7 @@
@@ -766,7 +766,15 @@ index 9cfc405..48c4e88 100644
  #include "BanchoSubmitter.h"
  #include "BanchoUsers.h"
  #include "BeatmapInstaller.h"
-@@ -53,6 +54,7 @@ Packet outgoing;
+@@ -29,6 +30,7 @@
+ #include "RoomScreen.h"
+ #include "SongBrowser.h"
+ #include "SpectatorScreen.h"
++#include "SpectatorBufferPolicy.h"
+ #include "SString.h"
+ #include "SyncStoptoken.h"
+ #include "Timing.h"
+@@ -53,6 +55,7 @@ Packet outgoing;
  u64 last_packet_ms{0};
  double seconds_between_pings{1.0};
  double pong_expected_before{-1.};
@@ -774,7 +782,7 @@ index 9cfc405..48c4e88 100644
  std::string auth_token = "";
  bool use_websockets = false;
  std::shared_ptr<Mc::Net::WSInstance> websocket{nullptr};
-@@ -62,6 +64,16 @@ double login_poll_timeout{-1.};
+@@ -62,6 +65,16 @@ double login_poll_timeout{-1.};
  // at most one login-related request is ever in flight at a time, so a single source suffices.
  Sync::stop_source login_cancel;
  
@@ -791,7 +799,7 @@ index 9cfc405..48c4e88 100644
  // the wire form of a packet: id, compression flag (never set), payload length, payload
  void append_to_batch(Packet &batch, const Packet &packet) {
      batch.write<u16>(packet.id);
-@@ -70,9 +82,77 @@ void append_to_batch(Packet &batch, const Packet &packet) {
+@@ -70,9 +83,77 @@ void append_to_batch(Packet &batch, const Packet &packet) {
      batch.write_bytes(packet.data);
  }
  
@@ -869,7 +877,7 @@ index 9cfc405..48c4e88 100644
      // Treat packet_data as a PONG even if it's empty
      // For HTTP polling, this makes sense (bancho.py sends nothing to save bandwidth)
      // And on websockets, we only call parse_packets() when it's not empty
-@@ -106,6 +186,7 @@ void parse_packets(std::span<const u8> packet_data) {
+@@ -106,6 +187,7 @@ void parse_packets(std::span<const u8> packet_data) {
  
      // once per batch, so the friends online at login get one toast
      BANCHO::User::notify_status_changes();
@@ -877,7 +885,7 @@ index 9cfc405..48c4e88 100644
  }
  
  void attempt_logging_in() {
-@@ -119,6 +200,10 @@ void attempt_logging_in() {
+@@ -119,6 +201,10 @@ void attempt_logging_in() {
      };
  
      options.headers["x-mcosu-ver"] = BanchoState::neomod_version;
@@ -888,7 +896,7 @@ index 9cfc405..48c4e88 100644
  
      last_packet_ms = Timing::getTicksMS();
  
-@@ -126,9 +211,24 @@ void attempt_logging_in() {
+@@ -126,9 +212,24 @@ void attempt_logging_in() {
      login_cancel = {};
      options.cancel_token = login_cancel.get_token();
  
@@ -916,7 +924,7 @@ index 9cfc405..48c4e88 100644
              ui->getNotificationOverlay()->addToast(errmsg, ToastClr::ERROR);
              BanchoState::update_online_status(OnlineStatus::LOGGED_OUT);
  
-@@ -166,6 +266,11 @@ void attempt_logging_in() {
+@@ -166,6 +267,11 @@ void attempt_logging_in() {
          }
  
          parse_packets(response.body);
@@ -928,7 +936,7 @@ index 9cfc405..48c4e88 100644
      });
  }
  
-@@ -184,9 +289,20 @@ void send_bancho_packet_http(std::span<const u8> batch) {
+@@ -184,9 +290,20 @@ void send_bancho_packet_http(std::span<const u8> batch) {
      // copy outgoing packet data for POST
      options.post_data.assign(batch.begin(), batch.end());
  
@@ -952,7 +960,7 @@ index 9cfc405..48c4e88 100644
              return;
          }
  
-@@ -226,6 +342,57 @@ void send_bancho_packet_ws(std::span<const u8> batch) {
+@@ -226,6 +343,57 @@ void send_bancho_packet_ws(std::span<const u8> batch) {
  
  }  // namespace
  
@@ -1010,7 +1018,7 @@ index 9cfc405..48c4e88 100644
  void update_networking() {
      // fake-online test sessions have no server: keep the network layer fully inert
      if(BanchoState::fake_online) return;
-@@ -247,8 +414,37 @@ void update_networking() {
+@@ -247,8 +415,37 @@ void update_networking() {
          BanchoState::poll_login();
      }
  
@@ -1048,7 +1056,16 @@ index 9cfc405..48c4e88 100644
      update_submissions();
  
      // Append missing presence/stats request packets
-@@ -276,7 +472,7 @@ void update_networking() {
+@@ -265,7 +462,7 @@ void update_networking() {
+     // Set polling interval (depends on how "active" the player is)
+     // This mimics stable, as measured by counting seconds in my head and looking at server logs
+     if(osu && ui->getLobby()->isVisible()) seconds_between_pings = 1;
+-    if(BanchoState::spectating) seconds_between_pings = 1;
++    if(BanchoState::spectating) seconds_between_pings = Spectating::BufferPolicy::kHttpPollIntervalSec;
+     if(BanchoState::is_in_a_multi_room() && seconds_between_pings > 3) seconds_between_pings = 3;
+     if(use_websockets) seconds_between_pings = 30;
+ 
+@@ -276,7 +473,7 @@ void update_networking() {
      //   If you're implementing a server, make sure to send PONGs when using CloudFlare
      //   to keep the connection open for longer.
      const bool should_ping = Timing::getTicksMS() - last_packet_ms > (u64)(seconds_between_pings * 1000);
@@ -1057,7 +1074,7 @@ index 9cfc405..48c4e88 100644
          pong_expected_before = current_time + 10.0;
  
          append_to_batch(outgoing, Packet{OUTP_PING});
-@@ -287,20 +483,6 @@ void update_networking() {
+@@ -287,20 +484,6 @@ void update_networking() {
          }
      }
  
@@ -1078,7 +1095,7 @@ index 9cfc405..48c4e88 100644
      if(!outgoing.data.empty()) {
          last_packet_ms = Timing::getTicksMS();
  
-@@ -341,6 +523,8 @@ void send_packet(const Packet &packet) {
+@@ -341,6 +524,8 @@ void send_packet(const Packet &packet) {
  
  void cleanup_networking() {
      // no thread to kill, just cleanup any remaining state
@@ -1087,7 +1104,7 @@ index 9cfc405..48c4e88 100644
      auth_token = "";
      outgoing = {};
      cleanup_submissions();
-@@ -366,7 +550,10 @@ void BanchoState::poll_login() {
+@@ -366,7 +551,10 @@ void BanchoState::poll_login() {
      BANCHO::Net::login_cancel = {};
      options.cancel_token = BANCHO::Net::login_cancel.get_token();
  
@@ -1099,7 +1116,7 @@ index 9cfc405..48c4e88 100644
          if(response.success) {
              if(response.response_code == 204) {
                  // callbacks already run on the main thread
-@@ -385,7 +572,14 @@ void BanchoState::poll_login() {
+@@ -385,7 +573,14 @@ void BanchoState::poll_login() {
      });
  }
  
@@ -1115,7 +1132,7 @@ index 9cfc405..48c4e88 100644
      cvars().clearLayer(CvarEditor::SERVER);
  
      // reset
-@@ -419,7 +613,8 @@ void BanchoState::disconnect(bool shutdown) {
+@@ -419,7 +614,8 @@ void BanchoState::disconnect(bool shutdown) {
          } else {
              networkHandler->httpRequestAsync(BanchoState::game_endpoint, std::move(options));
          }
@@ -1125,7 +1142,7 @@ index 9cfc405..48c4e88 100644
          // cancel the in-flight login/oauth-poll request directly; its callback won't run
          BANCHO::Net::login_cancel.request_stop();
          BANCHO::Net::login_poll_timeout = -1.;
-@@ -447,7 +642,7 @@ void BanchoState::disconnect(bool shutdown) {
+@@ -447,7 +643,7 @@ void BanchoState::disconnect(bool shutdown) {
      }
      BanchoState::update_online_status(OnlineStatus::LOGGED_OUT);
      RichPresence::resetBanchoStatus();
@@ -1134,7 +1151,7 @@ index 9cfc405..48c4e88 100644
  
      BANCHO::User::logout_all_users();
      ui->getChat()->onDisconnect();
-@@ -474,12 +669,13 @@ void BanchoState::disconnect(bool shutdown) {
+@@ -474,12 +670,13 @@ void BanchoState::disconnect(bool shutdown) {
      if(Osu::isDiscordActivity() && !shutdown) ui->getRoomScreen()->showActivityOverlay();
  }
  
@@ -1151,7 +1168,7 @@ index 9cfc405..48c4e88 100644
  
      BanchoState::endpoint = cv::mp_server.getString();
      BanchoState::game_endpoint = "c." + BanchoState::endpoint;
-@@ -515,7 +711,7 @@ void BanchoState::reconnect() {
+@@ -515,7 +712,7 @@ void BanchoState::reconnect() {
          BanchoState::score_submission_policy = ServerPolicy::NO;
      }
  
@@ -1505,7 +1522,7 @@ index 5d1e9fa..ba4fcd2 100644
      // same as resolve_and_extract_osz but reading from a path on disk instead of directly from memory
      static std::string read_and_extract_osz(std::string_view path);
 diff --git a/src/App/Neomod/BeatmapInterface.cpp b/src/App/Neomod/BeatmapInterface.cpp
-index e8ac795..e141051 100644
+index e8ac795..dcdd479 100644
 --- a/src/App/Neomod/BeatmapInterface.cpp
 +++ b/src/App/Neomod/BeatmapInterface.cpp
 @@ -1,5 +1,7 @@
@@ -1525,7 +1542,15 @@ index e8ac795..e141051 100644
  #include "BackgroundImageHandler.h"
  #include "Bancho.h"
  #include "BanchoNetworking.h"
-@@ -377,6 +381,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
+@@ -56,6 +60,7 @@
+ #include "AsyncPPCalculator.h"
+ #include "SoundEngine.h"
+ #include "SpectatorScreen.h"
++#include "SpectatorBufferPolicy.h"
+ #include "Storyboard.h"
+ #include "UI.h"
+ #include "VolumeOverlay.h"
+@@ -377,6 +382,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
  
          // key overlay & counter
          ui->getHUD()->animateInputOverlay(key_flag, true);
@@ -1533,7 +1558,7 @@ index e8ac795..e141051 100644
  
          if(this->judge && this->judge->hasFailed()) return;
  
-@@ -392,6 +397,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
+@@ -392,6 +398,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
  
          // always allow released key to animate
          ui->getHUD()->animateInputOverlay(key_flag, false);
@@ -1541,7 +1566,7 @@ index e8ac795..e141051 100644
          this->current_keys &= ~key_flag;
          if(osu->isInPlayMode()) {
              this->key_events.push_back(
-@@ -474,6 +480,35 @@ bool BeatmapInterface::play() {
+@@ -474,6 +481,35 @@ bool BeatmapInterface::play() {
      return false;
  }
  
@@ -1577,7 +1602,15 @@ index e8ac795..e141051 100644
  bool BeatmapInterface::watch(const FinishedScore &score, u32 start_ms) {
      if(score.replay.size() < 3) {
          // Replay is invalid
-@@ -607,6 +642,7 @@ bool BeatmapInterface::start() {
+@@ -563,6 +599,7 @@ bool BeatmapInterface::spectate() {
+ 
+     this->judge->replay.clear();
+     this->score_frames.clear();
++    this->is_buffering = true;
+ 
+     return true;
+ }
+@@ -607,6 +644,7 @@ bool BeatmapInterface::start() {
      // multiplayer
      this->all_players_loaded = false;
      this->all_players_skipped = false;
@@ -1585,7 +1618,7 @@ index e8ac795..e141051 100644
      this->player_loaded = false;
  
      // HACKHACK: stuck key quickfix
-@@ -769,6 +805,11 @@ bool BeatmapInterface::start() {
+@@ -769,6 +807,11 @@ bool BeatmapInterface::start() {
      osu->updateConfineCursor();
      osu->updateWindowsKeyDisable();
  
@@ -1597,7 +1630,7 @@ index e8ac795..e141051 100644
      if(cv::mod_fposu.getBool() && cv::fposu_center_cursor_on_start.getBool() &&
         !(env->isCursorVisible() || !env->isCursorInWindow() || !env->winFocused())) {
          osu->getFPoSu()->resetCamera();
-@@ -793,10 +834,17 @@ void BeatmapInterface::restart(bool quick) {
+@@ -793,10 +836,17 @@ void BeatmapInterface::restart(bool quick) {
  }
  
  void BeatmapInterface::actualRestart() {
@@ -1615,7 +1648,7 @@ index e8ac795..e141051 100644
      this->judge->reset(-1000);
      ui->getHUD()->resetHitErrorBar();
      this->smoke.clear();
-@@ -829,6 +877,9 @@ void BeatmapInterface::actualRestart() {
+@@ -829,6 +879,9 @@ void BeatmapInterface::actualRestart() {
      // reset position
      this->seekToStart(std::exchange(this->bIsRestartScheduledQuick, false));
      this->bWasSeekFrame = true;
@@ -1625,7 +1658,7 @@ index e8ac795..e141051 100644
  
      this->bIsPlaying = true;
  }
-@@ -836,6 +887,25 @@ void BeatmapInterface::actualRestart() {
+@@ -836,6 +889,25 @@ void BeatmapInterface::actualRestart() {
  void BeatmapInterface::seekToStart(bool quick) {
      const HitObjects &hitobjects = this->judge->getHitObjects();
  
@@ -1651,7 +1684,7 @@ index e8ac795..e141051 100644
      // a test starts one approach time ahead of its start, so that what's there fades in fully, with what starts before
      // it left out (see test())
      if(this->kind == PlayKind::TEST && !hitobjects.empty() && this->iTestStartMS > hitobjects.clickTimes.front() &&
-@@ -972,12 +1042,15 @@ void BeatmapInterface::pause(bool quitIfWaiting) {
+@@ -972,12 +1044,15 @@ void BeatmapInterface::pause(bool quitIfWaiting) {
  }
  
  void BeatmapInterface::stop(bool quit) {
@@ -1667,7 +1700,7 @@ index e8ac795..e141051 100644
          osu->setShouldPauseBGThreads(false);
          return;
      }
-@@ -986,16 +1059,30 @@ void BeatmapInterface::stop(bool quit) {
+@@ -986,16 +1061,30 @@ void BeatmapInterface::stop(bool quit) {
      this->bIsPaused = false;
      this->bContinueScheduled = false;
  
@@ -1700,7 +1733,7 @@ index e8ac795..e141051 100644
      // Auto mod was "temporary" since it was set from Ctrl+Clicking a map, not from the mod selector
      if(osu->bModAutoTemp) {
          auto *btnAuto = ui->getModSelector()->getGridButton(ModSelector::AUTO_POS);
-@@ -1007,7 +1094,7 @@ void BeatmapInterface::stop(bool quit) {
+@@ -1007,7 +1096,7 @@ void BeatmapInterface::stop(bool quit) {
  
      // (outside of a room there is nothing else that a session could be for, so whatever is left of one ends
      // here as well)
@@ -1709,7 +1742,7 @@ index e8ac795..e141051 100644
          end_play_mod_session();
      }
  
-@@ -1021,7 +1108,11 @@ void BeatmapInterface::stop(bool quit) {
+@@ -1021,7 +1110,11 @@ void BeatmapInterface::stop(bool quit) {
      this->unloadObjects();
      cvars().clearLayer(CvarEditor::CONTEXT);
  
@@ -1722,7 +1755,7 @@ index e8ac795..e141051 100644
          // back to the screen it was started from (see start()), closing what a screen switch closes
          ui->setScreen(ui->getActiveScreen());
          osu->updateConfineCursor();
-@@ -1037,7 +1128,7 @@ void BeatmapInterface::stop(bool quit) {
+@@ -1037,7 +1130,7 @@ void BeatmapInterface::stop(bool quit) {
              BANCHO::Net::send_packet(packet);
          }
      } else {
@@ -1731,7 +1764,7 @@ index e8ac795..e141051 100644
      }
  
      osu->setShouldPauseBGThreads(false);
-@@ -1560,25 +1651,60 @@ void BeatmapInterface::draw() {
+@@ -1560,25 +1653,61 @@ void BeatmapInterface::draw() {
      // draw background
      this->drawBackground();
  
@@ -1747,7 +1780,8 @@ index e8ac795..e141051 100644
 +    // draw loading / osu!lazer-style spectator buffering or paused card
 +    if(this->isLoading() || (this->kind == PlayKind::SPECTATE && this->spectate_pause)) {
 +        if(this->is_buffering || (this->kind == PlayKind::SPECTATE && this->spectate_pause)) {
-+            const i32 effectiveBuf = Mc::max(400, Mc::min(cv::spec_buffer.getInt(), 1000));
++            const i32 effectiveBuf = Spectating::BufferPolicy::effective_buffer_map_ms(
++                cv::spec_buffer.getInt(), static_cast<f64>(this->getSpeedMultiplier()));
 +            const f32 bufMax = static_cast<f32>(effectiveBuf);
 +            const i32 leeway = Mc::min(this->getSpectatingLeeway(), effectiveBuf);
 +            const f32 frac = Mc::clamp((f32)leeway / bufMax, 0.f, 1.f);
@@ -1808,7 +1842,7 @@ index e8ac795..e141051 100644
  
              // draw the rest of the playfield while buffering/paused
          } else if(BanchoState::is_playing_a_multi_map() && !this->all_players_loaded) {
-@@ -2020,6 +2146,16 @@ void BeatmapInterface::update() {
+@@ -2020,6 +2149,16 @@ void BeatmapInterface::update() {
          return;
      }
  
@@ -1825,7 +1859,7 @@ index e8ac795..e141051 100644
      // @PPV3: also calculate live ppv3
      if(ui->getHUD()->getScoringMetric() == WinCondition::PP || cv::draw_statistics_pp.getBool() ||
         cv::draw_statistics_livestars.getBool()) {
-@@ -2137,6 +2273,33 @@ void BeatmapInterface::update2() {
+@@ -2137,6 +2276,33 @@ void BeatmapInterface::update2() {
          return;
      }
  
@@ -1859,7 +1893,7 @@ index e8ac795..e141051 100644
      // detect and handle music end (the music track's virtual time goes on past it until the last hitobject is done, plus
      // end_delay_time, because some beatmaps have hitobjects going until >= the exact end of the music ffs)
      if(!this->bIsWaiting && this->music.isReady()) {
-@@ -2303,23 +2466,33 @@ void BeatmapInterface::update2() {
+@@ -2303,23 +2469,33 @@ void BeatmapInterface::update2() {
          // schedule skip
          this->bSkipScheduled = true;
          this->bClickedSkipButton = true;
@@ -1904,7 +1938,16 @@ index e8ac795..e141051 100644
  
              if(can_skip_intro || can_skip_break) {
                  this->skipEmptySection();
-@@ -2662,6 +2835,10 @@ void BeatmapInterface::onModUpdate(bool rebuildSliderVertexBuffers, bool recompu
+@@ -2645,7 +2821,7 @@ void BeatmapInterface::write_frame(const Replay::Frame &frame, bool force) {
+         .time = frame.cur_music_pos,
+     });
+ 
+-    if(last_event_time > this->last_spectator_broadcast + 1.0) {
++    if(last_event_time > this->last_spectator_broadcast + Spectating::BufferPolicy::kBroadcastIntervalSec) {
+         this->broadcast_spectator_frames();
+     }
+ }
+@@ -2662,6 +2838,10 @@ void BeatmapInterface::onModUpdate(bool rebuildSliderVertexBuffers, bool recompu
      // Updates not just speed but also nightcore state
      this->setMusicSpeed(this->getSpeedMultiplier());
  
@@ -1915,7 +1958,7 @@ index e8ac795..e141051 100644
      // recalculate slider vertexbuffers
      if(osu->getModHR() != this->bWasHREnabled ||
         cv::playfield_mirror_horizontal.getBool() != this->bWasHorizontalMirrorEnabled ||
-@@ -3019,9 +3196,13 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
+@@ -3019,9 +3199,13 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
          score.player_id = osu->watched_user_id;
      } else {
          score.playerName = BanchoState::get_username();
@@ -1931,7 +1974,7 @@ index e8ac795..e141051 100644
      score.passed = isComplete && !isZero && !liveScore->hasDied();
      score.grade = score.passed ? liveScore->getGrade() : ScoreGrade::F;
      // (the score is of what was played: the record only names the same content when the file didn't change)
-@@ -3050,6 +3231,10 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
+@@ -3050,6 +3234,10 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
      score.numHitObjects = numHitObjects;
      score.numCircles = numCircles;
      score.mods = liveScore->mods;
@@ -1942,7 +1985,7 @@ index e8ac795..e141051 100644
      if(numSpinners == 0) score.mods.flags &= ~ModFlags::SpunOut;
      if(this->storyboard) score.storyboard_hash = this->storyboard->getHash();
      score.beatmap_hash = played.md5;  // NOTE: necessary for "Use Mods"
-@@ -3067,8 +3252,8 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
+@@ -3067,8 +3255,8 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
      }
  
      if(!isCheated) {
@@ -13175,16 +13218,41 @@ index c525f9c..179d3e4 100644
      // draw diff name
      McFont* fontBold = osu->getSongBrowserFontBold();
 diff --git a/src/App/Neomod/SpectatorScreen.cpp b/src/App/Neomod/SpectatorScreen.cpp
-index 76ad793..cb32e6e 100644
+index 76ad793..3111add 100644
 --- a/src/App/Neomod/SpectatorScreen.cpp
 +++ b/src/App/Neomod/SpectatorScreen.cpp
-@@ -185,6 +185,17 @@ void SpectatorScreen::controlClientState() {
-     // TODO: instead of using cv::spec_buffer, we should dynamically change the buffer size
-     //       based on network ping & jitter (or even simply just expanding it when buffering)
+@@ -1,5 +1,6 @@
+ // Copyright (c) 2024, kiwec, All rights reserved.
+ #include "SpectatorScreen.h"
++#include "SpectatorBufferPolicy.h"
+ 
+ #include "ContainerRanges.h"
+ #include "Osu.h"
+@@ -98,6 +99,9 @@ void forget() {
+     BanchoState::spectated_player_id = 0;
+     map_fetcher.clear();
+     selection_hold.reset();
++    if(ui && ui->getSpectatorScreen()) {
++        ui->getSpectatorScreen()->resetState();
++    }
+ }
+ 
+ void stop() {
+@@ -182,9 +186,23 @@ void SpectatorScreen::controlClientState() {
+     }
+ 
+     // gameplay buffer management & auto-seek (forwards only)
+-    // TODO: instead of using cv::spec_buffer, we should dynamically change the buffer size
+-    //       based on network ping & jitter (or even simply just expanding it when buffering)
      if(osu->isInPlayMode()) {
-+        const i32 effective_buf = Mc::max(400, Mc::min(cv::spec_buffer.getInt(), 1000));
++        const f64 speed_mult = static_cast<f64>(map_iface->getSpeedMultiplier());
++        const i32 effective_buf =
++            Spectating::BufferPolicy::effective_buffer_map_ms(cv::spec_buffer.getInt(), speed_mult);
++        const i32 catchupLimit =
++            Spectating::BufferPolicy::catchup_limit_map_ms(cv::spec_buffer.getInt(), speed_mult);
++
 +        // If joining mid-play, jump straight to the first received frame's timestamp (like osu!lazer SpectatorPlayer)
-+        if(!map_iface->judge->replay.empty() && map_iface->is_buffering &&
++        if(!map_iface->judge->replay.empty() && map_iface->is_buffering && !map_iface->isActuallyLoading() &&
 +           map_iface->judge->replay.front().cur_music_pos > map_iface->getJudgeMusicPos() + 1500) {
 +            const i32 startTarget = Mc::max(0, map_iface->judge->replay.front().cur_music_pos);
 +            debugLog("Mid-play spectate join: jumping to first frame at {:d}ms", startTarget);
@@ -13196,21 +13264,22 @@ index 76ad793..cb32e6e 100644
          i32 leeway = map_iface->getSpectatingLeeway();
          if(map_iface->is_buffering) {
              // make sure music is actually paused
-@@ -194,7 +205,7 @@ void SpectatorScreen::controlClientState() {
+@@ -194,7 +212,7 @@ void SpectatorScreen::controlClientState() {
                  map_iface->bIsPaused = true;
              }
  
 -            if(leeway >= cv::spec_buffer.getInt()) {
-+            if(leeway >= effective_buf) {
++            if(!map_iface->isActuallyLoading() && leeway >= effective_buf) {
                  debugLog("UNPAUSING: leeway: {:d}, music pos: {:d}", leeway, map_iface->getJudgeMusicPos());
                  osu->getMusicTrack()->play();
                  map_iface->bIsPlaying = true;
-@@ -217,9 +228,10 @@ void SpectatorScreen::controlClientState() {
+@@ -216,10 +234,10 @@ void SpectatorScreen::controlClientState() {
+         }
  
          // make sure we're not too far behind the liveplay
-         if(!map_iface->judge->replay.empty()) {
+-        if(!map_iface->judge->replay.empty()) {
 -            if(leeway > 2 * cv::spec_buffer.getInt()) {
-+            const i32 catchupLimit = Mc::max(2500, 2 * cv::spec_buffer.getInt());
++        if(!map_iface->judge->replay.empty() && !map_iface->isActuallyLoading()) {
 +            if(leeway > catchupLimit) {
                  i32 target = Mc::max(map_iface->judge->replay.front().cur_music_pos,
 -                                     map_iface->judge->replay.back().cur_music_pos - cv::spec_buffer.getInt());
@@ -13218,7 +13287,12 @@ index 76ad793..cb32e6e 100644
                  debugLog("We're {:d}ms behind, seeking to catch up to player...",
                           target - map_iface->getJudgeMusicPos());
                  map_iface->judge->bTempSeekNF = true;
-@@ -240,26 +252,72 @@ void SpectatorScreen::controlClientState() {
+@@ -236,30 +254,80 @@ void SpectatorScreen::controlClientState() {
+     // clear all frames that aren't from the remote player's current map
+     // (so we can be sure that user_info->map_md5 is our target)
+     UserInfo *user_info = BANCHO::User::get_user_info(BanchoState::spectated_player_id, true);
++    BANCHO::User::enqueue_stats_request(user_info);
+     auto it = Mc::ranges::find_if(this->player_updates,
                                    [&](const RemotePlayerUpdate &u) { return u.map_md5 == user_info->map_md5; });
      this->player_updates.erase(this->player_updates.begin(), it);
  
@@ -13227,14 +13301,16 @@ index 76ad793..cb32e6e 100644
 +    const bool has_live_frames = Mc::ranges::any_of(this->player_updates, [&](const RemotePlayerUpdate &u) {
 +        return u.map_md5 == user_info->map_md5 && !u.replay_frames.empty();
 +    });
++    const bool spec_action_left_map = user_info->spec_action == LiveReplayAction::SONG_SELECT ||
++                                      user_info->spec_action == LiveReplayAction::WATCHING_OTHER;
 +    const bool is_playing_action =
-+        user_info->mode == GameMode::STANDARD && user_info->spec_action != LiveReplayAction::SONG_SELECT &&
-+        user_info->spec_action != LiveReplayAction::WATCHING_OTHER &&
-+        (user_info->action == Action::PLAYING || user_info->action == Action::MULTIPLAYER ||
-+         user_info->action == Action::TESTING);
-+    const bool should_be_in_gameplay =
-+        !user_info->map_md5.empty() && user_info->mode == GameMode::STANDARD &&
-+        (has_live_frames || (is_playing_action && osu->isInPlayMode()));
++        Spectating::BufferPolicy::is_playing_bancho_action(static_cast<unsigned>(user_info->action));
++    const bool has_recent_live_frame =
++        this->last_live_frame_time >= 0.0 &&
++        (engine->getTime() - this->last_live_frame_time) <= Spectating::BufferPolicy::kRecentLiveFrameGraceSec;
++    const bool should_be_in_gameplay = Spectating::BufferPolicy::should_stay_in_gameplay(
++        !user_info->map_md5.empty(), user_info->mode == GameMode::STANDARD, has_live_frames, osu->isInPlayMode(),
++        is_playing_action, spec_action_left_map, has_recent_live_frame);
 +
 +    if(!should_be_in_gameplay) {
 +        // Stay on SpectatorScreen (like osu!lazer) while the player is in Song Select / AFK / Results
@@ -13242,6 +13318,7 @@ index 76ad793..cb32e6e 100644
          if(osu->isInPlayMode()) {
 -            // this will also send us back to the spectator screen, if user quits the map
              map_iface->stop(true);
++            this->last_live_frame_time = -1.0;
          }
  
 -        // drive the spectated user's map through the fetcher (retargeting is implicit when they
@@ -13302,7 +13379,16 @@ index 76ad793..cb32e6e 100644
      if(this->player_updates.empty()) return;
      const auto &update = this->player_updates[0];
  
-@@ -273,7 +331,10 @@ void SpectatorScreen::controlClientState() {
+@@ -267,13 +335,18 @@ void SpectatorScreen::controlClientState() {
+     i32 last_music_pos = -1000;
+     if(!map_iface->judge->replay.empty()) last_music_pos = map_iface->judge->replay.back().cur_music_pos;
+     if(update.music_pos < last_music_pos) {
+-        i32 target = update.music_pos - cv::spec_buffer.getInt();
++        const i32 back_buf = Spectating::BufferPolicy::effective_buffer_map_ms(
++            cv::spec_buffer.getInt(), static_cast<f64>(map_iface->getSpeedMultiplier()));
++        i32 target = update.music_pos - back_buf;
+         if(target <= 0) {
+             debugLog("Remote player seeked to {:d}ms, restarting map", update.music_pos);
              map_iface->judge->replay.clear();
              map_iface->score_frames.clear();
              map_iface->is_buffering = true;
@@ -13313,7 +13399,15 @@ index 76ad793..cb32e6e 100644
          } else {
              debugLog("Remote player seeked backwards, seeking to {:d}ms", target);
              map_iface->judge->bTempSeekNF = true;
-@@ -335,16 +396,29 @@ void SpectatorScreen::tick() {
+@@ -312,6 +385,7 @@ void SpectatorScreen::controlClientState() {
+             // some servers do a little too much caching, let's kick ourselves off the map
+             user_info->map_id = 0;
+             user_info->map_md5.clear();
++            this->last_live_frame_time = -1.0;
+             break;
+         }
+         default:
+@@ -335,16 +409,33 @@ void SpectatorScreen::tick() {
      this->spectating->setText(tformat("Spectating {:s}", user_info->name));
  
      {
@@ -13332,8 +13426,12 @@ index 76ad793..cb32e6e 100644
 +                break;
 +            case PLAYING:
 +            case MULTIPLAYER:
++            case MULTIPLAYING:
 +            case TESTING:
 +                this->status->setText(tformat("Waiting for {:s}'s live frames...", user_info->name));
++                break;
++            case PAUSED:
++                this->status->setText(tformat("{:s} has paused", user_info->name));
 +                break;
 +            case SUBMITTING:
 +                this->status->setText(tformat("{:s} finished playing...", user_info->name));
@@ -13351,7 +13449,7 @@ index 76ad793..cb32e6e 100644
          }
      }
  
-@@ -356,8 +430,12 @@ void SpectatorScreen::tick() {
+@@ -356,8 +447,12 @@ void SpectatorScreen::tick() {
              // this text shouldn't be visible, it's a failsafe in case we fucked up the complex db loading logic
              this->status->setText(tformat("Database not loaded, cannot install map"));
          } else if(fs.status == MapFetcher::Status::NotFound) {
@@ -13366,8 +13464,36 @@ index 76ad793..cb32e6e 100644
  
              if(user_info->map_md5 != this->last_failed_map) {
                  Packet packet;
+@@ -435,6 +530,13 @@ void SpectatorScreen::onKeyDown(KeyboardEvent &key) {
+ 
+ void SpectatorScreen::onStopSpectatingClicked() { Spectating::stop(); }
+ 
++void SpectatorScreen::resetState() {
++    this->player_updates.clear();
++    this->last_failed_map.clear();
++    this->last_spectated_mods.reset();
++    this->last_live_frame_time = -1.0;
++}
++
+ void SpectatorScreen::handleFrameBundle(PacketReader &packet) {
+     if(!BanchoState::spectating) return;
+ 
+@@ -489,5 +591,13 @@ void SpectatorScreen::handleFrameBundle(PacketReader &packet) {
+         update.music_pos = frame.cur_music_pos;
+     }
+ 
++    if(action == LiveReplayAction::SONG_SELECT || action == LiveReplayAction::WATCHING_OTHER) {
++        this->last_live_frame_time = -1.0;
++    } else if(!update.replay_frames.empty() || action == LiveReplayAction::NEW_SONG ||
++              action == LiveReplayAction::SKIP || action == LiveReplayAction::PAUSE ||
++              action == LiveReplayAction::UNPAUSE) {
++        this->last_live_frame_time = engine->getTime();
++    }
++
+     this->player_updates.push_back(update);
+ }
 diff --git a/src/App/Neomod/SpectatorScreen.h b/src/App/Neomod/SpectatorScreen.h
-index 03271a8..11beec8 100644
+index 03271a8..9d6916f 100644
 --- a/src/App/Neomod/SpectatorScreen.h
 +++ b/src/App/Neomod/SpectatorScreen.h
 @@ -7,6 +7,8 @@
@@ -13379,11 +13505,20 @@ index 03271a8..11beec8 100644
  class McFont;
  class PauseButton;
  class CBaseUILabel;
-@@ -50,6 +52,7 @@ class SpectatorScreen final : public UIScreen {
+@@ -32,6 +34,7 @@ class SpectatorScreen final : public UIScreen {
+     void onKeyDown(KeyboardEvent& e) override;
+     void onStopSpectatingClicked();
+     void handleFrameBundle(PacketReader& packet);
++    void resetState();
+ 
+     UserCard* userCard = nullptr;
+ 
+@@ -50,6 +53,8 @@ class SpectatorScreen final : public UIScreen {
  
      // dedupes the OUTP_CANT_SPECTATE packet to one per failed map
      MD5Hash last_failed_map;
 +    std::optional<LegacyFlags> last_spectated_mods;
++    f64 last_live_frame_time = -1.0;
  };
  
  namespace Spectating {
