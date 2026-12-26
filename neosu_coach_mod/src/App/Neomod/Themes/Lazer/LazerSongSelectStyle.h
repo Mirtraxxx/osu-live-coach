@@ -17,7 +17,9 @@
 #include "UniString.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstring>
 #include <fmt/format.h>
 #include <cstdio>
 #include <string>
@@ -110,20 +112,68 @@ inline void drawTopFilterBar(float screenWidth, float barHeight) {
 inline void drawCell(McFont* font, std::string_view text, float x, float cy, float width, float height,
                      Color color, bool right = false) {
     if(!font || text.empty() || width <= 0.f || height <= 0.f || font->getHeight() <= 0) return;
-    float scale = height / font->getHeight();
-    const float natural = font->getStringWidth(text);
+    const float fontH = font->getHeight();
+    float scale = height / fontH;
+
+    // Fixed-size direct-mapped cache for short strings (zero heap allocs, exact byte verification):
+    // avoids scanning UTF-8 + glyph metrics twice (getStringWidth + getStringInkBounds) every frame.
+    struct CellMetricsSlot {
+        const McFont *font{nullptr};
+        float fontH{0.f};
+        u8 len{0};
+        bool hasInk{false};
+        float width{0.f};
+        float inkMid{0.f};
+        char chars[64]{};
+    };
+    static std::array<CellMetricsSlot, 256> s_metricsCache{};
+    const auto lookupMetrics = [&](std::string_view sv, float &outW, float &outInkMid, bool &outHasInk) {
+        if(sv.size() <= 64) {
+            size_t h = reinterpret_cast<uintptr_t>(font) * 11400714819323198485ULL;
+            for(unsigned char ch : sv) h = (h ^ ch) * 1099511628211ULL;
+            CellMetricsSlot &slot = s_metricsCache[h & 255u];
+            if(slot.font == font && slot.fontH == fontH && slot.len == sv.size() &&
+               std::memcmp(slot.chars, sv.data(), sv.size()) == 0) {
+                outW = slot.width;
+                outInkMid = slot.inkMid;
+                outHasInk = slot.hasInk;
+                return;
+            }
+            outW = font->getStringWidth(sv);
+            const auto ink = font->getStringInkBounds(sv);
+            outHasInk = ink.has_value();
+            outInkMid = ink ? (ink->top + ink->bottom) * .5f : 0.f;
+            slot.font = font;
+            slot.fontH = fontH;
+            slot.len = static_cast<u8>(sv.size());
+            slot.hasInk = outHasInk;
+            slot.width = outW;
+            slot.inkMid = outInkMid;
+            std::memcpy(slot.chars, sv.data(), sv.size());
+            return;
+        }
+        outW = font->getStringWidth(sv);
+        const auto ink = font->getStringInkBounds(sv);
+        outHasInk = ink.has_value();
+        outInkMid = ink ? (ink->top + ink->bottom) * .5f : 0.f;
+    };
+
+    float natural = 0.f, inkMid = 0.f;
+    bool hasInk = false;
+    lookupMetrics(text, natural, inkMid, hasInk);
     if(natural <= 0.f) return;
     scale = std::max(scale * .80f, std::min(scale, width / natural));
     std::string shortened;
+    float drawnNatural = natural;
     if(natural * scale > width) {
         shortened = font->ellipsize(std::string(text), width / scale);
         text = shortened;
+        lookupMetrics(text, drawnNatural, inkMid, hasInk);
     }
-    if(right) x += width - font->getStringWidth(text) * scale;
-    const auto ink = font->getStringInkBounds(text);
-    if(!ink) return;
-    const float baseline = cy - (ink->top + ink->bottom) * scale * .5f;
-    drawScaledText(font, text, x, baseline - font->getHeight() * scale, scale, color);
+    if(right) x += width - drawnNatural * scale;
+    if(!hasInk) return;
+    const float baseline = cy - inkMid * scale;
+    drawScaledText(font, text, x, baseline - fontH * scale, scale, color);
 }
 
 inline void drawRoundedSheared(float x, float y, float w, float h, float radius, float shear, Color fill,
@@ -220,33 +270,50 @@ inline void drawTitleWedge(McFont* font, std::string_view title, std::string_vie
     drawCell(font, fmt::format("{} mapped by {}", difficulty, creator), left + badge + h * .032f,
              y + h * .67f, available - badge - h * .04f, h * .058f, accent);
     const float col = available / 7.25f;
-    const auto stat = [&](int index, const char *label, float value, float fraction) {
+    const float objects = std::max(1, circles + sliders + spinners);
+    // Batch all 14 stat-bar rectangles into 1 draw call instead of 14 fillRectf calls
+    {
+        auto barsVao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
+        const auto addRect = [&](float rx, float ry, float rw, float rh, Color c) {
+            if(rw <= 0.f || rh <= 0.f) return;
+            barsVao->addVertex(rx, ry, 0.f); barsVao->addColor(c);
+            barsVao->addVertex(rx + rw, ry, 0.f); barsVao->addColor(c);
+            barsVao->addVertex(rx + rw, ry + rh, 0.f); barsVao->addColor(c);
+            barsVao->addVertex(rx, ry, 0.f); barsVao->addColor(c);
+            barsVao->addVertex(rx + rw, ry + rh, 0.f); barsVao->addColor(c);
+            barsVao->addVertex(rx, ry + rh, 0.f); barsVao->addColor(c);
+        };
+        const float barFracs[7] = {circles / objects, sliders / objects, spinners / objects,
+                                   cs / 10.f,         ar / 10.f,         od / 10.f,         hp / 10.f};
+        const float barY = y + h * .782f;
+        for(int idx = 0; idx < 7; ++idx) {
+            const float sx = left + col * (idx + (idx >= 3 ? .25f : 0.f));
+            addRect(sx, barY, col * .90f, 1.5f, rgb(0x111719));
+            addRect(sx, barY, col * .90f * std::clamp(barFracs[idx], 0.f, 1.f), 1.5f, accent);
+        }
+        g->drawVAO(barsVao.get());
+    }
+    const auto stat = [&](int index, const char *label, float value) {
         const float sx = left + col * (index + (index >= 3 ? .25f : 0.f));
-        g->setColor(rgb(0x111719));
-        g->fillRectf(sx, y + h * .782f, col * .90f, 1.5f);
-        g->setColor(accent);
-        g->fillRectf(sx, y + h * .782f, col * .90f * std::clamp(fraction, 0.f, 1.f), 1.5f);
         drawCell(semi, label, sx, y + h * .834f, col * .95f, h * .049f, rgb(0xD3E0E4));
         drawCell(font, fmt::format("{:.4g}", value), sx, y + h * .911f, col * .95f, h * .052f, Colors::WHITE);
     };
-    const float objects = std::max(1, circles + sliders + spinners);
-    stat(0, "Circles", circles, circles / objects);
-    stat(1, "Sliders", sliders, sliders / objects);
-    stat(2, "Spinners", spinners, spinners / objects);
-    stat(3, "Circle Size", cs, cs / 10.f);
-    stat(4, "Approach Rate", ar, ar / 10.f);
-    stat(5, "Accuracy", od, od / 10.f);
-    stat(6, "HP Drain", hp, hp / 10.f);
+    stat(0, "Circles", circles);
+    stat(1, "Sliders", sliders);
+    stat(2, "Spinners", spinners);
+    stat(3, "Circle Size", cs);
+    stat(4, "Approach Rate", ar);
+    stat(5, "Accuracy", od);
+    stat(6, "HP Drain", hp);
 }
 
-inline void drawAALine(vec2 a, vec2 b, float thickness, Color color, float aa = 1.f) {
+inline void appendAALine(VertexArrayObject *vao, vec2 a, vec2 b, float thickness, Color color, float aa = 1.f) {
     const vec2 d = b - a;
     const float len = std::hypot(d.x, d.y);
     if(len <= 0.001f || thickness <= 0.f) return;
     const vec2 n{-d.y / len, d.x / len};
     const float half = thickness * .5f;
     const Color clear = argb(0.f, color.Rf(), color.Gf(), color.Bf());
-    auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
     auto strip = [&](vec2 o0, Color c0, vec2 o1, Color c1) {
         vao->addVertex(a.x + o0.x, a.y + o0.y, 0.f); vao->addColor(c0);
         vao->addVertex(b.x + o0.x, b.y + o0.y, 0.f); vao->addColor(c0);
@@ -258,7 +325,13 @@ inline void drawAALine(vec2 a, vec2 b, float thickness, Color color, float aa = 
     strip(n * -(half + aa), clear, n * -half, color);
     strip(n * -half, color, n * half, color);
     strip(n * half, color, n * (half + aa), clear);
-    g->drawVAO(vao.get());
+}
+
+inline void drawAALine(vec2 a, vec2 b, float thickness, Color color, float aa = 1.f) {
+    if(thickness <= 0.f) return;
+    auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
+    appendAALine(vao.get(), a, b, thickness, color, aa);
+    if(!vao->getVertices().empty()) g->drawVAO(vao.get());
 }
 
 inline void drawAARing(vec2 center, float radius, float thickness, Color color, int segs = 48, float aa = 1.f) {
@@ -383,17 +456,20 @@ inline void drawCarouselCard(float x, float y, float w, float h, bool hovered, b
     }
     if(isDifficulty && w > 4.f * h) {
         // Small outline triangles stay inside the text-free right edge and never compete with the star badge.
+        // Batched into 1 draw call instead of 9 separate drawAALine calls.
         const Color triColor = rgba(0xD9BDF9, selected ? 0x2B : 0x21);
         const float stroke = std::max(1.f, dpi);
+        auto triVao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
         for(int i = 0; i < 3; ++i) {
             const float cx = std::min(x + w, static_cast<float>(osu->getVirtScreenWidth())) - h * (.50f + i * .66f);
             const float cy = y + h * (.40f + .16f * (i % 2));
             const float a = h * (.18f + .035f * i);
             const vec2 p0{cx, cy - a}, p1{cx + a, cy + a}, p2{cx - a, cy + a};
-            drawAALine(p0, p1, stroke, triColor, .85f);
-            drawAALine(p1, p2, stroke, triColor, .85f);
-            drawAALine(p2, p0, stroke, triColor, .85f);
+            appendAALine(triVao.get(), p0, p1, stroke, triColor, .85f);
+            appendAALine(triVao.get(), p1, p2, stroke, triColor, .85f);
+            appendAALine(triVao.get(), p2, p0, stroke, triColor, .85f);
         }
+        g->drawVAO(triVao.get());
     }
     if(isDifficulty) {
         const float pad = std::min(4.f * dpi, h * .08f);
@@ -403,8 +479,10 @@ inline void drawCarouselCard(float x, float y, float w, float h, bool hovered, b
         if(selected && h >= 35.f) {
             const float cx = x + .17f * h, cy = y + .5f * h, a = std::min(.045f * h, 4.f * dpi);
             const float stroke = std::max(1.25f, 1.35f * dpi);
-            drawAALine(vec2{cx - a, cy - a}, vec2{cx + a, cy}, stroke, Colors::WHITE, .85f);
-            drawAALine(vec2{cx + a, cy}, vec2{cx - a, cy + a}, stroke, Colors::WHITE, .85f);
+            auto chevVao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
+            appendAALine(chevVao.get(), vec2{cx - a, cy - a}, vec2{cx + a, cy}, stroke, Colors::WHITE, .85f);
+            appendAALine(chevVao.get(), vec2{cx + a, cy}, vec2{cx - a, cy + a}, stroke, Colors::WHITE, .85f);
+            g->drawVAO(chevVao.get());
         }
     }
 }
@@ -492,7 +570,10 @@ inline void drawRoundedSheared(float x, float y, float w, float h, float radius,
                                float shadow, Color tint, float tintAmt, float tintAxis, const Image *tex,
                                float grad) {
     if(w <= 0.f || h <= 0.f) return;
-    auto *shader = resourceManager->createShaderAuto("roundedshear");
+
+    static Shader *s_roundedShearShader = nullptr;
+    if(!s_roundedShearShader) s_roundedShearShader = resourceManager->createShaderAuto("roundedshear");
+    Shader *shader = s_roundedShearShader;
     if(!shader || !shader->isReady()) {
         drawShearedParallelogram(x + shear * h, y, w, h, -shear * h, fill);
         return;
@@ -512,14 +593,13 @@ inline void drawRoundedSheared(float x, float y, float w, float h, float radius,
     shader->setUniform1f("u_radius", radius);
     shader->setUniform1f("u_shear", shear);
     shader->setUniform1f("u_shadow", shadow > 0.f ? 1.f : 0.f);
-    shader->setUniform1f("u_tex", 0.f);
+    shader->setUniform1f("u_tex", tex ? 1.f : 0.f);
     shader->setUniform3f("u_tint", tint.Rf(), tint.Gf(), tint.Bf());
     shader->setUniform1f("u_tintAmt", tintAmt);
     shader->setUniform1f("u_tintAxis", tintAxis);
     shader->setUniform1f("u_grad", grad);
     if(tex) {
         tex->bind();
-        shader->setUniform1f("u_tex", 1.f);
     }
     shader->setUniform4f("col", fill);
     shader->setMVP(g->getMVP());
@@ -563,7 +643,7 @@ inline void drawBackButton(McFont* font, float x, float y, float w, float h, boo
     drawRoundedSheared(x, y, w, h, 7.f, SHEAR_X, light);
     drawRoundedSheared(x + 2.f, y + 2.f, w - 4.f, h - 4.f, 5.f, SHEAR_X, dark);
     const float dpi = Osu::getUIScale();
-    const std::string glyph = UniString::to_utf8(std::u32string_view{&Icons::CHEVRON_LEFT, 1});
+    static const std::string glyph = UniString::to_utf8(std::u32string_view{&Icons::CHEVRON_LEFT, 1});
     const float iw = 17.f * dpi;
     const float tw = font->getStringWidth("Back") * (17.f * dpi / font->getHeight());
     const float sx = x + w * .5f - (iw + 20.f * dpi + tw) * .5f - 10.f * dpi;
@@ -611,7 +691,7 @@ inline void drawShearedPill(McFont* font, float x, float y, float w, float h, st
     const float valueX = x + cut * .5f + pad + prefixW;
     drawCell(font, value, valueX, cy, innerW - prefixW - (chevron ? iconW + pad * .55f : 0.f), th, Colors::WHITE);
     if(chevron) {
-        const std::string glyph = UniString::to_utf8(std::u32string_view{&Icons::CHEVRON_DOWN, 1});
+        static const std::string glyph = UniString::to_utf8(std::u32string_view{&Icons::CHEVRON_DOWN, 1});
         drawCell(osu->getFontIcons(), glyph, x + cut * .5f + w - pad - iconW, cy, iconW, iconW, Colors::WHITE);
     }
 }
@@ -698,7 +778,7 @@ inline void drawGroupHeader(float x, float y, float w, float h, std::string_view
         g->drawVAO(triangles.get());
     }
 
-    const std::string glyph = UniString::to_utf8(std::u32string_view{&Icons::CHEVRON_DOWN, 1});
+    static const std::string glyph = UniString::to_utf8(std::u32string_view{&Icons::CHEVRON_DOWN, 1});
     const float cx = x + h * .36f;
     const float cy = y + h * .5f;
     const float titleX = x + h * .72f;

@@ -94,25 +94,57 @@ bool LazerToolbar::isMouseOver() const {
 void LazerToolbar::update(CBaseUIEventCtx &c) {
     if(!ThemeManager::isLazer() || osu->isInPlayMode()) return;
 
-    this->rebuildLayout();
+    bool layoutDirty = false;
+    const float curW = osu->getVirtScreenWidth();
+    McFont *font = osu->getLazerFontSemi();
+    McFont *iconFont = osu->getFontIcons();
+    const float curFontH = font ? font->getHeight() : -1.0f;
+    const float curIconH = iconFont ? iconFont->getHeight() : -1.0f;
 
-    // Update clock text
-    std::time_t now = std::time(nullptr);
-    std::tm tmNow{};
-#ifdef _WIN32
-    localtime_s(&tmNow, &now);
-#else
-    localtime_r(&now, &tmNow);
-#endif
-    char timeBuf[16]{};
-    std::snprintf(timeBuf, sizeof(timeBuf), "%02d:%02d", tmNow.tm_hour, tmNow.tm_min);
-    for(auto &item : this->items) {
-        if(item.id == "clock") {
-            item.label = timeBuf;
-        } else if(item.id == "user") {
-            const auto &uname = BanchoState::get_username();
-            item.label = uname.empty() ? "Guest" : uname;
+    const auto &uname = BanchoState::get_username();
+    const std::string_view displayUser = uname.empty() ? std::string_view{"Guest"} : std::string_view{uname};
+    if(displayUser != this->lastUsername) {
+        this->lastUsername = displayUser;
+        for(auto &item : this->items) {
+            if(item.id == "user") {
+                item.label = this->lastUsername;
+                break;
+            }
         }
+        layoutDirty = true;
+    }
+
+    // Update clock text at most every 0.25s and only format when minute changes
+    const double engTime = engine->getTime();
+    if(this->lastClockCheckTime < 0.0 || (engTime - this->lastClockCheckTime) >= 0.25) {
+        this->lastClockCheckTime = engTime;
+        const std::time_t now = std::time(nullptr);
+        const long long minute = static_cast<long long>(now / 60);
+        if(minute != this->lastClockMinute) {
+            this->lastClockMinute = minute;
+            std::tm tmNow{};
+#ifdef _WIN32
+            localtime_s(&tmNow, &now);
+#else
+            localtime_r(&now, &tmNow);
+#endif
+            char timeBuf[16]{};
+            std::snprintf(timeBuf, sizeof(timeBuf), "%02d:%02d", tmNow.tm_hour, tmNow.tm_min);
+            for(auto &item : this->items) {
+                if(item.id == "clock") {
+                    item.label = timeBuf;
+                    break;
+                }
+            }
+        }
+    }
+
+    if(layoutDirty || curW != this->lastLayoutWidth || curFontH != this->lastFontHeight ||
+       curIconH != this->lastIconFontHeight) {
+        this->rebuildLayout();
+        this->lastLayoutWidth = curW;
+        this->lastFontHeight = curFontH;
+        this->lastIconFontHeight = curIconH;
     }
 
     const vec2 m = mouse->getPos();

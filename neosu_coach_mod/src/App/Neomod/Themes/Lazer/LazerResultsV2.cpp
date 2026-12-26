@@ -14,12 +14,14 @@
 #include "Environment.h"
 #include "Font.h"
 #include "GameplayJudge.h"
+#include "Hashing.h"
 #include "HitObjects.h"
 #include "Graphics.h"
 #include "Image.h"
 #include "Osu.h"
 #include "OsuConVars.h"
 #include "Paths.h"
+#include "RenderTarget.h"
 #include "ResourceManager.h"
 #include "SString.h"
 #include "UIAvatar.h"
@@ -149,18 +151,34 @@ template <size_t N>
     }
 }
 
-[[nodiscard]] const Image *material(const std::string &name) {
-    const std::string resourceName = "LAZER_RESULTS_" + name;
-    if(const Image *loaded = resourceManager->getImage(resourceName)) return loaded;
-    return resourceManager->loadImage(name + ".png", resourceName, true);
+[[nodiscard]] const Image *material(std::string_view name) {
+    static Hash::unstable_stringmap<const Image *> cache;
+    if(const auto it = cache.find(name); it != cache.end()) {
+        return it->second;
+    }
+    const std::string nameStr(name);
+    const std::string resourceName = "LAZER_RESULTS_" + nameStr;
+    const Image *img = resourceManager->getImage(resourceName);
+    if(!img) img = resourceManager->loadImage(nameStr + ".png", resourceName, true);
+    if(img) cache.emplace(nameStr, img);
+    return img;
 }
 
-[[nodiscard]] const Image *icon(std::string_view name) { return material(fmt::format("lazer_results/{}", name)); }
+[[nodiscard]] const Image *icon(std::string_view name) {
+    static Hash::unstable_stringmap<const Image *> iconCache;
+    if(const auto it = iconCache.find(name); it != iconCache.end()) {
+        return it->second;
+    }
+    const Image *img = material(fmt::format("lazer_results/{}", name));
+    if(img) iconCache.emplace(std::string(name), img);
+    return img;
+}
 
 [[nodiscard]] const Image *rankImage(ScoreGrade grade) {
-    static constexpr std::array<std::string_view, 8> NAMES{"XH", "SH", "X", "S", "A", "B", "C", "D"};
+    static constexpr std::array<std::string_view, 8> NAMES{"ranking-XH", "ranking-SH", "ranking-X", "ranking-S",
+                                                           "ranking-A",  "ranking-B",  "ranking-C", "ranking-D"};
     const size_t index = std::min(static_cast<size_t>(grade), NAMES.size() - 1);
-    return icon(fmt::format("ranking-{}", NAMES[index]));
+    return icon(NAMES[index]);
 }
 
 struct ModLook {
@@ -202,9 +220,25 @@ struct ModLook {
 
 // Lazer's sizes are of the line, whose capitals take .56 of it
 [[nodiscard]] f32 fontScale(McFont *font, f32 size) {
+    struct Entry {
+        const McFont *font{nullptr};
+        f32 height{0.f};
+        f32 capital{0.f};
+    };
+    static std::array<Entry, 8> cache{};
+    const f32 h = font->getHeight();
+    for(const Entry &e : cache) {
+        if(e.font == font && e.height == h) return size * .56f / e.capital;
+    }
     const auto ink = font->getStringInkBounds("H");
-    const f32 capital = ink ? ink->bottom - ink->top : font->getHeight() * .7f;
-    return size * .56f / std::max(1.f, capital);
+    const f32 capital = std::max(1.f, ink ? ink->bottom - ink->top : h * .7f);
+    for(Entry &e : cache) {
+        if(e.font == nullptr || e.font == font) {
+            e = {.font = font, .height = h, .capital = capital};
+            break;
+        }
+    }
+    return size * .56f / capital;
 }
 
 // the engine rounds the width of every letter of Torus up, which osu!lazer doesn't
@@ -605,7 +639,12 @@ void sortMods(std::vector<std::string> &mods) {
 }
 
 View::View() = default;
-View::~View() = default;
+View::~View() {
+    if(this->mainCache != nullptr) {
+        if(resourceManager != nullptr) resourceManager->destroyResource(this->mainCache);
+        this->mainCache = nullptr;
+    }
+}
 
 void View::loadAvatar() {
     this->avatar.reset();
@@ -684,27 +723,140 @@ namespace {
 }
 }  // namespace
 
-void View::draw(const DatabaseBeatmap *map) {
+namespace {
+void hashMix(u64 &h, u64 v) {
+    h ^= v;
+    h *= 1099511628211ULL;
+}
+void hashStr(u64 &h, std::string_view s) {
+    hashMix(h, s.size());
+    for(unsigned char ch : s) hashMix(h, ch);
+}
+void hashF32(u64 &h, f32 v) {
+    u32 bits = 0;
+    std::memcpy(&bits, &v, sizeof(bits));
+    hashMix(h, bits);
+}
+void hashF64(u64 &h, f64 v) {
+    u64 bits = 0;
+    std::memcpy(&bits, &v, sizeof(bits));
+    hashMix(h, bits);
+}
+[[nodiscard]] u64 computeMainKey(const Data &d, f32 screenW, f32 screenH, f32 unit, f32 top, bool compactRank,
+                                 const Image *background, const Image *avatar, Page page,
+                                 const View::FooterStates *footer) {
+    u64 h = 14695981039346656037ULL;
+    hashF32(h, screenW);
+    hashF32(h, screenH);
+    hashF32(h, unit);
+    hashF32(h, top);
+    hashMix(h, compactRank ? 1ULL : 0ULL);
+    hashMix(h, static_cast<u64>(page));
+    hashMix(h, reinterpret_cast<uintptr_t>(background));
+    hashMix(h, (background && background->isReady()) ? 1ULL : 0ULL);
+    hashMix(h, reinterpret_cast<uintptr_t>(avatar));
+    hashMix(h, (avatar && avatar->isReady()) ? 1ULL : 0ULL);
+    const McFont *df = displayFont();
+    hashMix(h, reinterpret_cast<uintptr_t>(df));
+    hashMix(h, (df && df->isReady()) ? 1ULL : 0ULL);
+    hashStr(h, d.title);
+    hashStr(h, d.artist);
+    hashStr(h, d.difficulty);
+    hashStr(h, d.creator);
+    hashF32(h, d.stars);
+    hashStr(h, d.player);
+    hashStr(h, d.date);
+    hashStr(h, d.position);
+    hashMix(h, d.score);
+    hashF32(h, d.accuracy);
+    hashMix(h, static_cast<u64>(d.combo));
+    hashMix(h, static_cast<u64>(d.maxCombo));
+    for(i32 hit : d.hits) hashMix(h, static_cast<u64>(hit));
+    hashMix(h, static_cast<u64>(d.grade));
+    hashMix(h, d.personalBest ? 1ULL : 0ULL);
+    hashMix(h, d.mods.size());
+    for(const std::string &mod : d.mods) hashStr(h, mod);
+    hashF64(h, d.pp);
+    hashF64(h, d.perfectPP);
+    hashMix(h, footer != nullptr ? 1ULL : 0ULL);
+    if(footer != nullptr) {
+        for(const auto &btn : *footer) {
+            hashMix(h, (btn.visible ? 1ULL : 0ULL) | (btn.enabled ? 2ULL : 0ULL) | (btn.hovered ? 4ULL : 0ULL));
+            if(btn.visible) {
+                hashF32(h, btn.rect.getX());
+                hashF32(h, btn.rect.getY());
+                hashF32(h, btn.rect.getWidth());
+                hashF32(h, btn.rect.getHeight());
+            }
+        }
+    }
+    return h;
+}
+}  // namespace
+
+bool View::draw(const DatabaseBeatmap *map, const FooterStates *footer) {
     this->updateGeometry();
     const f32 screenW = osu->getVirtScreenWidth(), screenH = osu->getVirtScreenHeight();
 
-    g->setColor(colours().Background6());
-    g->fillRectf(0.f, 0.f, screenW, screenH);
     const Image *background =
         cv::draw_rankingscreen_background_image.getBool() && map != nullptr
             ? osu->getBackgroundImageHandler()->getLoadBackgroundImage(map)
             : nullptr;
-    if(background != nullptr && background->isReady()) {
-        const f32 scale = Osu::getImageScaleToFillResolution(background, osu->getVirtScreenSize());
-        g->setColor(Colors::WHITE);
-        g->pushTransform();
-        g->scale(scale, scale);
-        g->translate(screenW * .5f, screenH * .5f);
-        g->drawImage(background);
-        g->popTransform();
-    } else {
+    if(background != nullptr && !background->isReady()) {
         background = nullptr;
     }
+
+    const auto drawBackground = [&] {
+        g->setColor(colours().Background6());
+        g->fillRectf(0.f, 0.f, screenW, screenH);
+        if(background != nullptr) {
+            const f32 scale = Osu::getImageScaleToFillResolution(background, osu->getVirtScreenSize());
+            g->setColor(Colors::WHITE);
+            g->pushTransform();
+            g->scale(scale, scale);
+            g->translate(screenW * .5f, screenH * .5f);
+            g->drawImage(background);
+            g->popTransform();
+        }
+    };
+
+    // Fast path: when stationary on the main page at native resolution, cache the entire static
+    // background + main panel + rank ring (+ footer when singleplayer) into an opaque RenderTarget.
+    const vec2 res = g->getResolution();
+    if(this->scroll <= 0.5f && screenW > 0.f && screenH > 0.f && std::abs(screenW - res.x) < 1.f &&
+       std::abs(screenH - res.y) < 1.f) {
+        const Image *avatarImg = this->getAvatar();
+        const u64 key = computeMainKey(this->data, screenW, screenH, this->unit, this->top, this->compactRank,
+                                       background, avatarImg, this->page, footer);
+        const int rtW = static_cast<int>(screenW);
+        const int rtH = static_cast<int>(screenH);
+        if(!this->mainCache) {
+            this->mainCache = resourceManager->createRenderTarget(0, 0, rtW, rtH);
+            this->mainCacheValid = false;
+        } else if(static_cast<int>(this->mainCache->getWidth()) != rtW ||
+                  static_cast<int>(this->mainCache->getHeight()) != rtH) {
+            this->mainCache->rebuild(0, 0, rtW, rtH);
+            this->mainCacheValid = false;
+        }
+        if(this->mainCache && this->mainCache->isReady()) {
+            if(!this->mainCacheValid || key != this->mainCacheKey) {
+                this->mainCache->enable(true);
+                drawBackground();
+                Painter p{.unit = this->unit, .origin = {0.f, 0.f}, .alpha = 1.f};
+                this->drawMain(p);
+                if(footer != nullptr) this->drawFooter(*footer);
+                this->mainCache->disable();
+                this->mainCacheKey = key;
+                this->mainCacheValid = true;
+            }
+            g->setBlending(false);
+            this->mainCache->draw(0, 0);
+            g->setBlending(true);
+            return footer != nullptr;
+        }
+    }
+
+    drawBackground();
 
     const f32 extended = std::clamp(this->scroll / std::max(1.f, this->pageHeight), 0.f, 1.f);
     if(extended > 0.f) {
@@ -722,6 +874,7 @@ void View::draw(const DatabaseBeatmap *map) {
             this->drawStatistics(pageP, background);
         }
     }
+    return false;
 }
 
 void View::drawMain(const Painter &screen) const {

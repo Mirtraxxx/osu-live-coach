@@ -36,4 +36,10 @@ class LazerToolbar {
     std::vector<ToolbarItem> items;
     float slideY{-HEIGHT};
     float gradientAlpha{0.0f};
+    float lastLayoutWidth{-1.0f};
+    float lastFontHeight{-1.0f};
+    float lastIconFontHeight{-1.0f};
+    std::string lastUsername;
+    double lastClockCheckTime{-1.0};
+    long long lastClockMinute{-1};
 };

@@ -3481,7 +3481,7 @@ index 7a1def4..9194d39 100644
      g->pushTransform();
      {
 diff --git a/src/App/Neomod/HUD.cpp b/src/App/Neomod/HUD.cpp
-index e634875..ca1f215 100644
+index e634875..5b21b64 100644
 --- a/src/App/Neomod/HUD.cpp
 +++ b/src/App/Neomod/HUD.cpp
 @@ -16,6 +16,7 @@
@@ -3670,7 +3670,7 @@ index e634875..ca1f215 100644
  
      g->setColor(Colors::WHITE);
      osu->getSkin()->i_play_skip.draw(osu->getVirtScreenSize() - (osu->getSkin()->i_play_skip.getSize() / 2.f) * scale,
-@@ -2659,6 +2752,179 @@ void HUD::resetHitErrorBar() { this->hiterrors.clear(); }
+@@ -2659,6 +2752,217 @@ void HUD::resetHitErrorBar() { this->hiterrors.clear(); }
  
  void HUD::resetInputOverlayTrail() {
      for(auto &blocks : this->inputOverlayTrails) blocks.clear();
@@ -3688,13 +3688,56 @@ index e634875..ca1f215 100644
 +    const auto *score = osu->getScore();
 +    const u32 k1Count = (u32)(score->getKeyCount(GameplayKeys::K1) + score->getKeyCount(GameplayKeys::M1));
 +    const u32 k2Count = (u32)(score->getKeyCount(GameplayKeys::K2) + score->getKeyCount(GameplayKeys::M2));
-+    const CoachLiveSnapshot snap = this->coachTelemetry.snapshot(k1Count, k2Count, score->getUnstableRate());
++    const f32 urRaw = score->getUnstableRate();
++    const i32 urRounded = (i32)std::lround(urRaw);
 +
-+    const std::string line1 =
-+        fmt::format("L/R: {:.0f}/{:.0f}% · UR: {:.0f}", snap.k1SharePct, snap.k2SharePct, snap.ur);
-+    const std::string line2 =
-+        fmt::format("Hold: {:.0f}/{:.0f}ms · Overlap: {:.0f}%", snap.medianHoldK1Ms, snap.medianHoldK2Ms,
-+                    snap.overlapPct);
++    struct MiniCache {
++        const McFont *font{nullptr};
++        u32 k1Count{UINT32_MAX};
++        u32 k2Count{UINT32_MAX};
++        u32 taps{UINT32_MAX};
++        u32 overlapTaps{UINT32_MAX};
++        u32 mashTaps{UINT32_MAX};
++        u8 h1Head{0xFF};
++        u8 h2Head{0xFF};
++        u8 h1Count{0xFF};
++        u8 h2Count{0xFF};
++        i32 urRounded{INT32_MIN};
++        std::string line1;
++        std::string line2;
++        f32 textW{0.f};
++        Color dotColor{rgb(0x34d399)};
++    };
++    static MiniCache cache;
++
++    const auto &tel = this->coachTelemetry;
++    if(cache.font != font || cache.k1Count != k1Count || cache.k2Count != k2Count || cache.taps != tel.taps ||
++       cache.overlapTaps != tel.overlapTaps || cache.mashTaps != tel.mashTaps || cache.h1Head != tel.holdK1Head ||
++       cache.h2Head != tel.holdK2Head || cache.h1Count != tel.holdK1Count || cache.h2Count != tel.holdK2Count ||
++       cache.urRounded != urRounded) {
++        const CoachLiveSnapshot snap = tel.snapshot(k1Count, k2Count, urRaw);
++        cache.line1 = fmt::format("L/R: {:.0f}/{:.0f}% · UR: {:.0f}", snap.k1SharePct, snap.k2SharePct, snap.ur);
++        cache.line2 = fmt::format("Hold: {:.0f}/{:.0f}ms · Overlap: {:.0f}%", snap.medianHoldK1Ms, snap.medianHoldK2Ms,
++                                  snap.overlapPct);
++        cache.textW = Mc::max(font->getStringWidth(cache.line1), font->getStringWidth(cache.line2));
++        cache.dotColor = rgb(0x34d399);
++        if(snap.status == CoachStatus::YELLOW)
++            cache.dotColor = rgb(0xf59e0b);
++        else if(snap.status == CoachStatus::RED)
++            cache.dotColor = rgb(0xfb7185);
++
++        cache.font = font;
++        cache.k1Count = k1Count;
++        cache.k2Count = k2Count;
++        cache.taps = tel.taps;
++        cache.overlapTaps = tel.overlapTaps;
++        cache.mashTaps = tel.mashTaps;
++        cache.h1Head = tel.holdK1Head;
++        cache.h2Head = tel.holdK2Head;
++        cache.h1Count = tel.holdK1Count;
++        cache.h2Count = tel.holdK2Count;
++        cache.urRounded = urRounded;
++    }
 +
 +    const f32 s = Osu::getUIScale();
 +    const f32 margin = 12.f * s;
@@ -3704,16 +3747,11 @@ index e634875..ca1f215 100644
 +    const f32 dotGap = 7.f * s;
 +    const f32 lineH = font->getHeight();
 +    const f32 lineGap = 4.f * s;
-+    const f32 textW = Mc::max(font->getStringWidth(line1), font->getStringWidth(line2));
-+    const f32 boxW = padX * 2.f + dotSize + dotGap + textW;
++    const f32 boxW = padX * 2.f + dotSize + dotGap + cache.textW;
 +    const f32 boxH = padY * 2.f + lineH * 2.f + lineGap;
 +
 +    const f32 boxX = margin;
 +    const f32 boxY = osu->getVirtScreenHeight() - margin - boxH;
-+
-+    Color dotColor = rgb(0x34d399);
-+    if(snap.status == CoachStatus::YELLOW) dotColor = rgb(0xf59e0b);
-+    else if(snap.status == CoachStatus::RED) dotColor = rgb(0xfb7185);
 +
 +    g->setColor(rgba(14, 18, 26, 175));
 +    g->fillRoundedRect(vec2{boxX, boxY}, vec2{boxW, boxH}, (int)std::round(6.f * s));
@@ -3721,19 +3759,19 @@ index e634875..ca1f215 100644
 +    g->drawRoundedRect(vec2{boxX, boxY}, vec2{boxW, boxH}, (int)std::round(6.f * s));
 +
 +    // Traffic-light dot next to line 1
-+    g->setColor(dotColor);
++    g->setColor(cache.dotColor);
 +    g->fillRoundedRect(vec2{boxX + padX, boxY + padY + (lineH - dotSize) * 0.5f}, vec2{dotSize, dotSize},
 +                       (int)std::round(dotSize * 0.5f));
 +
 +    const f32 textX = boxX + padX + dotSize + dotGap;
 +    g->pushTransform();
 +    g->translate((i32)std::round(textX), (i32)std::round(boxY + padY + lineH));
-+    g->drawString(font, line1, TextFX{.col_text = rgb(0xf1f5f9), .offs_px = 1.f});
++    g->drawString(font, cache.line1, TextFX{.col_text = rgb(0xf1f5f9), .offs_px = 1.f});
 +    g->popTransform();
 +
 +    g->pushTransform();
 +    g->translate((i32)std::round(textX), (i32)std::round(boxY + padY + lineH * 2.f + lineGap));
-+    g->drawString(font, line2, TextFX{.col_text = rgb(0x94a3b8), .offs_px = 1.f});
++    g->drawString(font, cache.line2, TextFX{.col_text = rgb(0x94a3b8), .offs_px = 1.f});
 +    g->popTransform();
 +}
 +
@@ -7490,7 +7528,7 @@ index 6c4757a..b87cb5f 100644
      UIScreen::draw();
  }
 diff --git a/src/App/Neomod/RankingScreen.cpp b/src/App/Neomod/RankingScreen.cpp
-index ab7ef24..1f07630 100644
+index ab7ef24..3e527fa 100644
 --- a/src/App/Neomod/RankingScreen.cpp
 +++ b/src/App/Neomod/RankingScreen.cpp
 @@ -1,15 +1,22 @@
@@ -8124,7 +8162,7 @@ index ab7ef24..1f07630 100644
  
      RankingScreenOnlinePanel *onlinePanel;
      UIButton *like_btn;
-@@ -302,6 +856,34 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
+@@ -302,6 +856,37 @@ RankingScreen::~RankingScreen() { m_impl->ratingCancel.request_stop(); }
  void RankingScreen::draw() {
      if(!this->bVisible) return;
  
@@ -8132,9 +8170,6 @@ index ab7ef24..1f07630 100644
 +        using FooterButton = LazerResultsV2::View::FooterButton;
 +        if(m_impl->lazerDataPending) this->updateLazerData();
 +        auto &view = *m_impl->lazerView;
-+        view.draw(db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash));
-+        // End-of-match multiplayer comparison (participants only), below the rank.
-+        m_impl->multiplayerResultsView->draw();
 +
 +        LazerResultsV2::View::FooterStates footer{};
 +        const auto show = [&footer](FooterButton kind, CBaseUIElement *button, bool visible, bool enabled) {
@@ -8152,14 +8187,20 @@ index ab7ef24..1f07630 100644
 +             {FooterButton::RETRY, m_impl->retry_btn}}) {
 +            show(kind, button, button->isVisible(), button->isEnabled());
 +        }
-+        view.drawFooter(footer);
++
++        const bool hasMultiplayerOverlay = m_impl->multiplayerResultsView->isVisible();
++        const bool footerDrawn =
++            view.draw(db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash), hasMultiplayerOverlay ? nullptr : &footer);
++        // End-of-match multiplayer comparison (participants only), below the rank.
++        if(hasMultiplayerOverlay) m_impl->multiplayerResultsView->draw();
++        if(!footerDrawn) view.drawFooter(footer);
 +        return;
 +    }
 +
      // draw background image
      if(cv::draw_rankingscreen_background_image.getBool()) {
          osu->getBackgroundImageHandler()->draw(db->getBeatmapDifficulty(m_impl->storedScore.beatmap_hash));
-@@ -399,12 +981,19 @@ void RankingScreen::draw() {
+@@ -399,12 +984,19 @@ void RankingScreen::draw() {
  
  void RankingScreen::tick() {
      ScreenBackable::tick();
@@ -8179,7 +8220,7 @@ index ab7ef24..1f07630 100644
      }
  }
  
-@@ -419,12 +1008,16 @@ void RankingScreen::drawModImage(const SkinImage &image, vec2 &pos, vec2 &max) c
+@@ -419,12 +1011,16 @@ void RankingScreen::drawModImage(const SkinImage &image, vec2 &pos, vec2 &max) c
  
  void RankingScreen::updateInput(CBaseUIEventCtx &c) {
      if(!this->bVisible) return;
@@ -8198,7 +8239,7 @@ index ab7ef24..1f07630 100644
          auto *tto = ui->getTooltipOverlay();
          tto->begin();
          {
-@@ -472,12 +1065,20 @@ void RankingScreen::updateInput(CBaseUIEventCtx &c) {
+@@ -472,12 +1068,20 @@ void RankingScreen::updateInput(CBaseUIEventCtx &c) {
      }
  }
  
@@ -8219,7 +8260,7 @@ index ab7ef24..1f07630 100644
  
          this->updateLayout();
      } else {
-@@ -496,6 +1097,14 @@ CBaseUIContainer *RankingScreen::setVisible(bool visible) {
+@@ -496,6 +1100,14 @@ CBaseUIContainer *RankingScreen::setVisible(bool visible) {
      return this;
  }
  
@@ -8234,7 +8275,7 @@ index ab7ef24..1f07630 100644
  void RankingScreen::onRetryClicked() {
      ui->setScreen(ui->getSongBrowser());
      osu->getMapInterface()->play();
-@@ -503,7 +1112,19 @@ void RankingScreen::onRetryClicked() {
+@@ -503,7 +1115,19 @@ void RankingScreen::onRetryClicked() {
  
  void RankingScreen::onWatchClicked() { Replay::load_and_watch(m_impl->storedScore); }
  
@@ -8254,7 +8295,7 @@ index ab7ef24..1f07630 100644
      m_impl->storedScore = newscore;
      auto &sc = m_impl->storedScore;
  
-@@ -547,7 +1168,45 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -547,7 +1171,45 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setGrade(sc.calculate_grade());
      this->setIndex(-1);
  
@@ -8300,7 +8341,7 @@ index ab7ef24..1f07630 100644
      m_impl->fHitErrorAvgMin = sc.hitErrorAvgMin;
      m_impl->fHitErrorAvgMax = sc.hitErrorAvgMax;
  
-@@ -575,6 +1234,14 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
+@@ -575,6 +1237,14 @@ void RankingScreen::setScore(const FinishedScore &newscore, bool just_played) {
      this->setOnlinePanelText();
  }
  
@@ -8315,7 +8356,7 @@ index ab7ef24..1f07630 100644
  void RankingScreen::onScoreSubmitted(const FinishedScore &score, const BANCHO::Net::SubmissionResult &result) {
      if(m_impl->online != RankingScreenImpl::Online::SUBMITTING || !(m_impl->storedScore == score)) return;
  
-@@ -627,6 +1294,7 @@ void RankingScreen::onRatingResponse(const Mc::Net::Response &response) {
+@@ -627,6 +1297,7 @@ void RankingScreen::onRatingResponse(const Mc::Net::Response &response) {
  
  void RankingScreen::setOnlinePanelText() {
      using Result = BANCHO::Net::SubmissionResult;
@@ -8323,7 +8364,7 @@ index ab7ef24..1f07630 100644
      auto &panel = *m_impl->onlinePanel;
      const Result &result = m_impl->submission;
  
-@@ -696,8 +1364,65 @@ void RankingScreen::updateLayout() {
+@@ -696,8 +1367,65 @@ void RankingScreen::updateLayout() {
      const float uiScale = Osu::getRawUIScale();
      const float dpiScale = Osu::getUIScale();
  
@@ -8389,7 +8430,7 @@ index ab7ef24..1f07630 100644
      m_impl->rankingTitle->setImage(osu->getSkin()->i_ranking_title);
      m_impl->rankingTitle->setScale(Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale,
                                     Osu::getImageScale(m_impl->rankingTitle->getImage(), 75.0f) * uiScale);
-@@ -757,12 +1482,297 @@ void RankingScreen::updateLayout() {
+@@ -757,12 +1485,297 @@ void RankingScreen::updateLayout() {
  
      this->setGrade(m_impl->grade);
  
@@ -14436,6 +14477,1204 @@ index e2f3230..46ad0fb 100644
      TEST_PRINT_RESULTS("PacketTest");
      engine->shutdown();
  }
+diff --git a/src/Engine/Renderer/DirectX11/DirectX11Image.cpp b/src/Engine/Renderer/DirectX11/DirectX11Image.cpp
+index c8da721..a6e8a61 100644
+--- a/src/Engine/Renderer/DirectX11/DirectX11Image.cpp
++++ b/src/Engine/Renderer/DirectX11/DirectX11Image.cpp
+@@ -27,6 +27,7 @@ DirectX11Image::DirectX11Image(std::string filepath, bool mipmapped, bool keepIn
+ 
+     this->iTextureUnitBackup = 0;
+     this->prevShaderResourceView = nullptr;
++    this->prevSamplerState = nullptr;
+ 
+     this->bShared = false;
+ }
+@@ -39,6 +40,7 @@ DirectX11Image::DirectX11Image(int width, int height, bool mipmapped, bool keepI
+ 
+     this->iTextureUnitBackup = 0;
+     this->prevShaderResourceView = nullptr;
++    this->prevSamplerState = nullptr;
+ 
+     this->bShared = false;
+ }
+@@ -48,6 +50,7 @@ DirectX11Image::~DirectX11Image() {
+     this->deleteDX();
+ 
+     if(this->samplerState != nullptr) {
++        if(g) static_cast<DirectX11Interface*>(g)->onTextureDestroyed(nullptr, this->samplerState);
+         this->samplerState->Release();
+         this->samplerState = nullptr;
+     }
+@@ -287,6 +290,7 @@ void DirectX11Image::destroy() {
+ 
+ void DirectX11Image::deleteDX() {
+     if(this->shaderResourceView != nullptr) {
++        if(g) static_cast<DirectX11Interface*>(g)->onTextureDestroyed(this->shaderResourceView, nullptr);
+         this->shaderResourceView->Release();
+         this->shaderResourceView = nullptr;
+     }
+@@ -304,42 +308,19 @@ void DirectX11Image::bind(unsigned int textureUnit) const {
+     this->iTextureUnitBackup = textureUnit;
+ 
+     auto* dx11 = static_cast<DirectX11Interface*>(g);
+-    auto* context = dx11->getDeviceContext();
+-    // backup
+-    // HACKHACK: slow af
+-    {
+-        // release previous backup if unbind() was never called
+-        if(this->prevShaderResourceView != nullptr) {
+-            this->prevShaderResourceView->Release();
+-            this->prevShaderResourceView = nullptr;
+-        }
+-        context->PSGetShaderResources(textureUnit, 1, &this->prevShaderResourceView);
+-    }
++    dx11->bindTexture(textureUnit, this->shaderResourceView, this->samplerState, this->prevShaderResourceView,
++                      this->prevSamplerState);
+ 
+-    context->PSSetShaderResources(textureUnit, 1, &this->shaderResourceView);
+-    context->PSSetSamplers(textureUnit, 1, &this->samplerState);
+-
+-    // HACKHACK: TEMP:
+     if(textureUnit == 0) dx11->setTexturing(true);  // enable texturing (the default shader only samples unit 0)
+ }
+ 
+ void DirectX11Image::unbind() const {
+     if(!this->isReady()) return;
+ 
+-    // restore
+-    // HACKHACK: slow af
+-    {
+-        static_cast<DirectX11Interface*>(g)->getDeviceContext()->PSSetShaderResources(this->iTextureUnitBackup, 1,
+-                                                                                      &this->prevShaderResourceView);
+-
+-        // refcount
+-        {
+-            if(this->prevShaderResourceView != nullptr) {
+-                this->prevShaderResourceView->Release();
+-                this->prevShaderResourceView = nullptr;
+-            }
+-        }
+-    }
++    auto* dx11 = static_cast<DirectX11Interface*>(g);
++    dx11->unbindTexture(this->iTextureUnitBackup, this->prevShaderResourceView, this->prevSamplerState);
++    this->prevShaderResourceView = nullptr;
++    this->prevSamplerState = nullptr;
+ }
+ 
+ void DirectX11Image::setFilterMode(TextureFilterMode filterMode) {
+@@ -387,6 +368,7 @@ void DirectX11Image::setWrapMode(TextureWrapMode wrapMode) {
+ 
+ void DirectX11Image::createOrUpdateSampler() {
+     if(this->samplerState != nullptr) {
++        if(g) static_cast<DirectX11Interface*>(g)->onTextureDestroyed(nullptr, this->samplerState);
+         this->samplerState->Release();
+         this->samplerState = nullptr;
+     }
+diff --git a/src/Engine/Renderer/DirectX11/DirectX11Image.h b/src/Engine/Renderer/DirectX11/DirectX11Image.h
+index dcb0bc6..9e1ff87 100644
+--- a/src/Engine/Renderer/DirectX11/DirectX11Image.h
++++ b/src/Engine/Renderer/DirectX11/DirectX11Image.h
+@@ -63,6 +63,7 @@ class DirectX11Image final : public Image {
+ 
+     mutable unsigned int iTextureUnitBackup;
+     mutable ID3D11ShaderResourceView *prevShaderResourceView;
++    mutable ID3D11SamplerState *prevSamplerState;
+ 
+     bool bShared;
+ };
+diff --git a/src/Engine/Renderer/DirectX11/DirectX11Interface.cpp b/src/Engine/Renderer/DirectX11/DirectX11Interface.cpp
+index ad92f9e..ad7f73f 100644
+--- a/src/Engine/Renderer/DirectX11/DirectX11Interface.cpp
++++ b/src/Engine/Renderer/DirectX11/DirectX11Interface.cpp
+@@ -189,15 +189,9 @@ bool DirectX11Interface::init() {
+         this->dxgiDevice1->SetMaximumFrameLatency(this->iMaxFrameLatency);
+     }
+ 
+-    this->device->CreateRasterizerState(&this->rasterizerDesc, &this->rasterizerState);
+-    this->deviceContext->RSSetState(this->rasterizerState);
+-
+-    this->device->CreateDepthStencilState(&this->depthStencilDesc, &this->depthStencilState);
+-    this->deviceContext->OMSetDepthStencilState(this->depthStencilState,
+-                                                0);  // for 0 see StencilReadMask, StencilWriteMask
+-
+-    this->device->CreateBlendState(&this->blendDesc, &this->blendState);
+-    this->deviceContext->OMSetBlendState(this->blendState, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
++    this->applyRasterizerState(true);
++    this->applyDepthStencilState(true);
++    this->applyBlendState(true);
+ 
+     // create default shader
+     const auto vertexShader = std::string_view(reinterpret_cast<const char *>(DX11_default_vsh), DX11_default_vsh_size);
+@@ -293,9 +287,24 @@ DirectX11Interface::~DirectX11Interface() {
+     if(this->vertexBuffer) this->vertexBuffer->Release();
+     for(const BlockIndexBuffer &indices : this->blockIndexBuffers)
+         if(indices.buffer) indices.buffer->Release();
+-    if(this->rasterizerState) this->rasterizerState->Release();
+-    if(this->depthStencilState) this->depthStencilState->Release();
+-    if(this->blendState) this->blendState->Release();
++    for(ID3D11RasterizerState *&state : this->rasterizerCache) {
++        if(state) {
++            state->Release();
++            state = nullptr;
++        }
++    }
++    for(ID3D11DepthStencilState *&state : this->depthStencilCache) {
++        if(state) {
++            state->Release();
++            state = nullptr;
++        }
++    }
++    for(ID3D11BlendState *&state : this->blendCache) {
++        if(state) {
++            state->Release();
++            state = nullptr;
++        }
++    }
+     if(this->swapChain) this->swapChain->Release();
+     if(this->frameBuffer) this->frameBuffer->Release();
+     if(this->frameBufferDepthStencilView) this->frameBufferDepthStencilView->Release();
+@@ -316,10 +325,9 @@ void DirectX11Interface::beginScene() {
+         return;
+     }
+ 
+-    // ensure render targets are bound (needed because onResolutionChange might skip setup during init)
+-    // HACKHACK: remove this
++    // ensure render targets are bound (DXGI flip-discard unbinds the backbuffer on Present)
+     if(this->frameBuffer && this->bFlipping)
+-        this->deviceContext->OMSetRenderTargets(1, &this->frameBuffer, this->frameBufferDepthStencilView);
++        this->setRenderTargets(this->frameBuffer, this->frameBufferDepthStencilView, true);
+ 
+     Matrix4 defaultProjectionMatrix =
+         Camera::buildMatrixOrtho2DDXLH(0, this->vResolution.x, this->vResolution.y, 0, -1.0f, 1.0f);
+@@ -480,14 +488,8 @@ void DirectX11Interface::drawPixel(int x, int y) {
+ }
+ 
+ vec2 DirectX11Interface::getSmoothClipMin(const McRect &clipRect) const {
+-    // DirectX uses top-left origin, so no Y-flipping needed
+-    D3D11_VIEWPORT viewport;
+-    UINT numViewports = 1;
+-    // maybe inefficient? could be cached like opengl
+-    this->deviceContext->RSGetViewports(&numViewports, &viewport);
+-
+-    // i don't know... weird rounding
+-    return clipRect.getPos() + vec2(viewport.TopLeftX, viewport.TopLeftY) - .5f;
++    // DirectX uses top-left origin, so no Y-flipping needed; read cached viewport instead of RSGetViewports
++    return clipRect.getPos() + vec2(this->currentViewport.TopLeftX, this->currentViewport.TopLeftY) - .5f;
+ }
+ 
+ void DirectX11Interface::drawVAO(VertexArrayObject *vao) {
+@@ -517,8 +519,6 @@ void DirectX11Interface::drawVAO(VertexArrayObject *vao) {
+ 
+     if(vertices.size() < 2) return;
+ 
+-    // TODO: optimize this piece of shit
+-
+     static std::vector<vec3> convVertices;
+     static std::vector<vec2> convTexcoords;
+     static std::vector<Color> convColors;
+@@ -530,35 +530,84 @@ void DirectX11Interface::drawVAO(VertexArrayObject *vao) {
+     const std::span<const vec2> finalTexcoords = converted ? std::span<const vec2>{convTexcoords} : texcoords;
+     const std::span<const Color> finalColors = converted ? std::span<const Color>{convColors} : vcolors;
+ 
+-    // build directx vertices
+-    const bool hasTexcoords0 = (finalTexcoords.size() > 0);
+-    this->vertices.resize(finalVertices.size());
+-    {
+-        const bool hasColors = (finalColors.size() > 0);
++    const bool hasTexcoords0 = !finalTexcoords.empty();
++    const bool hasColors = !finalColors.empty();
++    const size_t numVerts = finalVertices.size();
++    const size_t maxColorIndex = (hasColors ? finalColors.size() - 1 : 0);
++    const size_t maxTexcoords0Index = (hasTexcoords0 ? finalTexcoords.size() - 1 : 0);
++    // textured draws with no per-vertex colors use white (the col uniform carries m_color); non-textured
++    // colorless draws read the col uniform in the default shader (misc.z is set below), but m_color is
++    // still written into the vertices for custom shaders which read the vertex color directly
++    const Color fallbackColor = hasTexcoords0 ? Colors::WHITE : m_data->color;
+ 
+-        const size_t maxColorIndex = (hasColors ? finalColors.size() - 1 : 0);
+-        const size_t maxTexcoords0Index = (hasTexcoords0 ? finalTexcoords.size() - 1 : 0);
++    this->setTexturing(hasTexcoords0);
++    this->setDrawColorless(!hasColors);
++    if(hasTexcoords0 || !hasColors) this->syncColUniform();
+ 
+-        // textured draws with no per-vertex colors use white (the col uniform carries m_color); non-textured
+-        // colorless draws read the col uniform in the default shader (misc.z is set below), but m_color is
+-        // still written into the vertices for custom shaders which read the vertex color directly
+-        const Color color = hasTexcoords0 ? Colors::WHITE : m_data->color;
++    const D3D_PRIMITIVE_TOPOLOGY topology = (D3D_PRIMITIVE_TOPOLOGY)primitiveToDirectX(primitive);
+ 
+-        for(size_t i = 0; i < finalVertices.size(); i++) {
+-            this->vertices[i].pos = finalVertices[i];
++    // Fast path: write directly into the mapped dynamic VB without staging in this->vertices + memcpy
++    if(this->vertexBufferDesc.Usage != D3D11_USAGE_DEFAULT && numVerts <= MAX_VERTEX_BUFFER_VERTS) {
++        this->bindVertexBuffer(this->vertexBuffer, sizeof(SimpleVertex), 0);
++        this->setPrimitiveTopology(topology);
+ 
+-            this->vertices[i].col = hasColors ? finalColors[Mc::min(i, maxColorIndex)] : color;
++        const bool needsDiscard = (this->iVertexBufferNumVertexOffsetCounter + numVerts > MAX_VERTEX_BUFFER_VERTS);
++        const size_t writeOffset = needsDiscard ? 0 : this->iVertexBufferNumVertexOffsetCounter;
++
++        D3D11_MAPPED_SUBRESOURCE mappedResource{};
++        if(SUCCEEDED(this->deviceContext->Map(
++               this->vertexBuffer, 0, needsDiscard ? D3D11_MAP_WRITE_DISCARD : D3D11_MAP_WRITE_NO_OVERWRITE, 0,
++               &mappedResource))) {
++            auto *dst = static_cast<SimpleVertex *>(mappedResource.pData) + writeOffset;
++            const vec3 *srcPos = finalVertices.data();
++            const bool exactColors = hasColors && finalColors.size() == numVerts;
++            const bool exactTex = hasTexcoords0 && finalTexcoords.size() == numVerts;
++            if(exactTex && !hasColors) {
++                const vec2 *srcTex = finalTexcoords.data();
++                for(size_t i = 0; i < numVerts; ++i) {
++                    dst[i].pos = srcPos[i];
++                    dst[i].col = fallbackColor;
++                    dst[i].tex = srcTex[i];
++                }
++            } else if(!hasTexcoords0 && exactColors) {
++                const Color *srcCol = finalColors.data();
++                for(size_t i = 0; i < numVerts; ++i) {
++                    dst[i].pos = srcPos[i];
++                    dst[i].col = srcCol[i];
++                }
++            } else if(exactTex && exactColors) {
++                const Color *srcCol = finalColors.data();
++                const vec2 *srcTex = finalTexcoords.data();
++                for(size_t i = 0; i < numVerts; ++i) {
++                    dst[i].pos = srcPos[i];
++                    dst[i].col = srcCol[i];
++                    dst[i].tex = srcTex[i];
++                }
++            } else {
++                for(size_t i = 0; i < numVerts; ++i) {
++                    dst[i].pos = srcPos[i];
++                    dst[i].col = hasColors ? finalColors[Mc::min(i, maxColorIndex)] : fallbackColor;
++                    if(hasTexcoords0) dst[i].tex = finalTexcoords[Mc::min(i, maxTexcoords0Index)];
++                }
++            }
++            this->deviceContext->Unmap(this->vertexBuffer, 0);
++            this->iVertexBufferNumVertexOffsetCounter = writeOffset + numVerts;
+ 
+-            // TODO: multitexturing
+-            if(hasTexcoords0) this->vertices[i].tex = finalTexcoords[Mc::clamp<size_t>(i, 0, maxTexcoords0Index)];
++            if(this->activeShader) this->activeShader->onJustBeforeDraw();
++            this->deviceContext->Draw(static_cast<UINT>(numVerts), static_cast<UINT>(writeOffset));
++            this->iStatsNumDrawCalls++;
+         }
++        return;
+     }
+ 
+-    // upload and draw, batching if necessary
+-    this->setTexturing(hasTexcoords0);
+-    this->setDrawColorless(finalColors.empty());
+-    if(hasTexcoords0 || finalColors.empty()) this->syncColUniform();
+-    this->uploadAndDrawVertexBatch((D3D_PRIMITIVE_TOPOLOGY)primitiveToDirectX(primitive));
++    // Fallback for oversized batches or DEFAULT usage VBs
++    this->vertices.resize(numVerts);
++    for(size_t i = 0; i < numVerts; i++) {
++        this->vertices[i].pos = finalVertices[i];
++        this->vertices[i].col = hasColors ? finalColors[Mc::min(i, maxColorIndex)] : fallbackColor;
++        if(hasTexcoords0) this->vertices[i].tex = finalTexcoords[Mc::clamp<size_t>(i, 0, maxTexcoords0Index)];
++    }
++    this->uploadAndDrawVertexBatch(topology);
+ }
+ 
+ void DirectX11Interface::setClipRect(const McRect &clipRect) {
+@@ -572,7 +621,68 @@ void DirectX11Interface::setClipRect(const McRect &clipRect) {
+                     .right = static_cast<LONG>(clipRect.getMaxX()),
+                     .bottom = static_cast<LONG>(clipRect.getMaxY() - 1)};
+ 
+-    this->deviceContext->RSSetScissorRects(1, &rect);
++    if(!this->bHasScissorRect || rect.left != this->currentScissorRect.left ||
++       rect.top != this->currentScissorRect.top || rect.right != this->currentScissorRect.right ||
++       rect.bottom != this->currentScissorRect.bottom) {
++        this->currentScissorRect = rect;
++        this->bHasScissorRect = true;
++        this->deviceContext->RSSetScissorRects(1, &rect);
++    }
++}
++
++void DirectX11Interface::applyRasterizerState(bool force) {
++    const u8 key = static_cast<u8>((this->rasterizerDesc.ScissorEnable ? 1u : 0u) |
++                                   (this->rasterizerDesc.CullMode == D3D11_CULL_BACK ? 2u : 0u) |
++                                   (this->rasterizerDesc.MultisampleEnable ? 4u : 0u) |
++                                   (this->rasterizerDesc.FillMode == D3D11_FILL_WIREFRAME ? 8u : 0u));
++    if(!force && key == this->currentRasterizerKey) return;
++
++    if(this->rasterizerCache[key] == nullptr) {
++        this->device->CreateRasterizerState(&this->rasterizerDesc, &this->rasterizerCache[key]);
++    }
++    this->currentRasterizerKey = key;
++    this->deviceContext->RSSetState(this->rasterizerCache[key]);
++}
++
++void DirectX11Interface::applyBlendState(bool force) {
++    u8 modeIdx = 0;
++    switch(this->currentBlendModeDX) {
++        case DrawBlendMode::ALPHA:
++            modeIdx = 0;
++            break;
++        case DrawBlendMode::ADDITIVE:
++            modeIdx = 1;
++            break;
++        case DrawBlendMode::PREMUL_ALPHA:
++            modeIdx = 2;
++            break;
++        case DrawBlendMode::PREMUL_COLOR:
++            modeIdx = 3;
++            break;
++        case DrawBlendMode::MAX:
++            modeIdx = 4;
++            break;
++    }
++    const u8 key = static_cast<u8>((this->bBlendingEnabledDX ? 5u : 0u) + modeIdx);
++    if(!force && key == this->currentBlendKey) return;
++
++    if(this->blendCache[key] == nullptr) {
++        this->device->CreateBlendState(&this->blendDesc, &this->blendCache[key]);
++    }
++    this->currentBlendKey = key;
++    this->deviceContext->OMSetBlendState(this->blendCache[key], nullptr, D3D11_DEFAULT_SAMPLE_MASK);
++}
++
++void DirectX11Interface::applyDepthStencilState(bool force) {
++    const u8 key = static_cast<u8>(this->depthStencilDesc.DepthEnable ? 1u : 0u);
++    if(!force && key == this->currentDepthKey) return;
++
++    if(this->depthStencilCache[key] == nullptr) {
++        this->device->CreateDepthStencilState(&this->depthStencilDesc, &this->depthStencilCache[key]);
++    }
++    this->currentDepthKey = key;
++    this->deviceContext->OMSetDepthStencilState(this->depthStencilCache[key],
++                                                0);  // for 0 see StencilReadMask, StencilWriteMask
+ }
+ 
+ void DirectX11Interface::setClipping(bool enabled) {
+@@ -580,18 +690,15 @@ void DirectX11Interface::setClipping(bool enabled) {
+         if(m_data->clipRectStack.empty()) enabled = false;
+     }
+ 
+-    this->rasterizerState->Release();
+-    this->rasterizerDesc.ScissorEnable = (enabled ? TRUE : FALSE);
+-    this->device->CreateRasterizerState(&this->rasterizerDesc, &this->rasterizerState);
+-    this->deviceContext->RSSetState(this->rasterizerState);
++    const BOOL want = enabled ? TRUE : FALSE;
++    if(this->rasterizerDesc.ScissorEnable == want) return;
++    this->rasterizerDesc.ScissorEnable = want;
++    this->applyRasterizerState();
+ }
+ 
+ void DirectX11Interface::pushViewport() {
+-    D3D11_VIEWPORT vp;
+-    UINT numViewports = 1;
+-    this->deviceContext->RSGetViewports(&numViewports, &vp);
+-
+-    m_data->viewportStack.push_back({(int)vp.TopLeftX, (int)vp.TopLeftY, (int)vp.Width, (int)vp.Height});
++    m_data->viewportStack.push_back({(int)this->currentViewport.TopLeftX, (int)this->currentViewport.TopLeftY,
++                                     (int)this->currentViewport.Width, (int)this->currentViewport.Height});
+     m_data->resolutionStack.push_back(this->vResolution);
+ }
+ 
+@@ -607,6 +714,7 @@ void DirectX11Interface::setViewport(int x, int y, int width, int height) {
+         .MaxDepth = 1.0f,
+     };
+ 
++    this->currentViewport = viewport;
+     this->deviceContext->RSSetViewports(1, &viewport);
+ }
+ 
+@@ -629,6 +737,7 @@ void DirectX11Interface::popViewport() {
+         .MaxDepth = 1.0f,
+     };
+ 
++    this->currentViewport = viewport;
+     this->deviceContext->RSSetViewports(1, &viewport);
+     m_data->viewportStack.pop_back();
+ }
+@@ -644,16 +753,17 @@ void DirectX11Interface::setAlphaTestFunc(DrawCompareFunc /*alphaFunc*/, float /
+ void DirectX11Interface::setBlending(bool enabled) {
+     Graphics::setBlending(enabled);
+ 
+-    this->blendState->Release();
++    if(this->bBlendingEnabledDX == enabled) return;
++    this->bBlendingEnabledDX = enabled;
+     this->blendDesc.RenderTarget[0].BlendEnable = (enabled ? TRUE : FALSE);
+-    this->device->CreateBlendState(&this->blendDesc, &this->blendState);
+-    this->deviceContext->OMSetBlendState(this->blendState, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
++    this->applyBlendState();
+ }
+ 
+ void DirectX11Interface::setBlendMode(DrawBlendMode blendMode) {
+     Graphics::setBlendMode(blendMode);
+ 
+-    this->blendState->Release();
++    if(this->currentBlendModeDX == blendMode) return;
++    this->currentBlendModeDX = blendMode;
+ 
+     auto &blendDescRT0 = this->blendDesc.RenderTarget[0];
+     switch(blendMode) {
+@@ -708,24 +818,22 @@ void DirectX11Interface::setBlendMode(DrawBlendMode blendMode) {
+         } break;
+     }
+ 
+-    this->device->CreateBlendState(&this->blendDesc, &this->blendState);
+-    this->deviceContext->OMSetBlendState(this->blendState, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
++    this->applyBlendState();
+ }
+ 
+ void DirectX11Interface::setDepthBuffer(bool enabled) {
+-    this->depthStencilState->Release();
+-    this->depthStencilDesc.DepthEnable = (enabled ? TRUE : FALSE);
++    const BOOL want = enabled ? TRUE : FALSE;
++    if(this->depthStencilDesc.DepthEnable == want) return;
++    this->depthStencilDesc.DepthEnable = want;
+     this->depthStencilDesc.DepthWriteMask = (enabled ? D3D11_DEPTH_WRITE_MASK_ALL : D3D11_DEPTH_WRITE_MASK_ZERO);
+-    this->device->CreateDepthStencilState(&this->depthStencilDesc, &this->depthStencilState);
+-    this->deviceContext->OMSetDepthStencilState(this->depthStencilState,
+-                                                0);  // for 0 see StencilReadMask, StencilWriteMask
++    this->applyDepthStencilState();
+ }
+ 
+ void DirectX11Interface::setCulling(bool culling) {
+-    this->rasterizerState->Release();
+-    this->rasterizerDesc.CullMode = (culling ? D3D11_CULL_BACK : D3D11_CULL_NONE);
+-    this->device->CreateRasterizerState(&this->rasterizerDesc, &this->rasterizerState);
+-    this->deviceContext->RSSetState(this->rasterizerState);
++    const D3D11_CULL_MODE want = culling ? D3D11_CULL_BACK : D3D11_CULL_NONE;
++    if(this->rasterizerDesc.CullMode == want) return;
++    this->rasterizerDesc.CullMode = want;
++    this->applyRasterizerState();
+ }
+ 
+ void DirectX11Interface::setColorWriting(bool /*r*/, bool /*g*/, bool /*b*/, bool /*a*/) {}
+@@ -738,17 +846,17 @@ void DirectX11Interface::setColorInversion(bool enabled) {
+ }
+ 
+ void DirectX11Interface::setAntialiasing(bool aa) {
+-    this->rasterizerState->Release();
+-    this->rasterizerDesc.MultisampleEnable = (aa ? TRUE : FALSE);
+-    this->device->CreateRasterizerState(&this->rasterizerDesc, &this->rasterizerState);
+-    this->deviceContext->RSSetState(this->rasterizerState);
++    const BOOL want = aa ? TRUE : FALSE;
++    if(this->rasterizerDesc.MultisampleEnable == want) return;
++    this->rasterizerDesc.MultisampleEnable = want;
++    this->applyRasterizerState();
+ }
+ 
+ void DirectX11Interface::setWireframe(bool enabled) {
+-    this->rasterizerState->Release();
+-    this->rasterizerDesc.FillMode = (enabled ? D3D11_FILL_WIREFRAME : D3D11_FILL_SOLID);
+-    this->device->CreateRasterizerState(&this->rasterizerDesc, &this->rasterizerState);
+-    this->deviceContext->RSSetState(this->rasterizerState);
++    const D3D11_FILL_MODE want = enabled ? D3D11_FILL_WIREFRAME : D3D11_FILL_SOLID;
++    if(this->rasterizerDesc.FillMode == want) return;
++    this->rasterizerDesc.FillMode = want;
++    this->applyRasterizerState();
+ }
+ 
+ void DirectX11Interface::flush() { this->deviceContext->Flush(); }
+@@ -950,7 +1058,7 @@ void DirectX11Interface::onResolutionChange(vec2 newResolution) {
+         }
+ 
+         // use new framebuffer
+-        this->deviceContext->OMSetRenderTargets(1, &this->frameBuffer, this->frameBufferDepthStencilView);
++        this->setRenderTargets(this->frameBuffer, this->frameBufferDepthStencilView, true);
+         // debugLog("Rebuilt resolution {:g}x{:g}", this->vResolution.x, this->vResolution.y);
+     } else {
+         // debugLog("Engine was drawing, not rebuilding rendertarget {:g}x{:g}", newResolution.x, newResolution.y);
+@@ -966,6 +1074,7 @@ void DirectX11Interface::onResolutionChange(vec2 newResolution) {
+         .MaxDepth = 1.0f,  // NOTE: between 0 and 1
+     };
+ 
++    this->currentViewport = viewport;
+     this->deviceContext->RSSetViewports(1, &viewport);
+     // resizeTarget(m_vResolution);
+     // debugLog("Set viewport {:g}x{:g}", viewport.Width, viewport.Height);
+@@ -985,8 +1094,9 @@ void DirectX11Interface::setTexturing(bool enabled, bool force) {
+ }
+ 
+ void DirectX11Interface::updateMiscUniform() {
+-    this->shaderTexturedGeneric->setUniform4f("misc", this->bTexturingEnabled ? 1.f : 0.f,
+-                                              this->bColorInversion ? 1.f : 0.f, this->bDrawColorless ? 1.f : 0.f, 0.f);
++    this->shaderTexturedGeneric->setMiscDirect(this->bTexturingEnabled ? 1.f : 0.f,
++                                               this->bColorInversion ? 1.f : 0.f, this->bDrawColorless ? 1.f : 0.f,
++                                               0.f);
+ }
+ 
+ void DirectX11Interface::setDrawColorless(bool colorless) {
+@@ -1000,7 +1110,113 @@ void DirectX11Interface::syncColUniform() {
+     if(!this->bColUniformDirty) return;
+ 
+     this->bColUniformDirty = false;
+-    this->shaderTexturedGeneric->setUniform4f("col", m_data->color);
++    this->shaderTexturedGeneric->setColDirect(m_data->color);
++}
++
++void DirectX11Interface::bindVertexBuffer(ID3D11Buffer *buffer, UINT stride, UINT offset) {
++    if(this->boundVertexBuffer == buffer && this->boundVertexStride == stride && this->boundVertexOffset == offset)
++        return;
++    this->boundVertexBuffer = buffer;
++    this->boundVertexStride = stride;
++    this->boundVertexOffset = offset;
++    this->deviceContext->IASetVertexBuffers(0, 1, &buffer, &stride, &offset);
++}
++
++void DirectX11Interface::bindIndexBuffer(ID3D11Buffer *buffer, DXGI_FORMAT format, UINT offset) {
++    if(this->boundIndexBuffer == buffer && this->boundIndexFormat == format && this->boundIndexOffset == offset) return;
++    this->boundIndexBuffer = buffer;
++    this->boundIndexFormat = format;
++    this->boundIndexOffset = offset;
++    this->deviceContext->IASetIndexBuffer(buffer, format, offset);
++}
++
++void DirectX11Interface::setPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY topology) {
++    if(this->boundTopology == topology) return;
++    this->boundTopology = topology;
++    this->deviceContext->IASetPrimitiveTopology(topology);
++}
++
++void DirectX11Interface::onBufferDestroyed(ID3D11Buffer *buffer) {
++    if(!buffer) return;
++    if(this->boundVertexBuffer == buffer) this->boundVertexBuffer = nullptr;
++    if(this->boundIndexBuffer == buffer) this->boundIndexBuffer = nullptr;
++}
++
++void DirectX11Interface::bindTexture(unsigned int unit, ID3D11ShaderResourceView *srv, ID3D11SamplerState *sampler,
++                                     ID3D11ShaderResourceView *&outPrevSRV, ID3D11SamplerState *&outPrevSampler) {
++    outPrevSRV = this->logicalSRVs[unit];
++    outPrevSampler = this->logicalSamplers[unit];
++    this->logicalSRVs[unit] = srv;
++    this->logicalSamplers[unit] = sampler;
++
++    if(this->gpuSRVs[unit] != srv) {
++        this->gpuSRVs[unit] = srv;
++        this->deviceContext->PSSetShaderResources(unit, 1, &srv);
++    }
++    if(this->gpuSamplers[unit] != sampler) {
++        this->gpuSamplers[unit] = sampler;
++        this->deviceContext->PSSetSamplers(unit, 1, &sampler);
++    }
++}
++
++void DirectX11Interface::unbindTexture(unsigned int unit, ID3D11ShaderResourceView *prevSRV,
++                                       ID3D11SamplerState *prevSampler) {
++    this->logicalSRVs[unit] = prevSRV;
++    this->logicalSamplers[unit] = prevSampler;
++
++    if(prevSRV != nullptr && this->gpuSRVs[unit] != prevSRV) {
++        this->gpuSRVs[unit] = prevSRV;
++        this->deviceContext->PSSetShaderResources(unit, 1, &prevSRV);
++    }
++    if(prevSampler != nullptr && this->gpuSamplers[unit] != prevSampler) {
++        this->gpuSamplers[unit] = prevSampler;
++        this->deviceContext->PSSetSamplers(unit, 1, &prevSampler);
++    }
++}
++
++void DirectX11Interface::unbindSRVIfBound(ID3D11ShaderResourceView *srv) {
++    if(!srv) return;
++    ID3D11ShaderResourceView *nullSRV = nullptr;
++    for(unsigned int u = 0; u < Graphics::MAX_TEXTURE_UNITS; ++u) {
++        if(this->gpuSRVs[u] == srv) {
++            this->gpuSRVs[u] = nullptr;
++            this->deviceContext->PSSetShaderResources(u, 1, &nullSRV);
++        }
++        if(this->logicalSRVs[u] == srv) {
++            this->logicalSRVs[u] = nullptr;
++        }
++    }
++}
++
++void DirectX11Interface::onTextureDestroyed(ID3D11ShaderResourceView *srv, ID3D11SamplerState *sampler) {
++    ID3D11ShaderResourceView *nullSRV = nullptr;
++    ID3D11SamplerState *nullSampler = nullptr;
++    for(unsigned int u = 0; u < Graphics::MAX_TEXTURE_UNITS; ++u) {
++        if(srv && this->gpuSRVs[u] == srv) {
++            this->gpuSRVs[u] = nullptr;
++            if(this->deviceContext) this->deviceContext->PSSetShaderResources(u, 1, &nullSRV);
++        }
++        if(srv && this->logicalSRVs[u] == srv) this->logicalSRVs[u] = nullptr;
++        if(sampler && this->gpuSamplers[u] == sampler) {
++            this->gpuSamplers[u] = nullptr;
++            if(this->deviceContext) this->deviceContext->PSSetSamplers(u, 1, &nullSampler);
++        }
++        if(sampler && this->logicalSamplers[u] == sampler) this->logicalSamplers[u] = nullptr;
++    }
++}
++
++void DirectX11Interface::setRenderTargets(ID3D11RenderTargetView *rtv, ID3D11DepthStencilView *dsv, bool force) {
++    if(!force && this->currentRTV == rtv && this->currentDSV == dsv) return;
++    this->currentRTV = rtv;
++    this->currentDSV = dsv;
++    this->deviceContext->OMSetRenderTargets(1, &rtv, dsv);
++}
++
++void DirectX11Interface::onRenderTargetDestroyed(ID3D11RenderTargetView *rtv, ID3D11DepthStencilView *dsv) {
++    if((rtv && this->currentRTV == rtv) || (dsv && this->currentDSV == dsv)) {
++        this->currentRTV = nullptr;
++        this->currentDSV = nullptr;
++    }
+ }
+ 
+ Image *DirectX11Interface::createImage(std::string filePath, bool mipmapped, bool keepInSystemMemory) {
+@@ -1051,7 +1267,10 @@ u32 DirectX11Interface::reserveBlockIndices(std::span<const u16> pattern, u16 bl
+             debugLog("DirectX Error: Couldn't create the indices of {} blocks", numBlocks);
+             return NO_BLOCK_INDICES;
+         }
+-        if(it->buffer) it->buffer->Release();
++        if(it->buffer) {
++            this->onBufferDestroyed(it->buffer);
++            it->buffer->Release();
++        }
+         it->buffer = buffer;
+         it->numBlocks = (u32)grown;
+     }
+@@ -1109,8 +1328,8 @@ DXGI_MODE_DESC DirectX11Interface::queryCurrentSwapchainDesc() const {
+ void DirectX11Interface::uploadAndDrawVertexBatch(D3D_PRIMITIVE_TOPOLOGY topology) {
+     const UINT stride = sizeof(SimpleVertex);
+     const UINT offset = 0;
+-    this->deviceContext->IASetVertexBuffers(0, 1, &this->vertexBuffer, &stride, &offset);
+-    this->deviceContext->IASetPrimitiveTopology(topology);
++    this->bindVertexBuffer(this->vertexBuffer, stride, offset);
++    this->setPrimitiveTopology(topology);
+ 
+     // batch large vertex arrays into multiple draw calls
+     size_t verticesRemaining = this->vertices.size();
+diff --git a/src/Engine/Renderer/DirectX11/DirectX11Interface.h b/src/Engine/Renderer/DirectX11/DirectX11Interface.h
+index 0f3a55a..d3390d7 100644
+--- a/src/Engine/Renderer/DirectX11/DirectX11Interface.h
++++ b/src/Engine/Renderer/DirectX11/DirectX11Interface.h
+@@ -17,6 +17,7 @@
+ #include "Color.h"
+ #include "types.h"
+ 
++#include <array>
+ #include <span>
+ #include <vector>
+ 
+@@ -143,6 +144,23 @@ class DirectX11Interface final : public ModernGraphicsShared {
+     inline DirectX11Shader *getActiveShader() const { return this->activeShader; }
+     void setTexturing(bool enabled, bool force = false) override;
+ 
++    // D3D11 state cache helpers (eliminate Get* round-trips and redundant binds)
++    void bindVertexBuffer(ID3D11Buffer *buffer, UINT stride, UINT offset);
++    void bindIndexBuffer(ID3D11Buffer *buffer, DXGI_FORMAT format, UINT offset);
++    void setPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY topology);
++    void onBufferDestroyed(ID3D11Buffer *buffer);
++
++    void bindTexture(unsigned int unit, ID3D11ShaderResourceView *srv, ID3D11SamplerState *sampler,
++                     ID3D11ShaderResourceView *&outPrevSRV, ID3D11SamplerState *&outPrevSampler);
++    void unbindTexture(unsigned int unit, ID3D11ShaderResourceView *prevSRV, ID3D11SamplerState *prevSampler);
++    void unbindSRVIfBound(ID3D11ShaderResourceView *srv);
++    void onTextureDestroyed(ID3D11ShaderResourceView *srv, ID3D11SamplerState *sampler);
++
++    [[nodiscard]] inline ID3D11RenderTargetView *getCurrentRTV() const { return this->currentRTV; }
++    [[nodiscard]] inline ID3D11DepthStencilView *getCurrentDSV() const { return this->currentDSV; }
++    void setRenderTargets(ID3D11RenderTargetView *rtv, ID3D11DepthStencilView *dsv, bool force = false);
++    void onRenderTargetDestroyed(ID3D11RenderTargetView *rtv, ID3D11DepthStencilView *dsv);
++
+     // the shared index buffer of the vaos with this pattern (see VertexArrayObject::setBlockIndices), grown to
+     // numBlocks. what getBlockIndexBuffer() takes, NO_BLOCK_INDICES if it couldn't be created
+     u32 reserveBlockIndices(std::span<const u16> pattern, u16 blockSize, u32 numBlocks);
+@@ -181,6 +199,11 @@ class DirectX11Interface final : public ModernGraphicsShared {
+     void setDrawColorless(bool colorless);
+     void syncColUniform();
+ 
++    // cached state object getters/binders
++    void applyRasterizerState(bool force = false);
++    void applyBlendState(bool force = false);
++    void applyDepthStencilState(bool force = false);
++
+    private:
+     // state and initialization settings
+     static constexpr size_t MAX_VERTEX_BUFFER_VERTS{16384};
+@@ -280,9 +303,35 @@ class DirectX11Interface final : public ModernGraphicsShared {
+     ID3D11Texture2D *frameBufferDepthStencilTexture{nullptr};
+     ID3D11DepthStencilView *frameBufferDepthStencilView{nullptr};
+ 
+-    ID3D11RasterizerState *rasterizerState{nullptr};
+-    ID3D11DepthStencilState *depthStencilState{nullptr};
+-    ID3D11BlendState *blendState{nullptr};
++    std::array<ID3D11RasterizerState *, 16> rasterizerCache{};
++    std::array<ID3D11DepthStencilState *, 2> depthStencilCache{};
++    std::array<ID3D11BlendState *, 10> blendCache{};
++    u8 currentRasterizerKey{0xFF};
++    u8 currentDepthKey{0xFF};
++    u8 currentBlendKey{0xFF};
++    DrawBlendMode currentBlendModeDX{DrawBlendMode::ALPHA};
++    bool bBlendingEnabledDX{true};
++
++    D3D11_VIEWPORT currentViewport{0.f, 0.f, 0.f, 0.f, 0.f, 1.f};
++    D3D11_RECT currentScissorRect{0, 0, 0, 0};
++    bool bHasScissorRect{false};
++
++    ID3D11Buffer *boundVertexBuffer{nullptr};
++    UINT boundVertexStride{0};
++    UINT boundVertexOffset{0};
++    ID3D11Buffer *boundIndexBuffer{nullptr};
++    DXGI_FORMAT boundIndexFormat{DXGI_FORMAT_UNKNOWN};
++    UINT boundIndexOffset{0};
++    D3D_PRIMITIVE_TOPOLOGY boundTopology{D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED};
++
++    ID3D11RenderTargetView *currentRTV{nullptr};
++    ID3D11DepthStencilView *currentDSV{nullptr};
++
++    std::array<ID3D11ShaderResourceView *, Graphics::MAX_TEXTURE_UNITS> logicalSRVs{};
++    std::array<ID3D11SamplerState *, Graphics::MAX_TEXTURE_UNITS> logicalSamplers{};
++    std::array<ID3D11ShaderResourceView *, Graphics::MAX_TEXTURE_UNITS> gpuSRVs{};
++    std::array<ID3D11SamplerState *, Graphics::MAX_TEXTURE_UNITS> gpuSamplers{};
++
+     DirectX11Shader *shaderTexturedGeneric{nullptr};
+ 
+     std::vector<SimpleVertex> vertices;
+diff --git a/src/Engine/Renderer/DirectX11/DirectX11RenderTarget.cpp b/src/Engine/Renderer/DirectX11/DirectX11RenderTarget.cpp
+index e326a0e..7e304ff 100644
+--- a/src/Engine/Renderer/DirectX11/DirectX11RenderTarget.cpp
++++ b/src/Engine/Renderer/DirectX11/DirectX11RenderTarget.cpp
+@@ -33,6 +33,7 @@ DirectX11RenderTarget::DirectX11RenderTarget(int x, int y, int width, int height
+ 
+     this->iTextureUnitBackup = 0;
+     this->prevShaderResourceView = nullptr;
++    this->prevSamplerState = nullptr;
+ }
+ 
+ void DirectX11RenderTarget::init() {
+@@ -159,6 +160,12 @@ void DirectX11RenderTarget::init() {
+ void DirectX11RenderTarget::initAsync() { this->setAsyncReady(true); }
+ 
+ void DirectX11RenderTarget::destroy() {
++    if(g) {
++        auto* dx11 = static_cast<DirectX11Interface*>(g);
++        dx11->onTextureDestroyed(this->shaderResourceView, this->samplerState);
++        dx11->onRenderTargetDestroyed(this->renderTargetView, this->depthStencilView);
++    }
++
+     if(this->samplerState != nullptr) this->samplerState->Release();
+ 
+     if(this->shaderResourceView != nullptr) this->shaderResourceView->Release();
+@@ -182,15 +189,15 @@ void DirectX11RenderTarget::destroy() {
+ void DirectX11RenderTarget::enable(bool clear) {
+     if(!this->isReady()) return;
+ 
+-    auto* context = static_cast<DirectX11Interface*>(g)->getDeviceContext();
++    auto* dx11 = static_cast<DirectX11Interface*>(g);
++    auto* context = dx11->getDeviceContext();
+ 
+-    // backup
+-    // HACKHACK: slow af
+-    {
+-        context->OMGetRenderTargets(1, &this->prevRenderTargetView, &this->prevDepthStencilView);
+-    }
++    this->prevRenderTargetView = dx11->getCurrentRTV();
++    this->prevDepthStencilView = dx11->getCurrentDSV();
+ 
+-    context->OMSetRenderTargets(1, &this->renderTargetView, this->depthStencilView);
++    // Prevent D3D11 SRV/RTV simultaneous-binding hazard if this RT was left hot as a texture
++    dx11->unbindSRVIfBound(this->shaderResourceView);
++    dx11->setRenderTargets(this->renderTargetView, this->depthStencilView);
+ 
+     if(!clear) return;
+ 
+@@ -208,25 +215,10 @@ void DirectX11RenderTarget::enable(bool clear) {
+ void DirectX11RenderTarget::disable() {
+     if(!this->isReady()) return;
+ 
+-    // restore
+-    // HACKHACK: slow af
+-    {
+-        static_cast<DirectX11Interface*>(g)->getDeviceContext()->OMSetRenderTargets(1, &this->prevRenderTargetView,
+-                                                                                    this->prevDepthStencilView);
+-
+-        // refcount
+-        {
+-            if(this->prevRenderTargetView != nullptr) {
+-                this->prevRenderTargetView->Release();
+-                this->prevRenderTargetView = nullptr;
+-            }
+-
+-            if(this->prevDepthStencilView != nullptr) {
+-                this->prevDepthStencilView->Release();
+-                this->prevDepthStencilView = nullptr;
+-            }
+-        }
+-    }
++    auto* dx11 = static_cast<DirectX11Interface*>(g);
++    dx11->setRenderTargets(this->prevRenderTargetView, this->prevDepthStencilView);
++    this->prevRenderTargetView = nullptr;
++    this->prevDepthStencilView = nullptr;
+ }
+ 
+ void DirectX11RenderTarget::bind(unsigned int textureUnit) {
+@@ -234,18 +226,10 @@ void DirectX11RenderTarget::bind(unsigned int textureUnit) {
+     assert(textureUnit < Graphics::MAX_TEXTURE_UNITS);
+ 
+     auto* dx11 = static_cast<DirectX11Interface*>(g);
+-    auto* context = dx11->getDeviceContext();
+-
+     this->iTextureUnitBackup = textureUnit;
+ 
+-    // backup
+-    // HACKHACK: slow af
+-    {
+-        context->PSGetShaderResources(textureUnit, 1, &this->prevShaderResourceView);
+-    }
+-
+-    context->PSSetShaderResources(textureUnit, 1, &this->shaderResourceView);
+-    context->PSSetSamplers(textureUnit, 1, &this->samplerState);
++    dx11->bindTexture(textureUnit, this->shaderResourceView, this->samplerState, this->prevShaderResourceView,
++                      this->prevSamplerState);
+ 
+     if(textureUnit == 0) dx11->setTexturing(true);  // enable texturing (the default shader only samples unit 0)
+ }
+@@ -253,20 +237,10 @@ void DirectX11RenderTarget::bind(unsigned int textureUnit) {
+ void DirectX11RenderTarget::unbind() {
+     if(!this->isReady()) return;
+ 
+-    // restore
+-    // HACKHACK: slow af
+-    {
+-        static_cast<DirectX11Interface*>(g)->getDeviceContext()->PSSetShaderResources(this->iTextureUnitBackup, 1,
+-                                                                                      &this->prevShaderResourceView);
+-
+-        // refcount
+-        {
+-            if(this->prevShaderResourceView != nullptr) {
+-                this->prevShaderResourceView->Release();
+-                this->prevShaderResourceView = nullptr;
+-            }
+-        }
+-    }
++    auto* dx11 = static_cast<DirectX11Interface*>(g);
++    dx11->unbindTexture(this->iTextureUnitBackup, this->prevShaderResourceView, this->prevSamplerState);
++    this->prevShaderResourceView = nullptr;
++    this->prevSamplerState = nullptr;
+ }
+ 
+ #endif
+diff --git a/src/Engine/Renderer/DirectX11/DirectX11RenderTarget.h b/src/Engine/Renderer/DirectX11/DirectX11RenderTarget.h
+index 60f9a45..c1e430d 100644
+--- a/src/Engine/Renderer/DirectX11/DirectX11RenderTarget.h
++++ b/src/Engine/Renderer/DirectX11/DirectX11RenderTarget.h
+@@ -60,6 +60,7 @@ class DirectX11RenderTarget final : public RenderTarget {
+ 
+     unsigned int iTextureUnitBackup;
+     ID3D11ShaderResourceView *prevShaderResourceView;
++    ID3D11SamplerState *prevSamplerState;
+ };
+ 
+ #endif
+diff --git a/src/Engine/Renderer/DirectX11/DirectX11Shader.cpp b/src/Engine/Renderer/DirectX11/DirectX11Shader.cpp
+index 7dd52c6..31352b0 100644
+--- a/src/Engine/Renderer/DirectX11/DirectX11Shader.cpp
++++ b/src/Engine/Renderer/DirectX11/DirectX11Shader.cpp
+@@ -112,10 +112,7 @@ void releaseBlob(ID3DBlob *blob) {
+ #define MCENGINE_D3D11_SHADER_MAX_NUM_CONSTANT_BUFFERS 9
+ 
+ DirectX11Shader::DirectX11Shader(std::string_view vertexShader, std::string_view fragmentShader)
+-    : Shader(), sVsh(vertexShader), sFsh(fragmentShader) {
+-    this->prevVSConstantBuffers.resize(MCENGINE_D3D11_SHADER_MAX_NUM_CONSTANT_BUFFERS, nullptr);
+-    this->prevPSConstantBuffers.resize(MCENGINE_D3D11_SHADER_MAX_NUM_CONSTANT_BUFFERS, nullptr);
+-}
++    : Shader(), sVsh(vertexShader), sFsh(fragmentShader) {}
+ 
+ void DirectX11Shader::init() {
+     // the generated HLSL carries no metadata; D3DReflect (in compile()) discovers the input layout + cbuffers
+@@ -151,36 +148,29 @@ void DirectX11Shader::destroy() {
+     }
+ 
+     this->uniformLocationCache.clear();
++    this->mvpEntry = {};
++    this->colEntry = {};
++    this->miscEntry = {};
+     this->bConstantBuffersUpToDate = false;
+ }
+ 
+-void DirectX11Shader::enable() {
+-    auto *dx11 = static_cast<DirectX11Interface *>(g);
+-    if(!this->isReady() || dx11->getActiveShader() == this) return;
+-
+-    auto *context = dx11->getDeviceContext();
+-
+-    // backup
+-    // HACKHACK: slow af
+-    {
+-        this->prevShader = dx11->getActiveShader();
+-
+-        context->IAGetInputLayout(&this->prevInputLayout);
+-        context->VSGetShader(&this->prevVS, nullptr, nullptr);
+-        context->PSGetShader(&this->prevPS, nullptr, nullptr);
+-        context->VSGetConstantBuffers(0, (UINT)this->prevVSConstantBuffers.size(), &this->prevVSConstantBuffers[0]);
+-        context->PSGetConstantBuffers(0, (UINT)this->prevPSConstantBuffers.size(), &this->prevPSConstantBuffers[0]);
+-
+-        this->bStateBackedUp = true;  // mark that we actually backed up state
+-    }
+-
++void DirectX11Shader::bindPipeline(ID3D11DeviceContext *context) const {
+     context->IASetInputLayout(this->inputLayout);
+     context->VSSetShader(this->vs, nullptr, 0);
+     context->PSSetShader(this->ps, nullptr, 0);
+ 
+     if(!this->vsBuffers.empty()) context->VSSetConstantBuffers(0, (UINT)this->vsBuffers.size(), &this->vsBuffers[0]);
+     if(!this->psBuffers.empty()) context->PSSetConstantBuffers(0, (UINT)this->psBuffers.size(), &this->psBuffers[0]);
++}
++
++void DirectX11Shader::enable() {
++    auto *dx11 = static_cast<DirectX11Interface *>(g);
++    if(!this->isReady() || dx11->getActiveShader() == this) return;
+ 
++    this->prevShader = dx11->getActiveShader();
++    this->bStateBackedUp = true;
++
++    this->bindPipeline(dx11->getDeviceContext());
+     dx11->setActiveShader(this);
+ 
+     // the newly activated shader may not have the current MVP if no transform
+@@ -193,108 +183,72 @@ void DirectX11Shader::disable() {
+     auto *dx11 = static_cast<DirectX11Interface *>(g);
+     if(!this->isReady() || dx11->getActiveShader() != this || !this->bStateBackedUp) return;
+ 
+-    auto *context = dx11->getDeviceContext();
+-
+-    // restore
+-    // HACKHACK: slow af
+-    {
+-        UINT numPrevVS = 0;
+-        for(auto &prevConstantBuffer : this->prevVSConstantBuffers) {
+-            if(prevConstantBuffer != nullptr)
+-                numPrevVS++;
+-            else
+-                break;
+-        }
+-        UINT numPrevPS = 0;
+-        for(auto &prevConstantBuffer : this->prevPSConstantBuffers) {
+-            if(prevConstantBuffer != nullptr)
+-                numPrevPS++;
+-            else
+-                break;
+-        }
+-
+-        context->IASetInputLayout(this->prevInputLayout);
+-        context->VSSetShader(this->prevVS, nullptr, 0);
+-        context->PSSetShader(this->prevPS, nullptr, 0);
+-        if(numPrevVS > 0) context->VSSetConstantBuffers(0, numPrevVS, &this->prevVSConstantBuffers[0]);
+-        if(numPrevPS > 0) context->PSSetConstantBuffers(0, numPrevPS, &this->prevPSConstantBuffers[0]);
++    DirectX11Shader *restore = this->prevShader;
++    this->prevShader = nullptr;
++    this->bStateBackedUp = false;
+ 
+-        // refcount
+-        {
+-            if(this->prevInputLayout != nullptr) {
+-                this->prevInputLayout->Release();
+-                this->prevInputLayout = nullptr;
+-            }
++    if(restore != nullptr && restore->isReady()) {
++        restore->bindPipeline(dx11->getDeviceContext());
++    }
++    dx11->setActiveShader(restore);
++}
+ 
+-            if(this->prevVS != nullptr) {
+-                this->prevVS->Release();
+-                this->prevVS = nullptr;
+-            }
++void DirectX11Shader::writeCachedUniform(const CACHE_ENTRY &cacheEntry, const void *const src, unsigned int numBytes) {
++    CONSTANT_BUFFER &cb = this->constantBuffers[cacheEntry.bufferIndex];
+ 
+-            if(this->prevPS != nullptr) {
+-                this->prevPS->Release();
+-                this->prevPS = nullptr;
+-            }
++    const unsigned int n = Mc::min(numBytes, cacheEntry.sizeBytes);
++    float *dst = &cb.cpuData[cacheEntry.offsetBytes / sizeof(float)];
++    if(memcmp(dst, src, n) != 0) {
++        memcpy(dst, src, n);
++        cb.dirty = true;
++        this->bConstantBuffersUpToDate = false;
++    }
++}
+ 
+-            for(auto &buffer : this->prevVSConstantBuffers) {
+-                if(buffer != nullptr) {
+-                    buffer->Release();
+-                    buffer = nullptr;
+-                }
+-            }
+-            for(auto &buffer : this->prevPSConstantBuffers) {
+-                if(buffer != nullptr) {
+-                    buffer->Release();
+-                    buffer = nullptr;
+-                }
+-            }
+-        }
++void DirectX11Shader::setColDirect(Color color) {
++    if(!this->isReady() || this->colEntry.bufferIndex < 0) return;
++    const float v[4] = {color.Rf(), color.Gf(), color.Bf(), color.Af()};
++    this->writeCachedUniform(this->colEntry, v, sizeof(v));
++}
+ 
+-        dx11->setActiveShader(this->prevShader);
+-        this->bStateBackedUp = false;  // clear the flag after restore
+-    }
++void DirectX11Shader::setMiscDirect(float x, float y, float z, float w) {
++    if(!this->isReady() || this->miscEntry.bufferIndex < 0) return;
++    const float v[4] = {x, y, z, w};
++    this->writeCachedUniform(this->miscEntry, v, sizeof(v));
+ }
+ 
+ void DirectX11Shader::writeUniform(std::string_view name, [[maybe_unused]] UniformType type, const void *const src,
+                                    unsigned int numBytes) {
+     if(!this->isReady()) return;
+ 
++    if(name == "mvp"sv && this->mvpEntry.bufferIndex >= 0) {
++        this->writeCachedUniform(this->mvpEntry, src, numBytes);
++        return;
++    }
++
+     const auto &cachedValue = this->uniformLocationCache.find(name);
+     if(cachedValue == this->uniformLocationCache.end()) {
+         logIfCV(debug_shaders, "DirectX11Shader Warning: Can't find uniform {:s}", name);
+         return;
+     }
+ 
+-    const CACHE_ENTRY &cacheEntry = cachedValue->second;
+-    CONSTANT_BUFFER &cb = this->constantBuffers[cacheEntry.bufferIndex];
+-
+-    // raw copy: spirv-cross emits row_major matrices + mul(vec, mat), matching the GLSL/SPIR-V convention
+-    // (same as engine)
+-    const unsigned int n = Mc::min(numBytes, cacheEntry.sizeBytes);
+-    float *dst = &cb.cpuData[cacheEntry.offsetBytes / sizeof(float)];
+-    if(memcmp(dst, src, n) != 0)  // NOTE: ignore redundant updates
+-    {
+-        memcpy(dst, src, n);
+-
+-        // NOTE: uniforms will be lazy updated later in onJustBeforeDraw() below
+-        // NOTE: this way we concatenate multiple uniform updates into one single gpu memory transfer
+-        this->bConstantBuffersUpToDate = false;
+-    }
++    this->writeCachedUniform(cachedValue->second, src, numBytes);
+ }
+ 
+ void DirectX11Shader::onJustBeforeDraw() {
+     if(!this->isReady()) return;
+ 
+-    // lazy update uniforms
++    // lazy update uniforms: only upload constant buffers whose CPU mirror actually changed
+     if(!this->bConstantBuffersUpToDate) {
+         auto *dx11 = static_cast<DirectX11Interface *>(g);
++        auto *context = dx11->getDeviceContext();
+ 
+         for(auto &cb : this->constantBuffers) {
+-            if(cb.buffer == nullptr || cb.cpuData.empty()) continue;
++            if(!cb.dirty || cb.buffer == nullptr || cb.cpuData.empty()) continue;
+ 
+             // lock
+             D3D11_MAPPED_SUBRESOURCE mappedResource;
+-            if(FAILED(dx11->getDeviceContext()->Map(cb.buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedResource))) {
++            if(FAILED(context->Map(cb.buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedResource))) {
+                 debugLog("ERROR: failed to Map()!");
+                 continue;
+             }
+@@ -303,7 +257,8 @@ void DirectX11Shader::onJustBeforeDraw() {
+             memcpy(mappedResource.pData, &cb.cpuData[0], cb.cpuData.size() * sizeof(float));
+ 
+             // unlock
+-            dx11->getDeviceContext()->Unmap(cb.buffer, 0);
++            context->Unmap(cb.buffer, 0);
++            cb.dirty = false;
+ 
+             // stats
+             {
+@@ -446,8 +401,14 @@ bool DirectX11Shader::reflectConstantBuffers(ID3DBlob *blob, Stage stage) {
+             std::string_view varName{varDesc.Name};
+             if(varName.starts_with(stage == Stage::VERTEX ? "vu_"sv : "fu_"sv)) varName.remove_prefix(3);
+ 
+-            this->uniformLocationCache[std::string{varName}] =
+-                CACHE_ENTRY{bufferIndex, varDesc.StartOffset, varDesc.Size};
++            const CACHE_ENTRY entry{bufferIndex, varDesc.StartOffset, varDesc.Size};
++            if(varName == "mvp"sv)
++                this->mvpEntry = entry;
++            else if(varName == "col"sv)
++                this->colEntry = entry;
++            else if(varName == "misc"sv)
++                this->miscEntry = entry;
++            this->uniformLocationCache[std::string{varName}] = entry;
+         }
+ 
+         // create the GPU buffer (std140 byte widths are already 16-byte multiples)
+diff --git a/src/Engine/Renderer/DirectX11/DirectX11Shader.h b/src/Engine/Renderer/DirectX11/DirectX11Shader.h
+index 7abbead..11008fa 100644
+--- a/src/Engine/Renderer/DirectX11/DirectX11Shader.h
++++ b/src/Engine/Renderer/DirectX11/DirectX11Shader.h
+@@ -71,6 +71,8 @@ class DirectX11Shader final : public Shader {
+ 
+     // ILLEGAL:
+     void onJustBeforeDraw();
++    void setColDirect(Color color);
++    void setMiscDirect(float x, float y, float z, float w);
+     inline unsigned long getStatsNumConstantBufferUploadsPerFrame() const {
+         return this->iStatsNumConstantBufferUploadsPerFrameCounter;
+     }
+@@ -91,6 +93,7 @@ class DirectX11Shader final : public Shader {
+         UINT registerSlot{0};
+         std::vector<float> cpuData;  // CPU-side mirror; byteWidth/sizeof(float) floats
+         ID3D11Buffer *buffer{nullptr};
++        bool dirty{true};
+     };
+ 
+     struct CACHE_ENTRY {
+@@ -99,6 +102,9 @@ class DirectX11Shader final : public Shader {
+         unsigned int sizeBytes{0};    // byte size of the uniform
+     };
+ 
++    void bindPipeline(ID3D11DeviceContext *context) const;
++    void writeCachedUniform(const CACHE_ENTRY &entry, const void *const src, unsigned int numBytes);
++
+    protected:
+     void init() override;
+     void initAsync() override;
+@@ -126,11 +132,10 @@ class DirectX11Shader final : public Shader {
+     bool bStateBackedUp{false};
+ 
+     DirectX11Shader *prevShader{nullptr};
+-    ID3D11VertexShader *prevVS{nullptr};
+-    ID3D11PixelShader *prevPS{nullptr};
+-    ID3D11InputLayout *prevInputLayout{nullptr};
+-    std::vector<ID3D11Buffer *> prevVSConstantBuffers;
+-    std::vector<ID3D11Buffer *> prevPSConstantBuffers;
++
++    CACHE_ENTRY mvpEntry{};
++    CACHE_ENTRY colEntry{};
++    CACHE_ENTRY miscEntry{};
+ 
+     Hash::unstable_stringmap<CACHE_ENTRY> uniformLocationCache;
+ 
+diff --git a/src/Engine/Renderer/DirectX11/DirectX11VertexArrayObject.cpp b/src/Engine/Renderer/DirectX11/DirectX11VertexArrayObject.cpp
+index 8e4d0a4..9749529 100644
+--- a/src/Engine/Renderer/DirectX11/DirectX11VertexArrayObject.cpp
++++ b/src/Engine/Renderer/DirectX11/DirectX11VertexArrayObject.cpp
+@@ -195,6 +195,7 @@ void DirectX11VertexArrayObject::destroy() {
+     VertexArrayObject::destroy();
+ 
+     if(this->vertexBuffer != nullptr) {
++        if(g) static_cast<DirectX11Interface*>(g)->onBufferDestroyed(this->vertexBuffer);
+         this->vertexBuffer->Release();
+         this->vertexBuffer = nullptr;
+     }
+@@ -221,12 +222,12 @@ void DirectX11VertexArrayObject::draw() {
+         const UINT stride = sizeof(DirectX11Interface::SimpleVertex);
+         const UINT offset = 0;
+ 
+-        context->IASetVertexBuffers(0, 1, &this->vertexBuffer, &stride, &offset);
+-        context->IASetPrimitiveTopology((D3D_PRIMITIVE_TOPOLOGY)primitiveToDirectX(this->convertedPrimitive));
++        dx11->bindVertexBuffer(this->vertexBuffer, stride, offset);
++        dx11->setPrimitiveTopology((D3D_PRIMITIVE_TOPOLOGY)primitiveToDirectX(this->convertedPrimitive));
+         if(this->blockIndexSlot == DirectX11Interface::NO_BLOCK_INDICES) {
+             context->Draw(end - start, start);
+         } else {
+-            context->IASetIndexBuffer(dx11->getBlockIndexBuffer(this->blockIndexSlot), DXGI_FORMAT_R32_UINT, 0);
++            dx11->bindIndexBuffer(dx11->getBlockIndexBuffer(this->blockIndexSlot), DXGI_FORMAT_R32_UINT, 0);
+             context->DrawIndexed(end - start, start, 0);
+         }
+     }
 diff --git a/src/Engine/Renderer/Graphics.h b/src/Engine/Renderer/Graphics.h
 index 4316de5..602a708 100644
 --- a/src/Engine/Renderer/Graphics.h
@@ -14455,10 +15694,19 @@ index 4316de5..602a708 100644
      virtual bool init() { return true; }   // must be called after the OS implementation constructor
      virtual void onTransformUpdate() = 0;  // called if matrices have changed and need to be (re-)applied/uploaded
 diff --git a/src/Engine/Resources/Font.cpp b/src/Engine/Resources/Font.cpp
-index 0a43bed..03d981d 100644
+index 0a43bed..0fe773f 100644
 --- a/src/Engine/Resources/Font.cpp
 +++ b/src/Engine/Resources/Font.cpp
-@@ -287,6 +287,7 @@ struct McFontImpl final {
+@@ -228,6 +228,8 @@ struct McFontImpl final {
+ 
+     std::vector<char32_t> m_vInitialGlyphs;
+     Hash::flat::map<char32_t, std::unique_ptr<GLYPH_METRICS>> m_mGlyphMetrics;
++    std::unique_ptr<std::array<const GLYPH_METRICS *, 128>> m_asciiGlyphs{
++        std::make_unique<std::array<const GLYPH_METRICS *, 128>>()};
+ 
+     std::unique_ptr<TextureAtlas> m_textureAtlas{nullptr};
+ 
+@@ -287,6 +289,7 @@ struct McFontImpl final {
      [[nodiscard]] float getGlyphHeight(char32_t character) const;
      [[nodiscard]] float getStringWidth(std::string_view text) const;
      [[nodiscard]] float getStringHeight(std::string_view text) const;
@@ -14466,7 +15714,7 @@ index 0a43bed..03d981d 100644
  
      // Public util
      [[nodiscard]] std::vector<std::string> wrap(std::string_view text, f64 max_width) const;
-@@ -395,6 +396,9 @@ float McFont::getGlyphWidth(char32_t character) const { return pImpl->getGlyphWi
+@@ -395,6 +398,9 @@ float McFont::getGlyphWidth(char32_t character) const { return pImpl->getGlyphWi
  float McFont::getGlyphHeight(char32_t character) const { return pImpl->getGlyphHeight(character); }
  float McFont::getStringWidth(std::string_view text) const { return pImpl->getStringWidth(text); }
  float McFont::getStringHeight(std::string_view text) const { return pImpl->getStringHeight(text); }
@@ -14476,7 +15724,15 @@ index 0a43bed..03d981d 100644
  std::vector<std::string> McFont::wrap(std::string_view text, f64 max_width) const {
      return pImpl->wrap(text, max_width);
  }
-@@ -697,6 +701,32 @@ float McFontImpl::getStringHeight(std::string_view text) const {
+@@ -535,6 +541,7 @@ void McFontImpl::destroy() {
+         m_ftFace = nullptr;
+     }
+     m_mGlyphMetrics.clear();
++    m_asciiGlyphs->fill(nullptr);
+     m_dynamicSlots.clear();
+ 
+     if(!m_bHeightManuallySet) {
+@@ -697,6 +704,32 @@ float McFontImpl::getStringHeight(std::string_view text) const {
      return height;
  }
  
@@ -14509,6 +15765,42 @@ index 0a43bed..03d981d 100644
  std::vector<std::string> McFontImpl::wrap(std::string_view text, f64 max_width) const {
      std::vector<std::string> lines;
      lines.emplace_back();
+@@ -801,9 +834,18 @@ std::string McFontImpl::ellipsize(std::string text, f64 max_width) const {
+ // Internal helper methods
+ 
+ const McFontImpl::GLYPH_METRICS &McFontImpl::getGlyphMetrics(char32_t ch) const {
++    if(ch < 128) {
++        if(const GLYPH_METRICS *cached = (*m_asciiGlyphs)[ch]; cached != nullptr && cached->inAtlas) {
++            return *cached;
++        }
++    }
++
+     FT_Face existingFace = nullptr;
+     if(const auto &it = m_mGlyphMetrics.find(ch); it != m_mGlyphMetrics.end()) {
+-        if(it->second->inAtlas) return *it->second;
++        if(it->second->inAtlas) {
++            if(ch < 128) (*m_asciiGlyphs)[ch] = it->second.get();
++            return *it->second;
++        }
+         existingFace = it->second->face;
+     }
+ 
+@@ -948,6 +990,7 @@ int McFontImpl::allocateDynamicSlot(char32_t ch) {
+             it->second->inAtlas = false;
+             it->second->dynamicSlot = -1;
+         }
++        if(dynamicLRUSlot.character < 128) (*m_asciiGlyphs)[dynamicLRUSlot.character] = nullptr;
+     }
+ 
+     dynamicLRUSlot.character = ch;
+@@ -1808,6 +1851,7 @@ bool McFont::addFallbackFont(const std::string &fontPath) {
+     // characters no font had before may be in this one
+     s_sharedFallbackFaceBlacklist.clear();
+     for(McFont *font : resourceManager->getFonts()) {
++        font->pImpl->m_asciiGlyphs->fill(nullptr);
+         erase_if(font->pImpl->m_mGlyphMetrics, [](const auto &entry) { return entry.second->missing; });
+     }
+     return true;
 diff --git a/src/Engine/Resources/Font.h b/src/Engine/Resources/Font.h
 index 4d679c1..ccd3d37 100644
 --- a/src/Engine/Resources/Font.h

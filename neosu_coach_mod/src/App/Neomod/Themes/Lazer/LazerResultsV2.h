@@ -14,6 +14,7 @@
 
 struct FinishedScore;
 class Image;
+class RenderTarget;
 class UIAvatar;
 class DatabaseBeatmap;
 enum class ScoreGrade : uint8_t;
@@ -139,9 +140,6 @@ class View final {
     // the list of a multiplayer match takes most of the space of the rank
     void setCompactRank(bool compact) { this->compactRank = compact; }
 
-    // map: whose background to show, or null
-    void draw(const DatabaseBeatmap *map);
-
     enum class FooterButton : u8 { BACK, RANKING, STATISTICS, STUDIO, WATCH, RETRY, COUNT };
     // the shown buttons, in the order of FooterButton
     using FooterVisibility = std::array<bool, (size_t)FooterButton::COUNT>;
@@ -152,6 +150,10 @@ class View final {
         bool hovered;
     };
     using FooterStates = std::array<FooterState, (size_t)FooterButton::COUNT>;
+
+    // map: whose background to show, or null. If footer is provided (singleplayer), it is composited
+    // into the cached main screen when stationary. Returns true if footer was already drawn.
+    bool draw(const DatabaseBeatmap *map, const FooterStates *footer = nullptr);
     [[nodiscard]] McRect getFooterRect(FooterButton button, const FooterVisibility &visible) const;
     void drawFooter(const FooterStates &buttons) const;
 
@@ -176,6 +178,9 @@ class View final {
     [[nodiscard]] const Image *getAvatar() const;
 
     std::unique_ptr<UIAvatar> avatar;
+    RenderTarget *mainCache{nullptr};
+    u64 mainCacheKey{0};
+    bool mainCacheValid{false};
 
     Page page{Page::MAIN};
     Page lastPage{Page::STATISTICS};  // stays drawn while scrolling away from it
