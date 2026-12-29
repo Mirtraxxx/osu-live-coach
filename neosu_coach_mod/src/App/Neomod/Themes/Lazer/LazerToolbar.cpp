@@ -336,7 +336,7 @@ void LazerToolbar::draw() {
 
     McFont *boldFont = osu->getLazerFontBold() ? osu->getLazerFontBold() : osu->getLazerFontSemi();
     McFont *semiFont = osu->getLazerFontSemi();
-    McFont *regFont = osu->getLazerFontRegular() ? osu->getLazerFontRegular() : semiFont;
+    McFont *regFont = osu->getLazerFont() ? osu->getLazerFont() : semiFont;
     McFont *iconFont = osu->getFontIcons();
     if(!semiFont || !iconFont || semiFont->getHeight() <= 0.f || iconFont->getHeight() <= 0.f) return;
 
