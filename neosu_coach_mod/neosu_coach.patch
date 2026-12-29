@@ -2114,7 +2114,7 @@ index 126038b..d27c55f 100644
      // playfield
      f32 fScaleFactor;
 diff --git a/src/App/Neomod/Chat.cpp b/src/App/Neomod/Chat.cpp
-index 78712b0..fcb752b 100644
+index 78712b0..160a9b3 100644
 --- a/src/App/Neomod/Chat.cpp
 +++ b/src/App/Neomod/Chat.cpp
 @@ -1,5 +1,8 @@
@@ -2282,13 +2282,21 @@ index 78712b0..fcb752b 100644
      for(auto &chan : this->channels) {
          SAFE_DELETE(chan);
      }
-@@ -447,10 +475,88 @@ Chat::~Chat() {
+@@ -447,10 +475,107 @@ Chat::~Chat() {
      SAFE_DELETE(this->ticker);
  }
  
 +static bool inLazerRoom() {
 +    return ThemeManager::isLazer() && ui->getRoomScreen() && ui->getRoomScreen()->isVisible() &&
 +           ui->getSongBrowser() && !ui->getSongBrowser()->isVisible() && !BanchoState::is_playing_a_multi_map();
++}
++
++static float lazerChatHeaderTop(vec2 screen) {
++    if(inLazerRoom()) return screen.y;
++    const float u = Lazer::MultiplayerStyle::loungeUnit(screen);
++    const float headerH = 40.f * u;
++    const float drawerH = std::round(screen.y * 0.34f);
++    return screen.y - drawerH - headerH;
 +}
 +
 +void Chat::toggleDashboard() {
@@ -2300,7 +2308,12 @@ index 78712b0..fcb752b 100644
 +    user_wants_chat = opening || restoreChat;
 +    user_list->setVisible(opening);
 +    updateVisibility();
-+    if(opening) dashboardSearch->focus();
++    if(opening) {
++        dashboardSearch->focus();
++    } else {
++        dashboardSearch->stealFocus();
++        if(user_wants_chat) this->input_box->focus(false);
++    }
 +}
 +
 +void Chat::drawDashboard() {
@@ -2308,11 +2321,13 @@ index 78712b0..fcb752b 100644
 +    using Lazer::SongSelectStyle::drawCell;
 +    const auto screen = osu->getVirtScreenSize();
 +    const float u = loungeUnit(screen), y = LazerToolbar::HEIGHT;
++    const float dashBottom = std::max(y + 120.f * u, lazerChatHeaderTop(screen));
++    const float dashH = dashBottom - y;
 +    const float x = user_list->getPos().x, w = user_list->getSize().x;
 +    g->setColor(rgba(0x000000, .55f));
-+    g->fillRectf(0, y, screen.x, screen.y-y);
++    g->fillRectf(0, y, screen.x, dashH);
 +    g->setColor(rgb(0x1C181F));
-+    g->fillRectf(x, y, w, screen.y-y);
++    g->fillRectf(x, y, w, dashH);
 +    g->setColor(rgb(0x302938));
 +    g->fillRectf(x, y, w, 58*u);
 +    drawCell(osu->getFontIcons(), "\xEF\x82\xAC", x+22*u, y+29*u, 25*u, 20*u, Colors::WHITE);
@@ -2361,6 +2376,10 @@ index 78712b0..fcb752b 100644
 +        }
 +    }
 +    user_list->draw();
++    if(!inLazerRoom()) {
++        g->setColor(rgba(0xFFFFFF, .08f));
++        g->fillRectf(0.f, dashBottom - 1.f, screen.x, 1.f);
++    }
 +}
 +
  void Chat::draw() {
@@ -2372,7 +2391,7 @@ index 78712b0..fcb752b 100644
      if(!this->bVisible && !isAnimating) return;
  
      if(isAnimating) {
-@@ -459,18 +565,78 @@ void Chat::draw() {
+@@ -459,18 +584,78 @@ void Chat::draw() {
          g->setBlendMode(DrawBlendMode::PREMUL_ALPHA);
      }
  
@@ -2460,7 +2479,7 @@ index 78712b0..fcb752b 100644
          this->selected_channel->ui->draw();
  
          if(const i64 left = BanchoState::get_silence_seconds_left(); left > 0) {
-@@ -490,6 +656,16 @@ void Chat::draw() {
+@@ -490,6 +675,16 @@ void Chat::draw() {
          }
      }
  
@@ -2477,7 +2496,7 @@ index 78712b0..fcb752b 100644
      if(isAnimating) {
          osu->getSliderFrameBuffer()->disable();
  
-@@ -504,6 +680,7 @@ void Chat::draw() {
+@@ -504,6 +699,7 @@ void Chat::draw() {
          }
          g->pop3DScene();
      }
@@ -2485,7 +2504,7 @@ index 78712b0..fcb752b 100644
  }
  
  void Chat::drawTicker() {
-@@ -548,6 +725,11 @@ void Chat::tick() {
+@@ -548,6 +744,11 @@ void Chat::tick() {
      if(!this->bVisible) return;
  
      if(this->user_list->isVisible()) {
@@ -2497,21 +2516,64 @@ index 78712b0..fcb752b 100644
          // Request presence & stats for on-screen user cards
          const McRect userlist_rect = this->user_list->getRect();
          for(auto *card : this->user_list->container.getElementsAs<UserCard2>()) {
-@@ -574,6 +756,13 @@ void Chat::tick() {
+@@ -574,6 +775,56 @@ void Chat::tick() {
  void Chat::updateInput(CBaseUIEventCtx &c) {
      if(!this->bVisible) return;
  
 +    if(ThemeManager::isLazer() && user_list->isVisible()) {
-+        dashboardSearch->updateInput(c);
-+        for(auto *button : dashboardSort) button->updateInput(c);
-+        for(auto *button : dashboardView) button->updateInput(c);
-+        user_list->updateInput(c);
++        const auto screen = osu->getVirtScreenSize();
++        const float dashBottom = lazerChatHeaderTop(screen);
++        const vec2 mpos = mouse->getPos();
++        const bool inChatArea = !inLazerRoom() && mpos.y >= dashBottom;
++        const bool pressed = mouse->isLeftPressed() || mouse->isMiddlePressed();
++
++        if(inChatArea) {
++            if(pressed && dashboardSearch->isFocused()) dashboardSearch->stealFocus();
++            this->input_box->updateInput(c);
++            this->button_container->updateInput(c);
++            if(this->selected_channel) {
++                this->selected_channel->ui->updateInput(c);
++            }
++            dashboardSearch->updateInput(c);
++            for(auto *button : dashboardSort) button->updateInput(c);
++            for(auto *button : dashboardView) button->updateInput(c);
++            user_list->updateInput(c);
++            if(pressed) {
++                this->input_box->focus(false);
++            }
++        } else {
++            if(pressed && mpos.y >= LazerToolbar::HEIGHT && this->input_box->isFocused()) {
++                this->input_box->stealFocus();
++            }
++            dashboardSearch->updateInput(c);
++            for(auto *button : dashboardSort) button->updateInput(c);
++            for(auto *button : dashboardView) button->updateInput(c);
++            user_list->updateInput(c);
++            if(!inLazerRoom()) {
++                this->input_box->updateInput(c);
++                this->button_container->updateInput(c);
++                if(this->selected_channel) {
++                    this->selected_channel->ui->updateInput(c);
++                }
++            }
++            if(pressed && mpos.y >= LazerToolbar::HEIGHT) {
++                const auto sp = dashboardSearch->getPos();
++                const auto ss = dashboardSearch->getSize();
++                const float u = Lazer::MultiplayerStyle::loungeUnit(screen);
++                const McRect searchPill{sp.x - 34.f * u, sp.y, ss.x + 44.f * u, ss.y};
++                if(searchPill.contains(mpos)) {
++                    dashboardSearch->focus(false);
++                } else if(dashboardSearch->isFocused()) {
++                    dashboardSearch->stealFocus();
++                }
++            }
++        }
 +        return;
 +    }
      UIScreen::updateInput(c);
  
      // XXX: don't let mouse click through the buttons area
-@@ -768,6 +957,13 @@ void Chat::handle_command(std::string_view msg) {
+@@ -768,6 +1019,18 @@ void Chat::handle_command(std::string_view msg) {
  void Chat::onKeyDown(KeyboardEvent &key) {
      if(!this->bVisible) return;
      SCANCODE sc = key.getScanCode();
@@ -2519,21 +2581,40 @@ index 78712b0..fcb752b 100644
 +        if(sc == KEY_ESCAPE) {
 +            key.consume();
 +            toggleDashboard();
-+        } else dashboardSearch->onKeyDown(key);
-+        return;
++            return;
++        }
++        if(dashboardSearch->isFocused()) {
++            dashboardSearch->onKeyDown(key);
++            key.consume();
++            return;
++        }
 +    }
  
      if(keyboard->isAltDown() && sc >= KEY_1 && sc <= KEY_0) {
          static_assert((int)KEY_1 + 9 == (int)KEY_0);
-@@ -931,6 +1127,7 @@ void Chat::onKeyUp(KeyboardEvent &key) {
+@@ -924,13 +1187,20 @@ void Chat::onKeyDown(KeyboardEvent &key) {
+ }
+ 
+ void Chat::onKeyUp(KeyboardEvent &key) {
+-    if(!this->bVisible || key.isConsumed() || !this->input_box->isFocused()) return;
++    if(!this->bVisible || key.isConsumed()) return;
++    if(ThemeManager::isLazer() && user_list->isVisible() && dashboardSearch->isFocused()) {
++        dashboardSearch->onKeyUp(key);
++        key.consume();
++        return;
++    }
++    if(!this->input_box->isFocused()) return;
+ 
+     this->input_box->onKeyUp(key);
+     key.consume();
  }
  
  CBaseUIElement *Chat::getTextTarget(CBaseUIElement *focus) {
-+    if(ThemeManager::isLazer() && user_list->isVisible()) return dashboardSearch;
++    if(ThemeManager::isLazer() && user_list->isVisible() && dashboardSearch->isFocused()) return dashboardSearch;
      CBaseUIElement *target = UIScreen::getTextTarget(focus);
      // silenced: the input box takes no text
      if(target == this->input_box && BanchoState::get_silence_seconds_left() > 0) return this;
-@@ -1179,19 +1376,69 @@ void Chat::updateLayout(vec2 newResolution) {
+@@ -1179,19 +1449,69 @@ void Chat::updateLayout(vec2 newResolution) {
      }
  
      // In the lobby and in multi rooms don't take the full horizontal width to allow for cleaner UI designs.
@@ -2604,7 +2685,7 @@ index 78712b0..fcb752b 100644
      this->input_box->setPos(vec2{0.f, chat_y + chat_h});
      this->input_box->setSize(vec2{chat_w, this->input_box_height});
  
-@@ -1214,6 +1461,87 @@ void Chat::updateButtonLayout(vec2 screen) {
+@@ -1214,6 +1534,87 @@ void Chat::updateButtonLayout(vec2 screen) {
  
      Mc::ranges::sort(this->channels, [](ChatChannel *a, ChatChannel *b) { return a->name < b->name; });
  
@@ -2692,7 +2773,7 @@ index 78712b0..fcb752b 100644
      // the sort button keeps the right end of the first row: the channels (and the join button) wrap before it
      this->user_sort_btn->setText(cv::chat_userlist_sort.getInt() == 1 ? _("Users by rank") : _("Users by name"));
      const f32 sort_width = chat_font->getStringWidth(this->user_sort_btn->getText()) + space + border;
-@@ -1254,7 +1582,10 @@ void Chat::updateButtonLayout(vec2 screen) {
+@@ -1254,7 +1655,10 @@ void Chat::updateButtonLayout(vec2 screen) {
          // Buttons are drawn a bit smaller than they should, so we up the size here
          btn->setSize(button_width + border, this->button_height + border);
  
@@ -2704,7 +2785,7 @@ index 78712b0..fcb752b 100644
              btn->setColor(rgb(0xc9c9c9));
          } else {
              if(chan->read) {
-@@ -1306,19 +1637,57 @@ void Chat::updateUserList() {
+@@ -1306,19 +1710,58 @@ void Chat::updateUserList() {
  
      auto size = this->getSize();
      size.y = this->button_container->getPos().y;
@@ -2721,7 +2802,8 @@ index 78712b0..fcb752b 100644
 +        dashUnit = u;
 +        const float w = std::min(screen.x*.85f, 1280*u), x = (screen.x-w)/2;
 +        const float top = LazerToolbar::HEIGHT + 118*u;
-+        size = {w, screen.y-top};
++        const float dashBottom = std::max(top + 80.f * u, lazerChatHeaderTop(screen));
++        size = {w, dashBottom - top};
 +        user_list->setPos(x,top);
 +        dashPadX = 20.f * u;
 +        if(dashboardGrid) {
@@ -2766,7 +2848,7 @@ index 78712b0..fcb752b 100644
              sorted_users.push_back(pair.second);
          }
      }
-@@ -1335,7 +1704,7 @@ void Chat::updateUserList() {
+@@ -1335,7 +1778,7 @@ void Chat::updateUserList() {
      }
  
      for(const auto *user : sorted_users) {
@@ -2775,7 +2857,7 @@ index 78712b0..fcb752b 100644
              total_x = INITIAL_MARGIN;
              total_y += card_size.y + MARGIN;
          }
-@@ -1356,8 +1725,10 @@ void Chat::updateUserList() {
+@@ -1356,8 +1799,10 @@ void Chat::updateUserList() {
              card = new UserCard2(user->user_id);
          }
  
@@ -2787,7 +2869,7 @@ index 78712b0..fcb752b 100644
          card->setVisible(false);
  
          this->user_list->container.addBaseUIElement(card);
-@@ -1366,7 +1737,17 @@ void Chat::updateUserList() {
+@@ -1366,7 +1811,17 @@ void Chat::updateUserList() {
          // (presence data is only fetched *after* UserCard2 is initialized)
          if(user->has_presence) {
              card->setVisible(true);
@@ -2806,7 +2888,7 @@ index 78712b0..fcb752b 100644
          }
      }
  
-@@ -1463,6 +1844,8 @@ f32 Chat::getSmallChatWidth(vec2 resolution) {
+@@ -1463,6 +1918,8 @@ f32 Chat::getSmallChatWidth(vec2 resolution) {
  
  bool Chat::isVisibilityForced() {
      bool is_forced = this->isSmallChat();
@@ -2815,7 +2897,7 @@ index 78712b0..fcb752b 100644
      if(is_forced != this->visibility_was_forced) {
          // Chat width changed: update the layout now
          this->visibility_was_forced = is_forced;
-@@ -1474,9 +1857,14 @@ bool Chat::isVisibilityForced() {
+@@ -1474,9 +1931,14 @@ bool Chat::isVisibilityForced() {
  void Chat::updateVisibility() {
      // the user list closes with the user's chat, so the lobby/room's forced-open chat doesn't bring it back
      if(!this->user_wants_chat) this->user_list->setVisible(false);
@@ -2832,7 +2914,7 @@ index 78712b0..fcb752b 100644
          this->updateLayout(osu->getVirtScreenSize());
      }
  
-@@ -1550,6 +1938,7 @@ bool Chat::isMouseInChat() {
+@@ -1550,6 +2012,7 @@ bool Chat::isMouseInChat() {
  }
  
  bool Chat::isMouseInside() {

@@ -201,19 +201,6 @@ void LazerButtonSystem::rebuildButtons() {
             this->setState(State::Multi);
         };
         this->buttons.push_back(multi);
-
-        Button collector;
-        collector.id = "collector";
-        collector.iconName = "collections";
-        collector.icon = Icons::TROPHY;
-        collector.label = "collector";
-        collector.color = rgb(255, 102, 171);
-        collector.onClick = []() {
-            static Sound *s = loadLazerSound("lazer/button-default-select.wav", "LAZER_SND_BTN_DEF");
-            playLazerSound(s);
-            if(ui && ui->getOsuCollectorScreen()) ui->getOsuCollectorScreen()->openFrom(ui->getActiveScreen());
-        };
-        this->buttons.push_back(collector);
     } else if(this->state == State::Multi) {
         Button back;
         back.id = "back";
