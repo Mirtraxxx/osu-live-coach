@@ -924,6 +924,26 @@ void CoachFeaturesTest::runTests() {
 
         const auto irc = format(2, true, "anything");
         TEST_ASSERT_EQ(irc.verb, std::string("IRC"), "IRC user overrides action");
+
+        const auto paused = format(10, false, "\nPaused - xi - FREEDOM DiVE [FOUR DIMENSIONS]");
+        TEST_ASSERT_EQ(paused.verb, std::string("Paused"), "Paused action keeps Paused verb");
+        TEST_ASSERT_EQ(paused.detail, std::string("xi - FREEDOM DiVE [FOUR DIMENSIONS]"),
+                       "Paused preserves beatmap name");
+        TEST_ASSERT(paused.tone == Tone::Paused, "Paused uses Paused tone");
+
+        const auto replay = format(6, false, "\nWatching mrekk's replay - Team Grimoire - C18H27NO3 [Extra]");
+        TEST_ASSERT_EQ(replay.verb, std::string("Watching"), "Replay watching uses Watching verb");
+        TEST_ASSERT_EQ(replay.detail, std::string("mrekk's replay - Team Grimoire - C18H27NO3 [Extra]"),
+                       "Replay watching preserves player and beatmap");
+
+        TEST_ASSERT(can_spectate_action(2, false) && can_spectate_action(12, false) && can_spectate_action(10, false),
+                    "playing, multiplaying, and paused users can be spectated");
+        TEST_ASSERT(!can_spectate_action(0, false) && !can_spectate_action(1, false) && !can_spectate_action(2, true),
+                    "idle, afk, and IRC users cannot be spectated");
+        TEST_ASSERT_EQ(bancho_country_code(31), std::string_view("BR"), "Bancho country ID 31 maps to BR");
+        TEST_ASSERT_EQ(bancho_country_code(225), std::string_view("US"), "Bancho country ID 225 maps to US");
+        TEST_ASSERT_EQ(bancho_country_code(111), std::string_view("JP"), "Bancho country ID 111 maps to JP");
+        TEST_ASSERT(bancho_country_code(0).empty(), "Country ID 0 returns empty");
     }
 
     std::filesystem::remove_all(tempRoot);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cctype>
 #include <cstdint>
 #include <string>
@@ -56,6 +57,34 @@ inline std::string clean_info_text(std::string_view raw) {
     return out;
 }
 
+// Mirrors osu!lazer OnlineUserPanel.CanSpectate: enabled when user is actively in a play/multi play.
+inline constexpr bool can_spectate_action(unsigned action_code, bool is_irc_user) noexcept {
+    if(is_irc_user) return false;
+    return action_code == 2 /* PLAYING */ || action_code == 12 /* MULTIPLAYING */ || action_code == 10 /* PAUSED */;
+}
+
+// Standard Bancho country ID -> ISO 3166-1 alpha-2 code (osu! / bancho.py table).
+inline constexpr std::string_view bancho_country_code(std::uint8_t country_id) noexcept {
+    constexpr std::array<std::string_view, 254> kCodes = {
+        "",   "AP", "EU", "AD", "AE", "AF", "AG", "AI", "AL", "AM", "AN", "AO", "AQ", "AR", "AS", "AT", "AU", "AW",
+        "AZ", "BA", "BB", "BD", "BE", "BF", "BG", "BH", "BI", "BJ", "BM", "BN", "BO", "BR", "BS", "BT", "BV", "BW",
+        "BY", "BZ", "CA", "CC", "CD", "CF", "CG", "CH", "CI", "CK", "CL", "CM", "CN", "CO", "CR", "CU", "CV", "CX",
+        "CY", "CZ", "DE", "DJ", "DK", "DM", "DO", "DZ", "EC", "EE", "EG", "EH", "ER", "ES", "ET", "FI", "FJ", "FK",
+        "FM", "FO", "FR", "FX", "GA", "GB", "GD", "GE", "GF", "GH", "GI", "GL", "GM", "GN", "GP", "GQ", "GR", "GS",
+        "GT", "GU", "GW", "GY", "HK", "HM", "HN", "HR", "HT", "HU", "ID", "IE", "IL", "IN", "IO", "IQ", "IR", "IS",
+        "IT", "JM", "JO", "JP", "KE", "KG", "KH", "KI", "KM", "KN", "KP", "KR", "KW", "KY", "KZ", "LA", "LB", "LC",
+        "LI", "LK", "LR", "LS", "LT", "LU", "LV", "LY", "MA", "MC", "MD", "MG", "MH", "MK", "ML", "MM", "MN", "MO",
+        "MP", "MQ", "MR", "MS", "MT", "MU", "MV", "MW", "MX", "MY", "MZ", "NA", "NC", "NE", "NF", "NG", "NI", "NL",
+        "NO", "NP", "NR", "NU", "NZ", "OM", "PA", "PE", "PF", "PG", "PH", "PK", "PL", "PM", "PN", "PR", "PS", "PT",
+        "PW", "PY", "QA", "RE", "RO", "RU", "RW", "SA", "SB", "SC", "SD", "SE", "SG", "SH", "SI", "SJ", "SK", "SL",
+        "SM", "SN", "SO", "SR", "ST", "SV", "SY", "SZ", "TC", "TD", "TF", "TG", "TH", "TJ", "TK", "TM", "TN", "TO",
+        "TL", "TR", "TT", "TV", "TW", "TZ", "UA", "UG", "UM", "US", "UY", "UZ", "VA", "VC", "VE", "VG", "VI", "VN",
+        "VU", "WF", "WS", "YE", "YT", "RS", "ZA", "ZM", "ME", "ZW", "A1", "A2", "O1", "AX", "GG", "IM", "JE", "BL",
+        "MF", "BQ",
+    };
+    return country_id < kCodes.size() ? kCodes[country_id] : std::string_view{};
+}
+
 // Formats Bancho Action + info_text (from UserInfo) into a crisp verb + detail pair for the F9 dashboard.
 // Action codes mirror BanchoProtocol.h:
 // IDLE=0, AFK=1, PLAYING=2, EDITING=3, MODDING=4, MULTIPLAYER=5, WATCHING=6,
@@ -98,6 +127,9 @@ inline FormattedActivity format(unsigned action_code, bool is_irc_user, std::str
                     .tone = Tone::Multiplayer};
         }
         case 6: {  // WATCHING
+            if(strip_prefix(detail, "Spectating - ")) {
+                return {.verb = "Spectating", .detail = std::move(detail), .tone = Tone::Watching};
+            }
             if(strip_prefix(detail, "Spectating ")) {
                 return {.verb = "Spectating", .detail = std::move(detail), .tone = Tone::Watching};
             }
@@ -121,9 +153,11 @@ inline FormattedActivity format(unsigned action_code, bool is_irc_user, std::str
             return {.verb = "Testing", .detail = std::move(detail), .tone = Tone::Editing};
         case 9:  // SUBMITTING
             return {.verb = "Finished", .detail = std::move(detail), .tone = Tone::Playing};
-        case 10:  // PAUSED
+        case 10: {  // PAUSED
+            strip_prefix(detail, "Paused - ");
             strip_prefix(detail, "Paused ");
             return {.verb = "Paused", .detail = std::move(detail), .tone = Tone::Paused};
+        }
         case 13:  // OSU_DIRECT
             return {.verb = "osu!direct", .detail = std::move(detail), .tone = Tone::Listening};
         case 1:  // AFK
