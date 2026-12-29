@@ -14340,17 +14340,39 @@ index 417c3dd..e668968 100644
              // sanity check to see if we're still connected to the same server
              if(BanchoState::endpoint == NEOMOD_DOMAIN) {
 diff --git a/src/App/Neomod/UserCard2.cpp b/src/App/Neomod/UserCard2.cpp
-index 19cddb1..3f4e9e1 100644
+index 19cddb1..7f010c9 100644
 --- a/src/App/Neomod/UserCard2.cpp
 +++ b/src/App/Neomod/UserCard2.cpp
-@@ -15,6 +15,54 @@
+@@ -1,10 +1,16 @@
+ // Copyright (c) 2025, kiwec, All rights reserved.
+ #include "UserCard2.h"
+ 
++#include "BackgroundImageHandler.h"
++#include "Bancho.h"
+ #include "BanchoProtocol.h"
+ #include "BanchoUsers.h"
++#include "BeatmapInterface.h"
+ #include "Color.h"
++#include "Database.h"
++#include "DatabaseBeatmap.h"
+ #include "Engine.h"
++#include "Image.h"
+ #include "ResourceManager.h"
+ #include "Skin.h"
+ #include "SongBrowser/SongBrowser.h"
+@@ -14,7 +20,122 @@
+ #include "Graphics.h"
  #include "UIAvatar.h"
  #include "UIUserContextMenu.h"
++#include "VertexArrayObject.h"
  #include "Font.h"
 +#include "TooltipOverlay.h"
 +#include "DashboardActivityFormat.h"
 +#include "Themes/ThemeManager.h"
 +#include "Themes/Lazer/LazerMultiplayerStyle.h"
++
++#include <algorithm>
++#include <cmath>
 +
 +namespace {
 +Color lazerToneColor(Lazer::DashboardActivity::Tone tone) {
@@ -14394,11 +14416,74 @@ index 19cddb1..3f4e9e1 100644
 +    }
 +    return {};
 +}
++
++const DatabaseBeatmap *resolveUserMap(const UserInfo *info) {
++    if(!info || info->irc_user) return nullptr;
++    if(info->user_id == BanchoState::get_uid() && osu) {
++        if(const auto *localMap = osu->getMapInterface()->getBeatmap()) return localMap;
++    }
++    if(db) {
++        if(!info->map_md5.empty()) {
++            if(const auto *byMd5 = db->getBeatmapDifficulty(info->map_md5)) return byMd5;
++        }
++        if(info->map_id > 0) {
++            if(const auto *byId = db->getBeatmapDifficulty(info->map_id)) return byId;
++        }
++    }
++    return nullptr;
++}
++
++void drawCardArtwork(float x, float y, float w, float h, float radius, const Image *art, float luma) {
++    if(!art || !art->isReady() || art->getWidth() <= 0 || art->getHeight() <= 0 || w <= 1.f || h <= 1.f) return;
++
++    const float ratio = (w / h) / (static_cast<float>(art->getWidth()) / static_cast<float>(art->getHeight()));
++    const float cropU = std::min(1.f, ratio);
++    const float cropV = std::min(1.f, 1.f / ratio);
++    const float r = std::min(radius, std::min(w, h) * 0.5f);
++    constexpr int segments = 8;
++    constexpr float quarterTurn = 1.57079632679f;
++    constexpr float aa = 1.25f;
++
++    auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
++    const auto vertex = [&](vec2 p, float alpha = 1.f) {
++        const float u = std::clamp(p.x / w, 0.f, 1.f);
++        const float v = std::clamp(p.y / h, 0.f, 1.f);
++        vao->addVertex(x + p.x, y + p.y, 0.f);
++        vao->addColor(argb(alpha, luma, luma, luma));
++        vao->addTexcoord(0.5f + (u - 0.5f) * cropU, 0.5f + (v - 0.5f) * cropV);
++    };
++    const auto edge = [&](int i, float expansion = 0.f) {
++        const vec2 centers[]{{w - r, r}, {w - r, h - r}, {r, h - r}, {r, r}};
++        const int corner = i / (segments + 1);
++        const float angle = (corner - 1 + static_cast<float>(i % (segments + 1)) / segments) * quarterTurn;
++        return centers[corner] + vec2(std::cos(angle), std::sin(angle)) * (r + expansion);
++    };
++
++    constexpr int count = 4 * (segments + 1);
++    for(int i = 0; i < count; ++i) {
++        const int next = (i + 1) % count;
++        const vec2 p0 = edge(i), p1 = edge(next);
++        vertex(vec2(w * 0.5f, h * 0.5f));
++        vertex(p0);
++        vertex(p1);
++        const vec2 o0 = edge(i, aa), o1 = edge(next, aa);
++        vertex(p0, 1.f);
++        vertex(o0, 0.f);
++        vertex(o1, 0.f);
++        vertex(p0, 1.f);
++        vertex(o1, 0.f);
++        vertex(p1, 1.f);
++    }
++
++    art->bind();
++    g->drawVAO(vao.get());
++    art->unbind();
++}
 +}  // namespace
  
  static const u32 AVATAR_MARGIN = 4;
  
-@@ -41,7 +89,7 @@ void UserCard2::draw() {
+@@ -41,7 +162,7 @@ void UserCard2::draw() {
      if(!this->bVisible) return;
  
      auto card_size = vec2{SongBrowser::getUIScale(325), SongBrowser::getUIScale(78)};
@@ -14407,7 +14492,7 @@ index 19cddb1..3f4e9e1 100644
  
      // position user icon
      const f32 iconHeight = this->getSize().y - AVATAR_MARGIN * 2;
-@@ -92,6 +140,142 @@ void UserCard2::draw() {
+@@ -92,6 +213,167 @@ void UserCard2::draw() {
              break;
      }
  
@@ -14420,30 +14505,44 @@ index 19cddb1..3f4e9e1 100644
 +        const auto act =
 +            Lazer::DashboardActivity::format(static_cast<unsigned>(info->action), info->irc_user, info->info_text);
 +        const Color toneCol = lazerToneColor(act.tone);
++        const DatabaseBeatmap *userMap = resolveUserMap(info);
++        const Image *mapBg = (userMap && osu && osu->getBackgroundImageHandler())
++                                 ? osu->getBackgroundImageHandler()->getLoadBackgroundImage(userMap, false, false)
++                                 : nullptr;
++        const bool hasMapBg = mapBg && mapBg->isReady() && mapBg->getWidth() > 0 && mapBg->getHeight() > 0;
 +
 +        if(this->lazer_grid_mode) {
 +            const float u = size.y / 112.f;
 +            const float rad = 10.f * u;
-+            if(hovered) {
-+                loungeRect(p.x, p.y, size.x, size.y, rgb(0x8866EE), rad);
-+                loungeRect(p.x + 1.5f * u, p.y + 1.5f * u, size.x - 3.f * u, size.y - 3.f * u, fill,
-+                           std::max(1.f, rad - 1.5f * u));
-+            } else {
-+                loungeRect(p.x, p.y, size.x, size.y, fill, rad);
++            const float inset = hovered ? 1.5f * u : 0.f;
++            const float ix = p.x + inset, iy = p.y + inset;
++            const float iw = size.x - inset * 2.f, ih = size.y - inset * 2.f;
++            const float irad = std::max(1.f, rad - inset);
++            if(hovered) loungeRect(p.x, p.y, size.x, size.y, rgb(0x8866EE), rad);
++            loungeRect(ix, iy, iw, ih, fill, irad);
++            if(hasMapBg) {
++                drawCardArtwork(ix, iy, iw, ih, irad, mapBg, hovered ? 0.82f : 0.72f);
++                loungeRect(ix, iy, iw, ih, rgba(0x16121E, hovered ? 0.30f : 0.40f), irad);
 +            }
 +
 +            const float footerH = 38.f * u;
 +            const float footerY = p.y + size.y - footerH;
-+            const Color footerFill = hovered ? rgb(0x2B2534) : rgb(0x221E28);
-+            loungeRect(p.x + 1.5f * u, footerY, size.x - 3.f * u, footerH - 1.5f * u, footerFill,
-+                       std::max(1.f, rad - 1.5f * u));
-+            g->setColor(footerFill);
-+            g->fillRectf(p.x + 1.5f * u, footerY, size.x - 3.f * u, 10.f * u);
++            const Color footerFill = hasMapBg ? rgba(0x181422, hovered ? 0.76f : 0.84f)
++                                              : (hovered ? rgb(0x2B2534) : rgb(0x221E28));
++            g->pushClipRect(McRect(ix, footerY, iw, std::max(0.f, (iy + ih) - footerY)));
++            loungeRect(ix, iy, iw, ih, footerFill, irad);
++            g->popClipRect();
++            g->setColor(rgba(0xFFFFFF, hasMapBg ? 0.10f : 0.05f));
++            g->fillRectf(ix, footerY, iw, 1.f);
 +
 +            const float avSize = 54.f * u;
 +            const float avX = p.x + 10.f * u, avY = p.y + 10.f * u;
 +            this->avatar->setPos(avX, avY);
 +            this->avatar->setSize(avSize, avSize);
++            if(hasMapBg) {
++                loungeRect(avX - 1.5f * u, avY - 1.5f * u, avSize + 3.f * u, avSize + 3.f * u, rgba(0x0E0B14, 0.55f),
++                           6.f * u);
++            }
 +            if(!avatar->image()) {
 +                const float acx = avX + avSize * 0.5f, acy = avY + avSize * 0.5f;
 +                loungeRect(avX, avY, avSize, avSize, rgb(0x493E54), 6.f * u);
@@ -14465,12 +14564,13 @@ index 19cddb1..3f4e9e1 100644
 +            }
 +            if(meta.empty()) meta = info->irc_user ? "IRC" : "Online";
 +            drawCell(regular(), fitEllipsis(regular(), meta, 12.f * u, textMaxW), textX, p.y + 49.f * u, textMaxW,
-+                     12.f * u, rgb(0xBEB1CB));
++                     12.f * u, hasMapBg ? rgb(0xE2D8EE) : rgb(0xBEB1CB));
 +
 +            const float footerCy = footerY + footerH * 0.5f;
 +            const float ringX = p.x + 17.f * u;
++            const Color ringInner = hasMapBg ? rgb(0x181422) : footerFill;
 +            loungeRect(ringX - 6.f * u, footerCy - 6.f * u, 12.f * u, 12.f * u, toneCol, 6.f * u);
-+            loungeRect(ringX - 3.5f * u, footerCy - 3.5f * u, 7.f * u, 7.f * u, footerFill, 3.5f * u);
++            loungeRect(ringX - 3.5f * u, footerCy - 3.5f * u, 7.f * u, 7.f * u, ringInner, 3.5f * u);
 +
 +            const float statusX = p.x + 31.f * u;
 +            const float statusMaxW = std::max(20.f, (p.x + size.x - 12.f * u) - statusX);
@@ -14489,15 +14589,20 @@ index 19cddb1..3f4e9e1 100644
 +            return;
 +        }
 +
-+        // Horizontal List Card (osu!lazer UserListPanel + rich activity detail in center-right)
++        // Horizontal List Card (osu!lazer UserListPanel + centered beatmap BG + rich activity detail)
 +        const float u = size.y / 58.f, cy = p.y + size.y * 0.5f;
 +        const float rad = 7.f * u;
-+        if(hovered) {
-+            loungeRect(p.x, p.y, size.x, size.y, rgb(0x8866EE), rad);
-+            loungeRect(p.x + 1.5f * u, p.y + 1.5f * u, size.x - 3.f * u, size.y - 3.f * u, fill,
-+                       std::max(1.f, rad - 1.5f * u));
-+        } else {
-+            loungeRect(p.x, p.y, size.x, size.y, fill, rad);
++        const float inset = hovered ? 1.5f * u : 0.f;
++        const float ix = p.x + inset, iy = p.y + inset;
++        const float iw = size.x - inset * 2.f, ih = size.y - inset * 2.f;
++        const float irad = std::max(1.f, rad - inset);
++        if(hovered) loungeRect(p.x, p.y, size.x, size.y, rgb(0x8866EE), rad);
++        loungeRect(ix, iy, iw, ih, fill, irad);
++        if(hasMapBg) {
++            drawCardArtwork(ix, iy, iw, ih, irad, mapBg, hovered ? 0.74f : 0.64f);
++            loungeRect(ix, iy, iw, ih, rgba(0x16121E, hovered ? 0.38f : 0.48f), irad);
++            loungeRect(avatar->getPos().x - 1.f * u, avatar->getPos().y - 1.f * u, iconWidth + 2.f * u,
++                       iconHeight + 2.f * u, rgba(0x0E0B14, 0.55f), 5.f * u);
 +        }
 +        if(!avatar->image()) {
 +            // Keep a neutral portrait in place until the avatar arrives.
@@ -14517,19 +14622,23 @@ index 19cddb1..3f4e9e1 100644
 +        if(info->global_rank > 0) {
 +            const std::string rankStr = fmt::format("#{}", info->global_rank);
 +            const float rankW = std::min(80.f * u, textWidth(regular(), rankStr, 12.f * u));
-+            drawCell(regular(), rankStr, leftEnd + 10.f * u, cy, rankW, 12.f * u, rgb(0xBEB1CB));
++            drawCell(regular(), rankStr, leftEnd + 10.f * u, cy, rankW, 12.f * u,
++                     hasMapBg ? rgb(0xE2D8EE) : rgb(0xBEB1CB));
 +            leftEnd += 10.f * u + rankW;
 +        }
 +
 +        // Right edge: status ring + status verb
++        const Color ringInner = hasMapBg ? rgb(0x181422) : fill;
 +        loungeRect(end - 7.f * u, cy - 7.f * u, 14.f * u, 14.f * u, toneCol, 7.f * u);
-+        loungeRect(end - 4.f * u, cy - 4.f * u, 8.f * u, 8.f * u, fill, 4.f * u);
++        loungeRect(end - 4.f * u, cy - 4.f * u, 8.f * u, 8.f * u, ringInner, 4.f * u);
 +
 +        const float verbMaxW = std::min(125.f * u, size.x * 0.16f);
 +        const std::string fitVerb = fitEllipsis(semi(), act.verb, 12.5f * u, verbMaxW);
 +        const float verbW = std::min(verbMaxW, textWidth(semi(), fitVerb, 12.5f * u));
 +        const float verbX = end - 16.f * u - verbW;
-+        const Color verbCol = (act.tone == Lazer::DashboardActivity::Tone::Away) ? rgb(0xBEB1CB) : toneCol;
++        const Color verbCol = (act.tone == Lazer::DashboardActivity::Tone::Away)
++                                  ? (hasMapBg ? rgb(0xE0D7EC) : rgb(0xBEB1CB))
++                                  : toneCol;
 +        drawCell(semi(), fitVerb, verbX, cy, verbW, 12.5f * u, verbCol);
 +
 +        // Center-right rich activity text (map being played, spectated user + map, music listening, lobby name)
@@ -14537,10 +14646,11 @@ index 19cddb1..3f4e9e1 100644
 +        const float detailLeft = leftEnd + 20.f * u;
 +        const float detailMaxW = detailRight - detailLeft;
 +        if(!act.detail.empty() && detailMaxW > 48.f * u) {
-+            loungeRect(verbX - 8.f * u, cy - 2.f * u, 3.5f * u, 3.5f * u, rgba(0xFFFFFF, 0.25f), 2.f * u);
++            loungeRect(verbX - 8.f * u, cy - 2.f * u, 3.5f * u, 3.5f * u, rgba(0xFFFFFF, 0.35f), 2.f * u);
 +            const std::string fitDetail = fitEllipsis(regular(), act.detail, 12.5f * u, detailMaxW);
 +            const float detailW = std::min(detailMaxW, textWidth(regular(), fitDetail, 12.5f * u));
-+            drawCell(regular(), fitDetail, detailRight - detailW, cy, detailW, 12.5f * u, rgb(0xE2DAEC));
++            drawCell(regular(), fitDetail, detailRight - detailW, cy, detailW, 12.5f * u,
++                     hasMapBg ? rgb(0xF5F0FB) : rgb(0xE2DAEC));
 +        }
 +
 +        g->popClipRect();
@@ -14550,7 +14660,7 @@ index 19cddb1..3f4e9e1 100644
      if(this->info->irc_user) {
          status_text = "IRC user";
      } else {
-@@ -221,6 +405,21 @@ void UserCard2::draw() {
+@@ -221,6 +503,21 @@ void UserCard2::draw() {
      g->popClipRect();
  }
  
@@ -14573,10 +14683,10 @@ index 19cddb1..3f4e9e1 100644
      CBaseUIButton::onMouseInside();
      this->hover_anim.set(1.f, 0.1f, anim::QuadOut);
 diff --git a/src/App/Neomod/UserCard2.h b/src/App/Neomod/UserCard2.h
-index 8262790..5a14e87 100644
+index 8262790..d4ff3b2 100644
 --- a/src/App/Neomod/UserCard2.h
 +++ b/src/App/Neomod/UserCard2.h
-@@ -17,8 +17,10 @@ class UserCard2 final : public CBaseUIButton {
+@@ -18,8 +18,10 @@ class UserCard2 final : public CBaseUIButton {
      ~UserCard2() override;
  
      void update_userid(i32 new_userid);
