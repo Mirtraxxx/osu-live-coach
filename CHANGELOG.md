@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.0-beta (2026-12-29)
+
+- Fixed Spectator mode stalling every ~1 second with "Waiting for live frames...": removed the 1000ms buffer cap, scaled spectator buffering and catch-up limits by the active speed multiplier (including DT/HT), sped up spectator frame broadcasts (0.5s) and HTTP polling (0.4s), and prevented false kicks back to the Spectator lobby on momentary underruns or pause/multiplayer actions.
+- Synced full custom mods in Spectator mode on desgracadaoosu.games (exact custom speed like 1.1x/1.4x, AR/CS/OD/HP overrides, AR/OD locks, and experimental mods) so spectated custom-speed plays no longer fall back to full 1.5x DT or default map difficulty.
+
 ## v0.0.9-beta (2026-12-24)
 
 - Redesigned the Lazer results screen after osu!lazer's new results: grade ring, pp breakdown, statistics, local and online ranking, and an **Open Studio** button.
