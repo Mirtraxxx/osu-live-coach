@@ -12,6 +12,7 @@
 #include "SpeedPresets.h"
 #include "SkinByMod.h"
 #include "SpectatorBufferPolicy.h"
+#include "DashboardActivityFormat.h"
 #include "Engine.h"
 #include "TestMacros.h"
 #include "VertexArrayObject.h"
@@ -885,6 +886,44 @@ void CoachFeaturesTest::runTests() {
                                                     1.f, 7.f, 25.f, 1.f, 1.f, 0.f, 20.f),
                     "unplayable speed below 0.05x is rejected");
         TEST_ASSERT_EQ(effective_buffer_map_ms(2500, 1.1), 2750, "1.1x custom speed scales buffer to 2750 map-ms");
+    }
+
+    TEST_SECTION("F9 Dashboard activity formatting");
+    {
+        using namespace Lazer::DashboardActivity;
+
+        const auto playing = format(2, false, "\nPastel*Palettes - Harumodoki [Insane]");
+        TEST_ASSERT_EQ(playing.verb, std::string("Playing"), "Action::PLAYING maps to Playing");
+        TEST_ASSERT_EQ(playing.detail, std::string("Pastel*Palettes - Harumodoki [Insane]"),
+                       "leading newline from RichPresence is stripped");
+        TEST_ASSERT(playing.tone == Tone::Playing, "playing uses Playing tone");
+
+        const auto spectating = format(6, false, "\nSpectating porra1 - Numakura Manami - Justability [Shooting Star]");
+        TEST_ASSERT_EQ(spectating.verb, std::string("Spectating"), "Spectating prefix switches verb to Spectating");
+        TEST_ASSERT_EQ(spectating.detail, std::string("porra1 - Numakura Manami - Justability [Shooting Star]"),
+                       "spectating keeps both player name and beatmap");
+        TEST_ASSERT(spectating.tone == Tone::Watching, "spectating uses Watching tone");
+
+        const auto listening = format(1, false, "\nListening to Nagarekawa Girls - Nagarekawa Girls Song");
+        TEST_ASSERT_EQ(listening.verb, std::string("Listening"), "Main Menu music switches AFK to Listening");
+        TEST_ASSERT_EQ(listening.detail, std::string("Nagarekawa Girls - Nagarekawa Girls Song"),
+                       "Listening preserves song artist and title");
+        TEST_ASSERT(listening.tone == Tone::Listening, "listening uses Listening tone");
+
+        const auto songSelect = format(0, false, "\nPicking a map - Feint - Stray");
+        TEST_ASSERT_EQ(songSelect.verb, std::string("Song Select"), "Song Select with track shows Song Select verb");
+        TEST_ASSERT_EQ(songSelect.detail, std::string("Feint - Stray"), "Song Select preserves hovered song");
+
+        const auto lobby = format(5, false, "\nIn lobby: Sala dos Cria");
+        TEST_ASSERT_EQ(lobby.verb, std::string("In lobby"), "Multiplayer lobby uses In lobby verb");
+        TEST_ASSERT_EQ(lobby.detail, std::string("Sala dos Cria"), "Multiplayer lobby preserves room name");
+
+        const auto idle = format(0, false, "\nMain Menu");
+        TEST_ASSERT_EQ(idle.verb, std::string("Idle"), "plain Main Menu collapses to Idle");
+        TEST_ASSERT(idle.detail.empty(), "plain Main Menu has no redundant detail");
+
+        const auto irc = format(2, true, "anything");
+        TEST_ASSERT_EQ(irc.verb, std::string("IRC"), "IRC user overrides action");
     }
 
     std::filesystem::remove_all(tempRoot);
