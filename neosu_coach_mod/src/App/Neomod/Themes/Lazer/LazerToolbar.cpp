@@ -578,8 +578,8 @@ void LazerToolbar::drawNowPlayingPopover() {
     g->popClipRect();
 
     // Title & Artist
-    const std::string title = map ? map->getTitle() : "Nothing to play";
-    const std::string artist = map ? map->getArtist() : "Select a beatmap to play music";
+    const std::string title{map ? std::string_view(map->getTitle()) : std::string_view("Nothing to play")};
+    const std::string artist{map ? std::string_view(map->getArtist()) : std::string_view("Select a beatmap to play music")};
     const float titleScale = 19.f / boldFont->getHeight();
     const float artistScale = 13.f / regFont->getHeight();
     drawTextCenter(boldFont, fitText(boldFont, title, titleScale, rw - 28.f), titleScale, rx + rw * 0.5f, ry + 28.f,
