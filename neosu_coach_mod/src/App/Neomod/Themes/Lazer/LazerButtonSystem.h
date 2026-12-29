@@ -14,7 +14,6 @@ class LazerButtonSystem {
     static constexpr float BUTTON_WIDTH = 140.0f;
     static constexpr float WEDGE_WIDTH = 20.0f;
     static constexpr float BUTTON_AREA_HEIGHT = 100.0f;
-    static constexpr float IDLE_RETURN_SECONDS = 10.0f;
 
     enum class State {
         Initial,
@@ -45,7 +44,6 @@ class LazerButtonSystem {
     void update(CBaseUIEventCtx &c, float dt, vec2 logoCenter, float logoRadius);
     void draw(vec2 logoCenter, float logoRadius, float alpha = 1.0f);
 
-    void resetIdleTimer() { this->idleTimer = 0.0f; }
     void triggerFirstRightButton();
     void triggerBeat();
 
@@ -56,7 +54,6 @@ class LazerButtonSystem {
 
     State state{State::Initial};
     std::vector<Button> buttons;
-    float idleTimer{0.0f};
     float areaExpand{0.0f};
     float beatBounce{0.0f};
     bool beatTiltDir{false};

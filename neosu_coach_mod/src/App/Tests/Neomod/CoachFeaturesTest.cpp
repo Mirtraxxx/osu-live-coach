@@ -11,6 +11,7 @@
 #include "StudioReplayGeometry.h"
 #include "SpeedPresets.h"
 #include "SkinByMod.h"
+#include "Themes/Lazer/LazerButtonSystem.h"
 #include "Engine.h"
 #include "TestMacros.h"
 #include "VertexArrayObject.h"
@@ -839,6 +840,21 @@ void CoachFeaturesTest::runTests() {
                                                       [](std::string_view name) { return name != "MissingSkin"; });
         TEST_ASSERT_EQ(baseFallback.skin, std::string("Skin1"), "missing only DT skin falls back to base");
         TEST_ASSERT(!baseFallback.matchedSlot.has_value(), "missing only DT skin has no matched slot");
+    }
+
+    TEST_SECTION("Lazer main menu stays on chosen menu when idle");
+    {
+        using State = LazerButtonSystem::State;
+        const std::array<State, 4> openStates{State::TopLevel, State::Play, State::Multi, State::Edit};
+        for(const State chosen : openStates) {
+            LazerButtonSystem buttons;
+            buttons.setState(chosen);
+            for(int i = 0; i < 60; ++i) {
+                CBaseUIEventCtx ctx;
+                buttons.update(ctx, 0.5f, vec2(400.f, 360.f), 110.f);
+            }
+            TEST_ASSERT(buttons.getState() == chosen, "leaving Lazer main menu idle does not revert to initial screen");
+        }
     }
 
     std::filesystem::remove_all(tempRoot);
