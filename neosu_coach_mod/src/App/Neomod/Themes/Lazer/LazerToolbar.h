@@ -53,11 +53,15 @@ class LazerToolbar {
     void syncUserAvatar();
 
     bool updatePopover(CBaseUIEventCtx &c);
+    bool updateUpdateNotification(CBaseUIEventCtx &c);
     void drawPopover();
     void drawNowPlayingPopover();
     void drawProfilePopover();
     void drawNotificationsDrawer();
+    void drawUpdateNotificationCard(float x, float y, float w, float h, bool inDrawer);
+    void activateUpdateNotification();
     McRect getPopoverRect() const;
+    McRect getUpdateToastRect() const;
 
     std::vector<ToolbarItem> items;
     float slideY{-HEIGHT};
@@ -66,6 +70,10 @@ class LazerToolbar {
     Popover activePopover{Popover::None};
     float popoverAnim{0.0f};
     std::string tooltipSuppressedId;
+
+    int lastUpdateStatus{0};
+    bool updateToastDismissed{false};
+    float updateToastFlash{0.0f};
 
     i32 cachedAvatarUid{0};
     std::string cachedAvatarEndpoint;

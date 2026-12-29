@@ -8,14 +8,13 @@
 #include <vector>
 
 class Image;
-class UIButton;
 
 class LazerMainMenu {
    public:
     LazerMainMenu();
 
     void update(CBaseUIEventCtx &c);
-    void draw(UIButton *updateBtn = nullptr);
+    void draw();
     void onBeat(bool isKiai);
     bool isInInitialState() const { return this->buttons.getState() == LazerButtonSystem::State::Initial; }
     void stepBack();
@@ -36,8 +35,7 @@ class LazerMainMenu {
     void drawBackground(float w, float h);
     void drawFountains(float w, float h);
     void drawSideFlashes(float w, float h);
-    void drawTipDisplay(float w, float h, bool hasUpdateBanner);
-    void drawUpdateBanner(float w, float h, UIButton *updateBtn);
+    void drawTipDisplay(float w, float h);
     void drawSongTicker(float w, float h);
 
     LazerOsuLogo logo;

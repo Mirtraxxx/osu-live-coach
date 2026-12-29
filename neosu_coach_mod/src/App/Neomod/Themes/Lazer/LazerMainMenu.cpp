@@ -15,9 +15,6 @@
 #include "SoundEngine.h"
 #include "Themes/Lazer/LazerToolbar.h"
 #include "Themes/Lazer/OsuColour.h"
-#include "UIButton.h"
-#include "UpdateHandler.h"
-#include "VertexArrayObject.h"
 
 #include <algorithm>
 #include <cmath>
@@ -197,7 +194,7 @@ void LazerMainMenu::drawSideFlashes(float w, float h) {
     g->setBlendMode(DrawBlendMode::ALPHA);
 }
 
-void LazerMainMenu::drawTipDisplay(float w, float h, bool hasUpdateBanner) {
+void LazerMainMenu::drawTipDisplay(float w, float h) {
     McFont *font = osu->getLazerFontSemi();
     if(font == nullptr) return;
 
@@ -221,7 +218,7 @@ void LazerMainMenu::drawTipDisplay(float w, float h, bool hasUpdateBanner) {
     const float pillW = tw + 32.0f;
     const float pillH = 26.0f;
     const float pillX = (w - pillW) * 0.5f;
-    const float pillY = hasUpdateBanner ? (h - 94.0f) : (h - 42.0f);
+    const float pillY = h - 42.0f;
 
     g->setColor(rgba(0x000000, 0.34f));
     g->fillRectf(Graphics::FillRectOptions{.x = pillX, .y = pillY, .width = pillW, .height = pillH, .cornerRadius = pillH * .5f});
@@ -300,177 +297,7 @@ void LazerMainMenu::drawSongTicker(float w, float /*h*/) {
     }
 }
 
-void LazerMainMenu::drawUpdateBanner(float w, float h, UIButton *updateBtn) {
-    if(!updateBtn || !updateBtn->isVisible() || !osu || !osu->getUpdateHandler()) return;
-
-    McFont *semi = osu->getLazerFontSemi();
-    if(!semi || semi->getHeight() <= 0.f) return;
-
-    const auto status = osu->getUpdateHandler()->getStatus();
-    const float u = std::clamp(h / 1080.f, 0.75f, 1.35f);
-    const float textScale = (14.5f * u) / semi->getHeight();
-
-    std::string label{updateBtn->getText()};
-    if(label.empty()) label = "Checking for updates...";
-    const float textW = semi->getStringWidth(label) * textScale;
-    const float iconBox = 24.f * u;
-    const float padX = 20.f * u;
-    const float pillH = 40.f * u;
-    const float pillW = std::clamp(textW + iconBox + padX * 2.f + 6.f * u, 260.f * u, std::max(260.f * u, w - 80.f));
-    const float pillX = (w - pillW) * 0.5f;
-    const float pillY = h - pillH - 14.f * u;
-
-    // Keep the underlying UIButton hitbox aligned 1:1 with the Lazer pill
-    updateBtn->setPos(pillX, pillY);
-    updateBtn->setSize(pillW, pillH);
-
-    const bool hovered = updateBtn->isMouseInside();
-    const float rad = 7.f * u;
-    const float t = static_cast<float>(engine->getTime());
-
-    Color fill = rgb(0x282334);
-    Color border = rgb(0x8866CC);
-    Color barCol = Lazer::OsuColour::PurpleLight;
-    bool sweepingBar = false;
-    bool breathingGlow = false;
-
-    switch(status) {
-        using enum UpdateHandler::STATUS;
-        case STATUS_CHECKING_FOR_UPDATE:
-            fill = hovered ? rgb(0x362E46) : rgb(0x282334);
-            border = rgb(0x8866CC);
-            barCol = Lazer::OsuColour::PurpleLight;
-            sweepingBar = true;
-            break;
-        case STATUS_DOWNLOADING_UPDATE:
-            fill = hovered ? rgb(0x25364C) : rgb(0x1C283A);
-            border = Lazer::OsuColour::Blue;
-            barCol = Lazer::OsuColour::Blue;
-            sweepingBar = true;
-            break;
-        case STATUS_DOWNLOAD_COMPLETE:
-            fill = hovered ? Lazer::OsuColour::GreenLight : Lazer::OsuColour::Green;
-            border = rgb(0xEEFFCC);
-            barCol = Colors::WHITE;
-            breathingGlow = true;
-            break;
-        case STATUS_MANUAL_UPDATE:
-            fill = hovered ? Lazer::OsuColour::Blue : Lazer::OsuColour::BlueDark;
-            border = Lazer::OsuColour::BlueLighter;
-            barCol = Lazer::OsuColour::BlueLighter;
-            breathingGlow = true;
-            break;
-        case STATUS_ERROR:
-            fill = hovered ? rgb(0xD8385A) : rgb(0xB82A48);
-            border = rgb(0xFF8AA2);
-            barCol = rgb(0xFF8AA2);
-            break;
-        default:
-            break;
-    }
-
-    // Soft drop shadow
-    g->setColor(rgba(0x000000, 0.44f));
-    g->fillRectf(Graphics::FillRectOptions{
-        .x = pillX - 2.f * u, .y = pillY + 3.f * u, .width = pillW + 4.f * u, .height = pillH + 2.f * u, .cornerRadius = rad + 2.f * u});
-
-    // Optional breathing aura when update is ready to click
-    if(breathingGlow) {
-        const float pulse = 0.5f + 0.5f * std::sin(t * 3.6f);
-        g->setBlendMode(DrawBlendMode::ADDITIVE);
-        g->setColor(Color(border).setA(0.14f + 0.16f * pulse));
-        g->fillRectf(Graphics::FillRectOptions{
-            .x = pillX - 3.f * u, .y = pillY - 2.f * u, .width = pillW + 6.f * u, .height = pillH + 4.f * u, .cornerRadius = rad + 3.f * u});
-        g->setBlendMode(DrawBlendMode::ALPHA);
-    }
-
-    // Border + body (osu!lazer ShearedButton / rounded pill style)
-    g->setColor(Color(border).setA(hovered ? 0.95f : 0.65f));
-    g->fillRectf(Graphics::FillRectOptions{.x = pillX, .y = pillY, .width = pillW, .height = pillH, .cornerRadius = rad});
-    g->setColor(fill);
-    g->fillRectf(Graphics::FillRectOptions{.x = pillX + 1.5f * u,
-                                           .y = pillY + 1.5f * u,
-                                           .width = pillW - 3.f * u,
-                                           .height = pillH - 3.f * u,
-                                           .cornerRadius = std::max(1.f, rad - 1.5f * u)});
-
-    // Subtle top sheen
-    g->pushClipRect(McRect(pillX + 1.5f * u, pillY + 1.5f * u, pillW - 3.f * u, pillH * 0.45f));
-    g->setColor(rgba(0xFFFFFF, hovered ? 0.14f : 0.08f));
-    g->fillRectf(Graphics::FillRectOptions{.x = pillX + 1.5f * u,
-                                           .y = pillY + 1.5f * u,
-                                           .width = pillW - 3.f * u,
-                                           .height = pillH - 3.f * u,
-                                           .cornerRadius = std::max(1.f, rad - 1.5f * u)});
-    g->popClipRect();
-
-    // Animated sweeping progress bar along the bottom edge while checking / downloading
-    if(sweepingBar) {
-        const float barH = 3.f * u;
-        const float segW = pillW * 0.34f;
-        const float phase = std::fmod(t * 0.85f, 1.f);
-        const float segX = pillX - segW + phase * (pillW + segW);
-        g->pushClipRect(McRect(pillX + 2.f * u, pillY + pillH - barH - 1.5f * u, pillW - 4.f * u, barH));
-        g->setColor(Color(barCol).setA(0.22f));
-        g->fillRectf(pillX, pillY + pillH - barH - 1.5f * u, pillW, barH);
-        g->setColor(barCol);
-        g->fillRectf(Graphics::FillRectOptions{
-            .x = segX, .y = pillY + pillH - barH - 1.5f * u, .width = segW, .height = barH, .cornerRadius = barH * 0.5f});
-        g->popClipRect();
-    }
-
-    // Crisp vector icon on left + SemiBold text centered as a group
-    const float groupW = iconBox + 6.f * u + textW;
-    const float startX = pillX + (pillW - groupW) * 0.5f;
-    const float cy = pillY + pillH * 0.5f;
-    const float icx = startX + iconBox * 0.5f;
-
-    // Draw clean download / update icon (or pulsing dot for checking)
-    if(status == UpdateHandler::STATUS::STATUS_CHECKING_FOR_UPDATE) {
-        const float pulse = 0.55f + 0.45f * std::sin(t * 6.f);
-        g->setColor(Color(barCol).setA(pulse));
-        g->fillRectf(Graphics::FillRectOptions{
-            .x = icx - 5.f * u, .y = cy - 5.f * u, .width = 10.f * u, .height = 10.f * u, .cornerRadius = 5.f * u});
-    } else if(status == UpdateHandler::STATUS::STATUS_ERROR) {
-        g->setColor(Colors::WHITE);
-        g->fillRectf(Graphics::FillRectOptions{
-            .x = icx - 1.5f * u, .y = cy - 6.5f * u, .width = 3.f * u, .height = 8.f * u, .cornerRadius = 1.5f * u});
-        g->fillRectf(Graphics::FillRectOptions{
-            .x = icx - 1.5f * u, .y = cy + 3.5f * u, .width = 3.f * u, .height = 3.f * u, .cornerRadius = 1.5f * u});
-    } else {
-        // Clean vector download arrow + tray
-        g->setColor(Colors::WHITE);
-        g->fillRectf(Graphics::FillRectOptions{
-            .x = icx - 1.5f * u, .y = cy - 7.f * u, .width = 3.f * u, .height = 7.f * u, .cornerRadius = 1.f * u});
-        auto tri = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
-        tri->addVertex(icx - 5.f * u, cy - 0.5f * u, 0.f); tri->addColor(Colors::WHITE);
-        tri->addVertex(icx + 5.f * u, cy - 0.5f * u, 0.f); tri->addColor(Colors::WHITE);
-        tri->addVertex(icx, cy + 4.5f * u, 0.f); tri->addColor(Colors::WHITE);
-        g->drawVAO(tri.get());
-        g->fillRectf(Graphics::FillRectOptions{
-            .x = icx - 6.5f * u, .y = cy + 6.f * u, .width = 13.f * u, .height = 2.f * u, .cornerRadius = 1.f * u});
-    }
-
-    const float tx = startX + iconBox + 6.f * u;
-    const auto ink = semi->getStringInkBounds(label);
-    const float ty = cy - (ink ? (ink->top + ink->bottom) * textScale * 0.5f : -7.f * u);
-
-    g->setColor(rgba(0x000000, 0.45f));
-    g->pushTransform();
-    g->scale(textScale, textScale);
-    g->translate(tx + 1.f, ty + 1.f);
-    g->drawString(semi, label);
-    g->popTransform();
-
-    g->setColor(Colors::WHITE);
-    g->pushTransform();
-    g->scale(textScale, textScale);
-    g->translate(tx, ty);
-    g->drawString(semi, label);
-    g->popTransform();
-}
-
-void LazerMainMenu::draw(UIButton *updateBtn) {
+void LazerMainMenu::draw() {
     const float w = static_cast<float>(osu->getVirtScreenWidth());
     const float h = static_cast<float>(osu->getVirtScreenHeight());
     const vec2 logoCenter(w * 0.5f + this->logoShiftX, h * 0.5f);
@@ -486,7 +313,5 @@ void LazerMainMenu::draw(UIButton *updateBtn) {
     this->buttons.draw(logoCenter, this->logoRadiusAnim, 1.0f);
     this->logo.draw(logoCenter, this->logoRadiusAnim, 1.0f);
     this->drawSongTicker(w, h);
-    const bool hasUpdate = (updateBtn != nullptr && updateBtn->isVisible());
-    this->drawTipDisplay(w, h, hasUpdate);
-    if(hasUpdate) this->drawUpdateBanner(w, h, updateBtn);
+    this->drawTipDisplay(w, h);
 }

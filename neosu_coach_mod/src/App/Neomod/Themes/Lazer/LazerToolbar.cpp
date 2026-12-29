@@ -8,6 +8,7 @@
 #include "DashboardActivityFormat.h"
 #include "DatabaseBeatmap.h"
 #include "Engine.h"
+#include "Environment.h"
 #include "Font.h"
 #include "Graphics.h"
 #include "Icons.h"
@@ -33,6 +34,7 @@
 #include "UI.h"
 #include "UIUserContextMenu.h"
 #include "UniString.h"
+#include "UpdateHandler.h"
 #include "UserStatsScreen.h"
 #include "VertexArrayObject.h"
 
@@ -299,11 +301,74 @@ void LazerToolbar::rebuildLayout() {
     }
 }
 
+McRect LazerToolbar::getUpdateToastRect() const {
+    const float w = osu->getVirtScreenWidth();
+    const float top = std::max(0.f, this->slideY + HEIGHT);
+    constexpr float tw = 340.f, th = 68.f;
+    return McRect(std::max(12.f, w - tw - 16.f), top + 14.f, tw, th);
+}
+
+void LazerToolbar::activateUpdateNotification() {
+    if(!osu || !osu->getUpdateHandler()) return;
+    using enum UpdateHandler::STATUS;
+    auto *uh = osu->getUpdateHandler();
+    const auto st = uh->getStatus();
+    if(st == STATUS_DOWNLOAD_COMPLETE) {
+        uh->installUpdate();
+    } else if(st == STATUS_MANUAL_UPDATE) {
+        env->openURLInDefaultBrowser("https://github.com/Mirtraxxx/osu-live-coach/releases/latest");
+    } else if(st == STATUS_ERROR) {
+        uh->checkForUpdates(true);
+    }
+}
+
+bool LazerToolbar::updateUpdateNotification(CBaseUIEventCtx &c) {
+    if(!osu || !osu->getUpdateHandler()) return false;
+    const auto st = osu->getUpdateHandler()->getStatus();
+    const int stInt = static_cast<int>(st);
+    if(stInt != this->lastUpdateStatus) {
+        this->lastUpdateStatus = stInt;
+        this->updateToastDismissed = false;
+        if(st != UpdateHandler::STATUS::STATUS_IDLE) this->updateToastFlash = 1.0f;
+    }
+
+    const float dt = static_cast<float>(engine->getFrameTime());
+    if(this->updateToastFlash > 0.001f) {
+        this->updateToastFlash = std::max(0.f, this->updateToastFlash - dt * 1.4f);
+    }
+
+    if(st == UpdateHandler::STATUS::STATUS_IDLE) return false;
+
+    // When Notifications drawer is open, the card lives inside the drawer (handled in updatePopover)
+    if(this->activePopover == Popover::Notifications || this->updateToastDismissed) return false;
+
+    const McRect rect = this->getUpdateToastRect();
+    const vec2 m = mouse->getPos();
+    if(!rect.contains(m)) return false;
+
+    if(mouse->isLeftPressed() && !c.mouse_consumed()) {
+        const McRect closeRect(rect.getX() + rect.getWidth() - 28.f, rect.getY(), 28.f, rect.getHeight());
+        if(closeRect.contains(m)) {
+            this->updateToastDismissed = true;
+        } else {
+            this->activateUpdateNotification();
+        }
+        c.consume_mouse();
+        return true;
+    }
+    return false;
+}
+
 bool LazerToolbar::isMouseOver() const {
     if(!ThemeManager::isLazer() || osu->isInPlayMode()) return false;
     const vec2 m = mouse->getPos();
     if(m.y >= 0.0f && m.y <= HEIGHT && m.x >= 0.0f && m.x <= osu->getVirtScreenWidth()) return true;
     if(this->activePopover != Popover::None && this->getPopoverRect().contains(m)) return true;
+    if(this->activePopover != Popover::Notifications && !this->updateToastDismissed && osu &&
+       osu->getUpdateHandler() && osu->getUpdateHandler()->getStatus() != UpdateHandler::STATUS::STATUS_IDLE &&
+       this->getUpdateToastRect().contains(m)) {
+        return true;
+    }
     return false;
 }
 
@@ -389,6 +454,14 @@ bool LazerToolbar::updatePopover(CBaseUIEventCtx &c) {
             const McRect clearRect(rx + rw - 82.f, ry + 14.f, 70.f, 26.f);
             if(clearRect.contains(m)) {
                 Lazer::NotificationHistory::clear();
+            } else if(osu && osu->getUpdateHandler() &&
+                      osu->getUpdateHandler()->getStatus() != UpdateHandler::STATUS::STATUS_IDLE) {
+                const McRect updRect(rx + 12.f, ry + 64.f, rw - 24.f, 68.f);
+                if(updRect.contains(m)) {
+                    const McRect closeRect(updRect.getX() + updRect.getWidth() - 28.f, updRect.getY(), 28.f,
+                                           updRect.getHeight());
+                    if(!closeRect.contains(m)) this->activateUpdateNotification();
+                }
             }
         }
         c.consume_mouse();
@@ -472,6 +545,7 @@ void LazerToolbar::update(CBaseUIEventCtx &c) {
         return;
     }
 
+    if(this->updateUpdateNotification(c)) return;
     this->updatePopover(c);
 }
 
@@ -766,6 +840,171 @@ void LazerToolbar::drawProfilePopover() {
     }
 }
 
+void LazerToolbar::drawUpdateNotificationCard(float x, float y, float w, float h, bool inDrawer) {
+    // 1:1 with osu.Game/Overlays/Notifications/Notification.cs + ProgressNotification.cs +
+    // ProgressCompletionNotification.cs + Updater/UpdateManager.cs
+    if(!osu || !osu->getUpdateHandler()) return;
+    const auto st = osu->getUpdateHandler()->getStatus();
+    if(st == UpdateHandler::STATUS::STATUS_IDLE) return;
+
+    McFont *semi = osu->getLazerFontSemi();
+    McFont *reg = osu->getLazerFont() ? osu->getLazerFont() : semi;
+    if(!semi || !reg) return;
+
+    const vec2 m = mouse->getPos();
+    const bool cardHov = McRect(x, y, w, h).contains(m);
+    const McRect closeRect(x + w - 28.f, y, 28.f, h);
+    const bool closeHov = closeRect.contains(m);
+    const float t = static_cast<float>(engine->getTime());
+
+    constexpr float rad = 6.f;  // Notification.cs: CORNER_RADIUS = 6
+    constexpr float iconW = 40.f;
+    constexpr float closeW = 28.f;
+    constexpr float progH = 5.f;  // ProgressNotification.ProgressBar: Height = 5
+
+    Color iconTop = Lazer::OsuColour::Blue;
+    Color iconBot = Lazer::OsuColour::BlueLight;
+    bool showProgressBar = false;
+    bool isComplete = false;
+    bool isError = false;
+    std::string line1;
+    std::string line2;
+
+    switch(st) {
+        using enum UpdateHandler::STATUS;
+        case STATUS_CHECKING_FOR_UPDATE:
+            iconTop = Lazer::OsuColour::YellowDark;
+            iconBot = Lazer::OsuColour::YellowLight;
+            showProgressBar = true;
+            line1 = "Checking for updates...";
+            line2 = "DesgracadaoOsu!";
+            break;
+        case STATUS_DOWNLOADING_UPDATE:
+            iconTop = Lazer::OsuColour::BlueDark;
+            iconBot = Lazer::OsuColour::BlueLight;
+            showProgressBar = true;
+            line1 = "Downloading update...";
+            line2 = "Please wait a moment";
+            break;
+        case STATUS_DOWNLOAD_COMPLETE:
+            iconTop = Lazer::OsuColour::GreenDark;
+            iconBot = Lazer::OsuColour::GreenLight;
+            isComplete = true;
+            line1 = "An update has been downloaded.";
+            line2 = "Click to restart to apply!";
+            break;
+        case STATUS_MANUAL_UPDATE:
+            iconTop = Lazer::OsuColour::BlueDark;
+            iconBot = Lazer::OsuColour::Blue;
+            line1 = "A new version is available!";
+            line2 = "Click to open download page.";
+            break;
+        case STATUS_ERROR:
+            iconTop = Lazer::OsuColour::RedDark;
+            iconBot = Lazer::OsuColour::RedLight;
+            isError = true;
+            line1 = "Update check failed!";
+            line2 = "Click here to retry.";
+            break;
+        default:
+            return;
+    }
+
+    // Drop shadow when floating in toast tray
+    if(!inDrawer) {
+        drawToolbarRect(x - 2.f, y + 3.f, w + 4.f, h + 3.f, rgba(0x000000, 0.42f), rad + 2.f);
+    }
+
+    // MainContent body: OverlayColourProvider.Background3 (#302B3A), hover Background2 (#3D364A)
+    const Color bodyBg = (cardHov && !closeHov) ? rgb(0x3D364A) : rgb(0x302B3A);
+    drawToolbarRect(x, y, w, h, bodyBg, rad);
+
+    // Left 40px IconContent vertical gradient clipped to card's rounded left edge
+    const float iconH = showProgressBar ? (h - progH) : h;
+    g->pushClipRect(McRect(x, y, iconW, iconH));
+    drawToolbarRect(x, y, w, h, iconTop, rad);
+    g->fillGradient(static_cast<int>(x), static_cast<int>(y), static_cast<int>(iconW), static_cast<int>(iconH), iconTop,
+                    iconTop, iconBot, iconBot);
+    g->popClipRect();
+
+    // Icon glyph inside left 40px block
+    const float icx = x + iconW * 0.5f;
+    const float icy = y + iconH * 0.5f;
+    if(isComplete) {
+        // Crisp white checkmark (ProgressCompletionNotification.cs: FontAwesome.Solid.Check)
+        auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
+        auto addSeg = [&](vec2 a, vec2 b, float thick) {
+            vec2 d = b - a;
+            float len = std::hypot(d.x, d.y);
+            if(len < 0.01f) return;
+            vec2 n(-d.y / len * thick, d.x / len * thick);
+            vao->addVertex(a.x - n.x, a.y - n.y, 0.f); vao->addColor(Colors::WHITE);
+            vao->addVertex(b.x - n.x, b.y - n.y, 0.f); vao->addColor(Colors::WHITE);
+            vao->addVertex(b.x + n.x, b.y + n.y, 0.f); vao->addColor(Colors::WHITE);
+            vao->addVertex(a.x - n.x, a.y - n.y, 0.f); vao->addColor(Colors::WHITE);
+            vao->addVertex(b.x + n.x, b.y + n.y, 0.f); vao->addColor(Colors::WHITE);
+            vao->addVertex(a.x + n.x, a.y + n.y, 0.f); vao->addColor(Colors::WHITE);
+        };
+        addSeg(vec2(icx - 7.f, icy + 0.5f), vec2(icx - 2.f, icy + 5.5f), 1.6f);
+        addSeg(vec2(icx - 2.8f, icy + 5.3f), vec2(icx + 7.5f, icy - 5.5f), 1.6f);
+        g->drawVAO(vao.get());
+    } else if(isError) {
+        drawToolbarRect(icx - 1.6f, icy - 7.f, 3.2f, 8.5f, Colors::WHITE, 1.5f);
+        drawToolbarRect(icx - 1.6f, icy + 3.5f, 3.2f, 3.2f, Colors::WHITE, 1.6f);
+    } else {
+        // Download arrow + tray (UpdateManager.cs: FontAwesome.Solid.Download)
+        const Color glyphCol = (st == UpdateHandler::STATUS::STATUS_CHECKING_FOR_UPDATE) ? rgb(0x26222E) : Colors::WHITE;
+        drawToolbarRect(icx - 1.6f, icy - 7.5f, 3.2f, 7.5f, glyphCol, 1.f);
+        auto tri = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
+        tri->addVertex(icx - 5.5f, icy - 0.5f, 0.f); tri->addColor(glyphCol);
+        tri->addVertex(icx + 5.5f, icy - 0.5f, 0.f); tri->addColor(glyphCol);
+        tri->addVertex(icx, icy + 5.f, 0.f); tri->addColor(glyphCol);
+        g->drawVAO(tri.get());
+        drawToolbarRect(icx - 7.f, icy + 6.5f, 14.f, 2.2f, glyphCol, 1.f);
+    }
+
+    // Center 2-line text (Notification.cs: Padding = 10, 14px Medium)
+    const float tx = x + iconW + 10.f;
+    const float textMaxW = std::max(40.f, w - iconW - closeW - 18.f);
+    const float l1Scale = 13.5f / semi->getHeight();
+    const float l2Scale = 12.5f / reg->getHeight();
+    const float centerY = y + iconH * 0.5f;
+    drawTextLeft(semi, fitText(semi, line1, l1Scale, textMaxW), l1Scale, tx, centerY - 9.f, Colors::WHITE);
+    drawTextLeft(reg, fitText(reg, line2, l2Scale, textMaxW), l2Scale, tx, centerY + 10.f, rgb(0xD8D0E4));
+
+    // Right 28px CloseButton (Notification.cs)
+    if(!inDrawer) {
+        if(closeHov) {
+            g->pushClipRect(McRect(x + w - closeW, y, closeW, iconH));
+            drawToolbarRect(x, y, w, h, rgba(0x000000, 0.20f), rad);
+            g->popClipRect();
+        }
+        const float cx = x + w - closeW * 0.5f;
+        const float cy = y + iconH * 0.5f;
+        const Color xCol = closeHov ? Colors::WHITE : rgb(0xA49AB4);
+        drawIconCentered(loadToolbarIcon("cross"), cx, cy, 10.f, xCol);
+    }
+
+    // Bottom 5px ProgressBar (ProgressNotification.cs: colours.Blue sweeping bar)
+    if(showProgressBar) {
+        const float barY = y + h - progH;
+        const float segW = w * 0.38f;
+        const float phase = std::fmod(t * 0.75f, 1.f);
+        const float segX = x - segW + phase * (w + segW);
+        g->pushClipRect(McRect(x, barY, w, progH));
+        drawToolbarRect(x, y, w, h, rgba(0x000000, 0.38f), rad);
+        drawToolbarRect(segX, barY, segW, progH, iconTop, 0.f);
+        g->popClipRect();
+    }
+
+    // Initial white pop-in flash (Notification.cs: initialFlash)
+    if(this->updateToastFlash > 0.01f) {
+        g->setBlendMode(DrawBlendMode::ADDITIVE);
+        drawToolbarRect(x, y, w, h, rgba(0xFFFFFF, 0.45f * this->updateToastFlash), rad);
+        g->setBlendMode(DrawBlendMode::ALPHA);
+    }
+}
+
 void LazerToolbar::drawNotificationsDrawer() {
     McFont *boldFont = osu->getLazerFontBold() ? osu->getLazerFontBold() : osu->getLazerFontSemi();
     McFont *semiFont = osu->getLazerFontSemi();
@@ -789,17 +1028,24 @@ void LazerToolbar::drawNotificationsDrawer() {
     drawTextCenter(semiFont, "Clear all", 11.5f / semiFont->getHeight(), clearRect.getX() + 35.f,
                    clearRect.getY() + 13.f, Colors::WHITE);
 
+    float y = ry + 64.f;
+    const bool hasActiveUpdate =
+        osu && osu->getUpdateHandler() && osu->getUpdateHandler()->getStatus() != UpdateHandler::STATUS::STATUS_IDLE;
+    if(hasActiveUpdate) {
+        this->drawUpdateNotificationCard(rx + 12.f, y, rw - 24.f, 68.f, true);
+        y += 78.f;
+    }
+
     const auto entries = Lazer::NotificationHistory::snapshot();
     const float bodyScale = 12.5f / regFont->getHeight();
     const float timeScale = 10.5f / regFont->getHeight();
 
-    if(entries.empty()) {
+    if(entries.empty() && !hasActiveUpdate) {
         drawTextCenter(regFont, "No notifications yet", 13.5f / regFont->getHeight(), rx + rw * 0.5f, ry + 110.f,
                        rgb(0x9C92AA));
         return;
     }
 
-    float y = ry + 66.f;
     for(const auto &e : entries) {
         if(y + 52.f > ry + rh - 10.f) break;
         drawToolbarRect(rx + 12.f, y, rw - 24.f, 48.f, rgb(0x2B2534), 6.f);
@@ -812,6 +1058,13 @@ void LazerToolbar::drawNotificationsDrawer() {
 }
 
 void LazerToolbar::drawPopover() {
+    // Draw floating update notification toast in top-right (NotificationOverlayToastTray.cs) when drawer is closed
+    if(this->activePopover != Popover::Notifications && !this->updateToastDismissed && osu &&
+       osu->getUpdateHandler() && osu->getUpdateHandler()->getStatus() != UpdateHandler::STATUS::STATUS_IDLE) {
+        const McRect tr = this->getUpdateToastRect();
+        this->drawUpdateNotificationCard(tr.getX(), tr.getY(), tr.getWidth(), tr.getHeight(), false);
+    }
+
     if(this->activePopover == Popover::None) return;
     if(this->activePopover == Popover::NowPlaying) this->drawNowPlayingPopover();
     else if(this->activePopover == Popover::Profile) this->drawProfilePopover();
@@ -823,7 +1076,15 @@ void LazerToolbar::draw() {
 
     this->rebuildLayout();
     const float w = osu->getVirtScreenWidth();
-    if(this->slideY <= -HEIGHT + 0.5f) return;
+    if(this->slideY <= -HEIGHT + 0.5f) {
+        // Still show floating update notification toast on Initial Main Menu state (NotificationOverlayToastTray.cs)
+        if(!this->updateToastDismissed && osu && osu->getUpdateHandler() &&
+           osu->getUpdateHandler()->getStatus() != UpdateHandler::STATUS::STATUS_IDLE) {
+            const McRect tr = this->getUpdateToastRect();
+            this->drawUpdateNotificationCard(tr.getX(), tr.getY(), tr.getWidth(), tr.getHeight(), false);
+        }
+        return;
+    }
 
     // 80px vertical black drop-gradient below toolbar on hover (Toolbar.cs)
     if(this->gradientAlpha > 0.005f) {
@@ -859,7 +1120,10 @@ void LazerToolbar::draw() {
     const Image *userAvatarImg = (this->userAvatarThumb && osu && osu->getThumbnailManager())
                                      ? osu->getThumbnailManager()->try_get_image(*this->userAvatarThumb)
                                      : nullptr;
-    const int unreadNotifs = Lazer::NotificationHistory::unreadCount();
+    const bool updateReadyBadge = osu && osu->getUpdateHandler() &&
+                                  osu->getUpdateHandler()->getStatus() != UpdateHandler::STATUS::STATUS_IDLE &&
+                                  this->activePopover != Popover::Notifications;
+    const int unreadNotifs = Lazer::NotificationHistory::unreadCount() + (updateReadyBadge ? 1 : 0);
 
     for(const auto &item : this->items) {
         if(item.hovered) hoveredItem = &item;

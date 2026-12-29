@@ -4297,7 +4297,7 @@ index af56e20..29dd444 100644
      CBaseUIScrollView* list;
      i32 room_to_join{0};
 diff --git a/src/App/Neomod/MainMenu.cpp b/src/App/Neomod/MainMenu.cpp
-index 6a65d7d..7e967d7 100644
+index 6a65d7d..9aaa015 100644
 --- a/src/App/Neomod/MainMenu.cpp
 +++ b/src/App/Neomod/MainMenu.cpp
 @@ -1,5 +1,6 @@
@@ -4360,7 +4360,7 @@ index 6a65d7d..7e967d7 100644
  
 +    if(ThemeManager::isLazer()) {
 +        if(!this->lazer_menu) this->lazer_menu = std::make_unique<LazerMainMenu>();
-+        this->lazer_menu->draw(this->updateAvailableButton.get());
++        this->lazer_menu->draw();
 +        this->versionButton->draw();
 +        return;
 +    }
@@ -4457,7 +4457,7 @@ index 6a65d7d..7e967d7 100644
                  }
              }
          }
-@@ -970,10 +1018,42 @@ void MainMenu::tick() {
+@@ -970,10 +1018,41 @@ void MainMenu::tick() {
          this->tipLabel->setVisible(cv::main_menu_tips.getBool());
          this->onAdblockChangeCallback(cv::adblock.getFloat());
      }
@@ -4492,7 +4492,6 @@ index 6a65d7d..7e967d7 100644
      if(!this->bVisible) return;
 +    if(ThemeManager::isLazer()) {
 +        if(!this->lazer_menu) this->lazer_menu = std::make_unique<LazerMainMenu>();
-+        this->updateAvailableButton->updateInput(c);
 +        this->versionButton->updateInput(c);
 +        this->lazer_menu->update(c);
 +        return;
@@ -4500,7 +4499,7 @@ index 6a65d7d..7e967d7 100644
  
      // update and focus handling
      UIScreen::updateInput(c);
-@@ -981,7 +1061,12 @@ void MainMenu::updateInput(CBaseUIEventCtx &c) {
+@@ -981,7 +1060,12 @@ void MainMenu::updateInput(CBaseUIEventCtx &c) {
      this->updateAvailableButton->updateInput(c);
  }
  
@@ -4513,7 +4512,7 @@ index 6a65d7d..7e967d7 100644
      if(db->isFinished() && !db->getBeatmapSets().empty() && ui->getSongBrowser()->isCarouselBuilt()) {
          if(ui->getSongBrowser()->selectRandomBeatmap()) {
              this->playPickFromStart();
-@@ -1063,6 +1148,7 @@ void MainMenu::selectRandomBeatmap() {
+@@ -1063,6 +1147,7 @@ void MainMenu::selectRandomBeatmap() {
  }
  
  void MainMenu::selectPreviousRandomBeatmap() {
@@ -4521,7 +4520,7 @@ index 6a65d7d..7e967d7 100644
      // (only one of the two histories has anything in it: the preloaded maps are gone once the database is loaded)
      if(!this->previousPreloadedMaps.empty()) {
          BeatmapDifficulty *previous = this->previousPreloadedMaps.back();
-@@ -1082,32 +1168,58 @@ void MainMenu::playPickFromStart() {
+@@ -1082,32 +1167,58 @@ void MainMenu::playPickFromStart() {
  }
  
  void MainMenu::restartMusic() {
@@ -4590,7 +4589,7 @@ index 6a65d7d..7e967d7 100644
      }
  
      if(!this->menuElementsVisible) {
-@@ -1139,6 +1251,11 @@ void MainMenu::onButtonChange(ButtonEvent &ev) {
+@@ -1139,6 +1250,11 @@ void MainMenu::onButtonChange(ButtonEvent &ev) {
  }
  
  void MainMenu::onResolutionChange(vec2 /*newResolution*/) {
@@ -4602,7 +4601,7 @@ index 6a65d7d..7e967d7 100644
      this->updateLayout();
      this->setMenuElementsVisible(this->menuElementsVisible);
  }
-@@ -1172,7 +1289,12 @@ CBaseUIContainer *MainMenu::setVisible(bool visible) {
+@@ -1172,7 +1288,12 @@ CBaseUIContainer *MainMenu::setVisible(bool visible) {
              BANCHO::Net::send_packet(packet);
          }
  
@@ -4616,7 +4615,7 @@ index 6a65d7d..7e967d7 100644
  
          this->menuAnimDuration = 15.0f;
          this->menuAnimTime = engine->getTime() + this->menuAnimDuration;
-@@ -1202,8 +1324,20 @@ void MainMenu::updateLayout() {
+@@ -1202,8 +1323,20 @@ void MainMenu::updateLayout() {
      this->cube->setRelPos(this->vCenter - this->vSize / 2.0f - vec2((f32)this->centerOffsetAnim, 0.0f));
      this->cube->setSize(this->vSize);
  
@@ -4638,7 +4637,7 @@ index 6a65d7d..7e967d7 100644
  
      const f32 updateBtnWidth =
          this->updateAvailableButton->getFont()->getStringWidth(this->updateAvailableButton->getText()) + 50 * dpiScale;
-@@ -1226,13 +1360,18 @@ void MainMenu::updateLayout() {
+@@ -1226,13 +1359,18 @@ void MainMenu::updateLayout() {
          this->noThreadsWarning->setSizeX(screenSize.x * 0.45f);
          this->noThreadsWarning->setText(
              _("Your browser doesn't support multithreaded WebAssembly, so performance will be worse than usual."));
@@ -4658,7 +4657,7 @@ index 6a65d7d..7e967d7 100644
  
      this->versionButton->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
      this->versionButton->setSizeToContent(8 * dpiScale, 8 * dpiScale);
-@@ -1498,6 +1637,8 @@ void MainMenu::onOnlineBeatmapsButtonPressed() {
+@@ -1498,6 +1636,8 @@ void MainMenu::onOnlineBeatmapsButtonPressed() {
      ui->setScreen(ui->getOsuDirectScreen());
  }
  
@@ -4667,7 +4666,7 @@ index 6a65d7d..7e967d7 100644
  void MainMenu::onUpdatePressed() {
      using enum UpdateHandler::STATUS;
      auto *updateHandler = osu->getUpdateHandler();
-@@ -1506,7 +1647,7 @@ void MainMenu::onUpdatePressed() {
+@@ -1506,7 +1646,7 @@ void MainMenu::onUpdatePressed() {
      if(status == STATUS_DOWNLOAD_COMPLETE)
          updateHandler->installUpdate();
      else if(status == STATUS_MANUAL_UPDATE)
@@ -4676,7 +4675,7 @@ index 6a65d7d..7e967d7 100644
      else if(status == STATUS_ERROR)
          updateHandler->checkForUpdates(true);
  }
-@@ -1517,10 +1658,9 @@ void MainMenu::onVersionPressed() {
+@@ -1517,10 +1657,9 @@ void MainMenu::onVersionPressed() {
      ui->setScreen(ui->getAboutScreen());
  }
  
