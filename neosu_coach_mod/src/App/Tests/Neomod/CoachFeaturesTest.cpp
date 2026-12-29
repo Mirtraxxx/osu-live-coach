@@ -13,6 +13,7 @@
 #include "SkinByMod.h"
 #include "Themes/Lazer/LazerChatLayering.h"
 #include "Themes/Lazer/LazerButtonSystem.h"
+#include "Themes/Lazer/LazerSkippedInput.h"
 #include "SpectatorBufferPolicy.h"
 #include "DashboardActivityFormat.h"
 #include "Engine.h"
@@ -953,6 +954,31 @@ void CoachFeaturesTest::runTests() {
                                                     1.f, 7.f, 25.f, 1.f, 1.f, 0.f, 20.f),
                     "unplayable speed below 0.05x is rejected");
         TEST_ASSERT_EQ(effective_buffer_map_ms(2500, 1.1), 2750, "1.1x custom speed scales buffer to 2750 map-ms");
+    }
+
+    TEST_SECTION("resting on a menu button plays its hover sound once");
+    {
+        // one frame in UI::update() order: the tick pass, then the input pass unless the toolbar took the mouse
+        Lazer::SkippedInput gate;
+        bool hovered = false;
+        int sounds = 0, ownSteps = 0;
+        const auto frame = [&](bool toolbarHasMouse) {
+            if(gate.wasSkipped()) {
+                ++ownSteps;
+                hovered = false;
+            }
+            if(toolbarHasMouse) return;
+            gate.onInput();
+            if(!hovered) ++sounds;
+            hovered = true;
+        };
+        for(int i = 0; i < 60; ++i) frame(false);
+        TEST_ASSERT_EQ(sounds, 1, "60 frames resting on a button play one sound");
+        TEST_ASSERT_EQ(ownSteps, 0, "the menu is not stepped twice per frame");
+        for(int i = 0; i < 60; ++i) frame(true);
+        TEST_ASSERT_EQ(ownSteps, 59, "the menu keeps animating while the toolbar holds the mouse");
+        for(int i = 0; i < 60; ++i) frame(false);
+        TEST_ASSERT_EQ(sounds, 2, "coming back to the button plays it once more");
     }
 
     TEST_SECTION("F9 Dashboard activity formatting");

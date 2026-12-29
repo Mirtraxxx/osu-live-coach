@@ -3,6 +3,7 @@
 #include "CBaseUIEventCtx.h"
 #include "Themes/Lazer/LazerButtonSystem.h"
 #include "Themes/Lazer/LazerOsuLogo.h"
+#include "Themes/Lazer/LazerSkippedInput.h"
 #include "types.h"
 
 #include <string>
@@ -23,6 +24,8 @@ class LazerMainMenu {
     void activate();
 
    private:
+    void step(CBaseUIEventCtx &c);
+
     struct FountainStar {
         float x{0.0f};
         float y{0.0f};
@@ -52,5 +55,5 @@ class LazerMainMenu {
     float tipTimer{0.0f};
     int tipIndex{0};
     float logoShiftX{0.0f};
-    u64 lastUpdateFrame{static_cast<u64>(-1)};
+    Lazer::SkippedInput skippedInput;
 };

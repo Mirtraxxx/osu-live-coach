@@ -72,14 +72,18 @@ void LazerMainMenu::onBeat(bool isKiai) {
 }
 
 void LazerMainMenu::tickIfSkipped() {
-    if(this->lastUpdateFrame == engine->getFrameCount()) return;
+    if(!this->skippedInput.wasSkipped()) return;
     CBaseUIEventCtx consumed;
     consumed.consume_mouse();
-    this->update(consumed);
+    this->step(consumed);
 }
 
 void LazerMainMenu::update(CBaseUIEventCtx &c) {
-    this->lastUpdateFrame = engine->getFrameCount();
+    this->skippedInput.onInput();
+    this->step(c);
+}
+
+void LazerMainMenu::step(CBaseUIEventCtx &c) {
     const float dt = static_cast<float>(engine->getFrameTime());
     const float w = static_cast<float>(osu->getVirtScreenWidth());
     const float h = static_cast<float>(osu->getVirtScreenHeight());
