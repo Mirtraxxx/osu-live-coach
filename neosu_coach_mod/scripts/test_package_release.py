@@ -20,6 +20,7 @@ class PackageReleaseTests(unittest.TestCase):
             dist = root / "dist"
             (dist / "bin").mkdir(parents=True)
             (dist / "bin" / "neomod.exe").write_bytes(b"test executable")
+            (dist / "bin" / "neomod.pdb").write_bytes(b"large debug symbols")
             (dist / "neomod_gamma.exe").write_bytes(b"test helper executable")
             (dist / "cfg").mkdir()
             (dist / "cfg" / "underride.cfg").write_text(
@@ -55,6 +56,7 @@ class PackageReleaseTests(unittest.TestCase):
             with zipfile.ZipFile(zip_path) as archive:
                 names = set(archive.namelist())
                 self.assertIn("neomod/bin/neomod.exe", names)
+                self.assertNotIn("neomod/bin/neomod.pdb", names)
                 self.assertIn("neomod/neomod_gamma.exe", names)
                 self.assertIn("neomod/cfg/underride.cfg", names)
                 self.assertEqual(

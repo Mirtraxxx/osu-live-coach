@@ -1,6 +1,8 @@
+diff --git a/src/App/Neomod/UpdateHandler.cpp b/src/App/Neomod/UpdateHandler.cpp
+index b2098aa..67c1dd6 100644
 --- a/src/App/Neomod/UpdateHandler.cpp
 +++ b/src/App/Neomod/UpdateHandler.cpp
-@@ -86,12 +86,9 @@
+@@ -86,12 +86,9 @@ bool writeFile(const std::string &path, std::span<const u8> data) {
      return file.canWrite() && file.write(data) && file.commit();
  }
  
@@ -15,7 +17,7 @@
      // the hash also differs when the file was replaced since the version check
      const auto fetch = [&](const std::string &url, std::string_view hash) -> std::optional<std::vector<u8>> {
          debugLog("UpdateHandler: Downloading {:s}", url);
-@@ -104,38 +101,12 @@
+@@ -104,38 +101,12 @@ std::optional<std::string> downloadUpdate(const std::string &baseUrl, const std:
          return std::move(response.body);
      };
  
@@ -55,7 +57,7 @@
      if(!zip || !writeFile(zipPath, *zip)) return std::nullopt;
  
      debugLog("UpdateHandler: Update finished successfully.");
-@@ -145,30 +116,20 @@
+@@ -145,30 +116,20 @@ std::optional<std::string> downloadUpdate(const std::string &baseUrl, const std:
  struct CheckResult {
      UpdateHandler::STATUS status;
      std::string manifest{};  // empty when the zip was downloaded
@@ -90,7 +92,7 @@
      std::vector<std::string_view> lines = SString::split_newlines(response.text());
      lines.resize(4);
      const f32 latest_version = Parsing::strto<f32>(lines[0]);
-@@ -193,23 +154,24 @@
+@@ -193,23 +154,24 @@ CheckResult checkAndDownload(bool bleedingedge, bool force_update, const Mc::Net
      if constexpr(Env::cfg(OS::MAC)) {
          // the app bundle is sealed by its code signature, so the in-place file replacement in installUpdate()
          // can't work there (replacing the whole bundle is TODO); the main menu button opens the download page instead
@@ -123,7 +125,89 @@
      if(!manifest) return {STATUS_ERROR};
      return {STATUS_DOWNLOAD_COMPLETE, std::move(*manifest)};
  }
-@@ -403,17 +365,9 @@
+@@ -218,6 +180,17 @@ bool isExecutableName(std::string_view path) {
+     return path == PACKAGE_NAME ""sv || path == PACKAGE_NAME ".exe"sv || path == "neosu"sv || path == "neosu.exe"sv;
+ }
+ 
++bool fileMatchesData(const std::string &path, std::span<const u8> data) {
++    std::error_code ec;
++    const auto fsPath = Mc::getFsPath(path);
++    if(!std::filesystem::is_regular_file(fsPath, ec) || ec) return false;
++    const auto diskSize = std::filesystem::file_size(fsPath, ec);
++    if(ec || diskSize != data.size()) return false;
++    const auto diskHash = crypto::hash::sha256_file(path);
++    if(!diskHash) return false;
++    return *diskHash == crypto::hash::sha256(data);
++}
++
+ template <typename F>
+ bool replaceFile(const std::string &path, bool executable, F &&write) {
+     // Bypass Windows write protection for .exe, .dll, .ttf and possibly others
+@@ -261,6 +234,9 @@ bool replaceFile(const std::string &path, bool executable, F &&write) {
+             Environment::renameFile(currentExeName, oldExe);
+             Environment::renameFile(path, currentExeName);
+         }
++    } else {
++        // Best-effort cleanup of non-executable backups (locked DLLs stay as .old until next launch)
++        Environment::deleteFile(oldPath);
+     }
+     return true;
+ }
+@@ -291,25 +267,37 @@ bool installDelta(const std::string &manifest) {
+ 
+ bool installZip() {
+     Archive::Reader archive(Mc::Paths::cache() + "/update.zip");
+-    const auto entries = archive.isValid() ? archive.getAllEntries() : std::vector<Archive::Entry>{};
+-    if(entries.empty()) {
++    if(!archive.isValid() || !archive.hasNext()) {
+         debugLog("UpdateHandler ERROR: couldn't open archive!");
+         return false;
+     }
+ 
+     constexpr std::string_view mainDirectory = PACKAGE_NAME "/";
+-    for(const auto &entry : entries) {
+-        const std::string fileName = entry.getFilename();
++    u32 writtenCount = 0;
++    u32 skippedCount = 0;
++    bool sawAnyEntry = false;
++    do {
++        const Archive::Entry entry = archive.getCurrentEntry();
++        sawAnyEntry = true;
++        const std::string &fileName = entry.getFilename();
+         if(entry.isDirectory() || !fileName.starts_with(mainDirectory) || fileName.size() == mainDirectory.size()) {
+             continue;
+         }
+         const std::string outFilePath = fileName.substr(mainDirectory.size());
+-        if(!replaceFile(outFilePath, isExecutableName(outFilePath),
++        const bool isExec = isExecutableName(outFilePath);
++        if(!isExec && fileMatchesData(outFilePath, entry.getUncompressedData())) {
++            ++skippedCount;
++            continue;
++        }
++        if(!replaceFile(outFilePath, isExec,
+                         [&](const std::string &path) { return entry.extractToFile(path); })) {
+             return false;
+         }
+-    }
+-    return true;
++        ++writtenCount;
++    } while(archive.moveNext());
++
++    debugLog("UpdateHandler: Zip install complete ({:d} updated, {:d} unchanged skipped).", writtenCount, skippedCount);
++    return sawAnyEntry;
+ }
+ 
+ // Workaround for the 45.03 default skin replacement.
+@@ -383,7 +371,7 @@ UpdateHandler::~UpdateHandler() {
+ void UpdateHandler::onBleedingEdgeChanged(float oldVal, float newVal) {
+     const bool oldState = !!static_cast<int>(oldVal);
+     const bool newState = !!static_cast<int>(newVal);
+-    if(oldState == newState) return;
++    if(oldState == newState || this->getStatus() == STATUS_INSTALLING_UPDATE) return;
+ 
+     // cancel any in-flight check/download so we can re-check against the newly selected stream
+     this->updating.cancel();
+@@ -403,17 +391,9 @@ void UpdateHandler::checkForUpdates(bool force_update) {
          return;
      }
  
@@ -144,7 +228,7 @@
  
      Mc::Net::RequestOptions options{
          .user_agent = BanchoState::user_agent,
-@@ -421,7 +375,6 @@
+@@ -421,7 +401,6 @@ void UpdateHandler::checkForUpdates(bool force_update) {
          .connect_timeout = 10,
          .flags = Mc::Net::RequestOptions::FOLLOW_REDIRECTS,
      };
@@ -152,7 +236,7 @@
  
      // arm cancellation for this whole check -> download chain (see onBleedingEdgeChanged)
      options.cancel_token = this->updating.token();
-@@ -429,19 +382,13 @@
+@@ -429,32 +408,39 @@ void UpdateHandler::checkForUpdates(bool force_update) {
      this->status = STATUS_CHECKING_FOR_UPDATE;
      this->updating.then_on_main(
          this->updating.submit(
@@ -174,3 +258,48 @@
          });
  }
  
+ void UpdateHandler::installUpdate() {
+-    debugLog("UpdateHandler: installing");
+-    if(!(this->manifest.empty() ? installZip() : installDelta(this->manifest))) {
+-        this->status = STATUS_ERROR;
+-        return;
+-    }
++    if(this->getStatus() != STATUS_DOWNLOAD_COMPLETE) return;
++
++    debugLog("UpdateHandler: installing asynchronously");
++    this->status = STATUS_INSTALLING_UPDATE;
+ 
++    // Persist config on the main thread before kicking off background file extraction.
+     cv::is_bleedingedge.setValue(this->checking_bleedingedge);
+     ui->getOptionsOverlay()->save();
+ 
+-    // we're done updating; restart the game, since the user already clicked to update
+-    engine->restart();
++    std::string manifestCopy = this->manifest;
++    this->updating.then_on_main(
++        this->updating.submit(
++            [manifest = std::move(manifestCopy)] {
++                return manifest.empty() ? installZip() : installDelta(manifest);
++            },
++            Lane::Background),
++        [this](bool ok) {
++            if(!ok) {
++                this->status = STATUS_ERROR;
++                return;
++            }
++            // we're done updating; restart the game, since the user already clicked to update
++            engine->restart();
++        });
+ }
+diff --git a/src/App/Neomod/UpdateHandler.h b/src/App/Neomod/UpdateHandler.h
+index 5de0eb3..6751739 100644
+--- a/src/App/Neomod/UpdateHandler.h
++++ b/src/App/Neomod/UpdateHandler.h
+@@ -16,6 +16,7 @@ class UpdateHandler {
+         STATUS_CHECKING_FOR_UPDATE,
+         STATUS_DOWNLOADING_UPDATE,
+         STATUS_DOWNLOAD_COMPLETE,
++        STATUS_INSTALLING_UPDATE,
+         STATUS_MANUAL_UPDATE,  // newer version available, but this platform can't self-update (see installUpdate)
+         STATUS_ERROR,
+     };
