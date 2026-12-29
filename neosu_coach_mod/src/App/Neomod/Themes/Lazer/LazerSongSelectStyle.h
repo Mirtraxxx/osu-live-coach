@@ -492,7 +492,8 @@ inline void drawRoundedSheared(float x, float y, float w, float h, float radius,
                                float shadow, Color tint, float tintAmt, float tintAxis, const Image *tex,
                                float grad) {
     if(w <= 0.f || h <= 0.f) return;
-    auto *shader = resourceManager->createShaderAuto("roundedshear");
+    auto *shader = resourceManager->getShader("roundedshear");
+    if(!shader) shader = resourceManager->createShaderAuto("roundedshear");
     if(!shader || !shader->isReady()) {
         drawShearedParallelogram(x + shear * h, y, w, h, -shear * h, fill);
         return;

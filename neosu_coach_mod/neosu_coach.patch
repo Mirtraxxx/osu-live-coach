@@ -1538,7 +1538,7 @@ index 5d1e9fa..ba4fcd2 100644
      // same as resolve_and_extract_osz but reading from a path on disk instead of directly from memory
      static std::string read_and_extract_osz(std::string_view path);
 diff --git a/src/App/Neomod/BeatmapInterface.cpp b/src/App/Neomod/BeatmapInterface.cpp
-index e8ac795..32e3b0c 100644
+index e8ac795..f7ccd36 100644
 --- a/src/App/Neomod/BeatmapInterface.cpp
 +++ b/src/App/Neomod/BeatmapInterface.cpp
 @@ -1,5 +1,7 @@
@@ -2025,7 +2025,155 @@ index e8ac795..32e3b0c 100644
      // recalculate slider vertexbuffers
      if(osu->getModHR() != this->bWasHREnabled ||
         cv::playfield_mirror_horizontal.getBool() != this->bWasHorizontalMirrorEnabled ||
-@@ -3019,9 +3211,13 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
+@@ -2925,44 +3117,8 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
+     const bool flashlight = osu->getModFlashlight();
+     const bool hardRock = osu->getModHR();
+ 
+-    const u32 breakDuration = this->judge->getBreakDurationTotal();
+-
+-    auto diffres = DatabaseBeatmap::loadDifficultyHitObjects(*played.data, AR, CS, speedMultiplier, hardRock);
+-
+-    DiffCalc::BeatmapDiffcalcData diffcalcData{.sortedHitObjects = diffres.diffobjects,
+-                                               .CS = CS,
+-                                               .HP = HP,
+-                                               .AR = AR,
+-                                               .OD = OD,
+-                                               .fileCS = diffres.fileCS,
+-                                               .fileHP = diffres.fileHP,
+-                                               .fileOD = diffres.fileOD,
+-                                               .hidden = hidden,
+-                                               .relax = relax,
+-                                               .autopilot = autopilot,
+-                                               .touchDevice = touchDevice,
+-                                               .flashlight = flashlight,
+-                                               .speedMultiplier = speedMultiplier,
+-                                               .breakDuration = breakDuration};
+-
+-    DiffCalc::DifficultyAttributes diffAttributesOut{};
+-
+-    DiffCalc::StarCalcParams params{.outAttributes = &diffAttributesOut,
+-                                    .beatmapData = diffcalcData,
+-                                    .outAimStrains = nullptr,
+-                                    .outSpeedStrains = nullptr,
+-                                    .upToObjectIndex = -1,
+-                                    .cancelCheck = {},
+-                                    .strainState = &diffres.strainState};
+-
+-    const f64 totalStars = DiffCalc::calculateStarDiffForHitObjects(params);
+-
+-    this->fAimStars = (f32)diffAttributesOut.AimDifficulty;
+-    this->fSpeedStars = (f32)diffAttributesOut.SpeedDifficulty;
+-
+     auto *liveScore = osu->getScore();
+ 
+-    // calculate final pp
+     const int numHitObjects = (int)this->judge->getHitObjects().size();
+     const i32 maxPossibleCombo = this->judge->iMaxPossibleCombo;
+     const int numCircles = static_cast<int>(played.primitives.getNumObjects<DBType::HITCIRCLE>());
+@@ -2975,33 +3131,81 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
+     const int num50s = liveScore->getNum50s();
+     const u32 legacyTotalScore = liveScore->getScore();
+ 
+-    DiffCalc::PPv2CalcParams ppv2calcparams{.attributes = diffAttributesOut,
+-                                            .modFlags = liveScore->mods.flags,
+-                                            .timescale = speedMultiplier,
+-                                            .ar = AR,
+-                                            .od = OD,
+-                                            .numHitObjects = numHitObjects,
+-                                            .numCircles = numCircles,
+-                                            .numSliders = numSliders,
+-                                            .numSpinners = numSpinners,
+-                                            .maxPossibleCombo = maxPossibleCombo,
+-                                            .combo = highestCombo,
+-                                            .misses = numMisses,
+-                                            .c300 = num300s,
+-                                            .c100 = num100s,
+-                                            .c50 = num50s,
+-                                            .legacyTotalScore = legacyTotalScore,
+-                                            .isMcOsuImported = false};
+-
+-    const f32 pp = DiffCalc::calculatePPv2(ppv2calcparams);
++    // save local score, but only under certain conditions
++    bool isComplete = (num300s + num100s + num50s + numMisses >= numHitObjects);
++
++    f64 totalStars = 0.0;
++    f32 pp = 0.0f;
++
++    // On an incomplete quit (when failed scores aren't saved locally), skip rebuilding all hitobjects
++    // and running full synchronous star/PP calculation on the main thread (prevents 50-300ms quit stutter).
++    const bool needFullDiffCalc = !quit || isComplete || cv::save_failed_scores.getBool();
++    if(needFullDiffCalc) {
++        const u32 breakDuration = this->judge->getBreakDurationTotal();
++
++        auto diffres = DatabaseBeatmap::loadDifficultyHitObjects(*played.data, AR, CS, speedMultiplier, hardRock);
++
++        DiffCalc::BeatmapDiffcalcData diffcalcData{.sortedHitObjects = diffres.diffobjects,
++                                                   .CS = CS,
++                                                   .HP = HP,
++                                                   .AR = AR,
++                                                   .OD = OD,
++                                                   .fileCS = diffres.fileCS,
++                                                   .fileHP = diffres.fileHP,
++                                                   .fileOD = diffres.fileOD,
++                                                   .hidden = hidden,
++                                                   .relax = relax,
++                                                   .autopilot = autopilot,
++                                                   .touchDevice = touchDevice,
++                                                   .flashlight = flashlight,
++                                                   .speedMultiplier = speedMultiplier,
++                                                   .breakDuration = breakDuration};
++
++        DiffCalc::DifficultyAttributes diffAttributesOut{};
++
++        DiffCalc::StarCalcParams params{.outAttributes = &diffAttributesOut,
++                                        .beatmapData = diffcalcData,
++                                        .outAimStrains = nullptr,
++                                        .outSpeedStrains = nullptr,
++                                        .upToObjectIndex = -1,
++                                        .cancelCheck = {},
++                                        .strainState = &diffres.strainState};
++
++        totalStars = DiffCalc::calculateStarDiffForHitObjects(params);
++
++        this->fAimStars = (f32)diffAttributesOut.AimDifficulty;
++        this->fSpeedStars = (f32)diffAttributesOut.SpeedDifficulty;
++
++        DiffCalc::PPv2CalcParams ppv2calcparams{.attributes = diffAttributesOut,
++                                                .modFlags = liveScore->mods.flags,
++                                                .timescale = speedMultiplier,
++                                                .ar = AR,
++                                                .od = OD,
++                                                .numHitObjects = numHitObjects,
++                                                .numCircles = numCircles,
++                                                .numSliders = numSliders,
++                                                .numSpinners = numSpinners,
++                                                .maxPossibleCombo = maxPossibleCombo,
++                                                .combo = highestCombo,
++                                                .misses = numMisses,
++                                                .c300 = num300s,
++                                                .c100 = num100s,
++                                                .c50 = num50s,
++                                                .legacyTotalScore = legacyTotalScore,
++                                                .isMcOsuImported = false};
++
++        pp = DiffCalc::calculatePPv2(ppv2calcparams);
++    } else if(this->full_ppinfo.pp != -1.0) {
++        totalStars = this->full_ppinfo.total_stars;
++        this->fAimStars = (f32)this->full_ppinfo.aim_stars;
++        this->fSpeedStars = (f32)this->full_ppinfo.speed_stars;
++    }
+ 
+     liveScore->setStarsTomTotal(totalStars);
+     liveScore->setStarsTomAim(this->fAimStars);
+     liveScore->setStarsTomSpeed(this->fSpeedStars);
+     liveScore->setPPv2(pp);
+ 
+-    // save local score, but only under certain conditions
+-    bool isComplete = (num300s + num100s + num50s + numMisses >= numHitObjects);
+     bool isZero = (liveScore->getScore() < 1);
+     const bool isAuto = osu->getModAuto() || (osu->getModAutopilot() && osu->getModRelax());
+     bool isCheated = isAuto || liveScore->isUnranked() || this->isWatching();
+@@ -3019,9 +3223,13 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
          score.player_id = osu->watched_user_id;
      } else {
          score.playerName = BanchoState::get_username();
@@ -2041,7 +2189,7 @@ index e8ac795..32e3b0c 100644
      score.passed = isComplete && !isZero && !liveScore->hasDied();
      score.grade = score.passed ? liveScore->getGrade() : ScoreGrade::F;
      // (the score is of what was played: the record only names the same content when the file didn't change)
-@@ -3050,6 +3246,10 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
+@@ -3050,6 +3258,10 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
      score.numHitObjects = numHitObjects;
      score.numCircles = numCircles;
      score.mods = liveScore->mods;
@@ -2052,7 +2200,7 @@ index e8ac795..32e3b0c 100644
      if(numSpinners == 0) score.mods.flags &= ~ModFlags::SpunOut;
      if(this->storyboard) score.storyboard_hash = this->storyboard->getHash();
      score.beatmap_hash = played.md5;  // NOTE: necessary for "Use Mods"
-@@ -3067,8 +3267,8 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
+@@ -3067,8 +3279,8 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
      }
  
      if(!isCheated) {
@@ -11885,7 +12033,7 @@ index 82a3c43..8f22fa6 100644
 +    bool is_self_score{false};
  };
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-index d6d1ea9..93578a8 100644
+index d6d1ea9..6d9e6d0 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
 +++ b/src/App/Neomod/SongBrowser/SongBrowser.cpp
 @@ -1,6 +1,8 @@
@@ -11970,6 +12118,15 @@ index d6d1ea9..93578a8 100644
  };
  
  // the selection a database load selects again once it's done
+@@ -165,7 +198,7 @@ struct SongBrowserImpl final {
+     void onBack();
+ 
+     bool selectBeatmapset(const BeatmapSet *set);
+-    void selectSelectedBeatmapSongButton();
++    bool selectSelectedBeatmapSongButton();
+     void onPlayEnd(bool quit);
+     void onDifficultySelected(DatabaseBeatmap *map, bool play = false);
+     void onScoreContextMenu(ScoreButton *scoreButton, int id);
 @@ -179,9 +212,11 @@ struct SongBrowserImpl final {
      [[nodiscard]] bool isSetSelected(u32 set) const;
      // only difficulties can not match the search
@@ -12258,6 +12415,15 @@ index d6d1ea9..93578a8 100644
  
      SAFE_DELETE(this->contextMenu);
      SAFE_DELETE(this->search);
+@@ -1031,7 +1120,7 @@ bool SongBrowserImpl::drawBeatmapOrMenuBackground() {
+     if(cv::draw_songbrowser_background_image.getBool()) {
+         const DatabaseBeatmap *beatmap = osu->getMapInterface()->getBeatmap();
+         auto *bgHandler = osu->getBackgroundImageHandler();
+-        const Image *loadedImage = bgHandler->getLoadBackgroundImage(beatmap);
++        const Image *loadedImage = bgHandler->getLoadBackgroundImage(beatmap, true);
+ 
+         float alpha = 1.0f;
+         if(cv::songbrowser_background_fade_in_duration.getFloat() > 0.0f) {
 @@ -1070,6 +1159,22 @@ bool SongBrowserImpl::drawBeatmapOrMenuBackground() {
          }
      }
@@ -12522,15 +12688,77 @@ index d6d1ea9..93578a8 100644
      if(anchor) {
          this->carousel->scrollToY((i32)std::round(anchorPct * this->carousel->getSize().y - centerY(*anchor)), false);
      }
-@@ -1942,12 +2161,18 @@ void SongBrowserImpl::playPreviewMusic(DatabaseBeatmap *map) {
+@@ -1854,10 +2073,6 @@ CBaseUIContainer *SongBrowserImpl::setVisible(bool visible) {
+             this->rebuildAfterGroupOrSortChange(this->curGroup);
+         }
+ 
+-        // we have to re-select the current beatmap to start playing music again
+-        osu->getMapInterface()->selectBeatmap();
+-        if(DatabaseBeatmap *map = osu->getMapInterface()->getBeatmapMutable()) this->playPreviewMusic(map);
+-
+         // update user name/stats
+         osu->onUserCardChange(BanchoState::get_username());
+ 
+@@ -1865,10 +2080,13 @@ CBaseUIContainer *SongBrowserImpl::setVisible(bool visible) {
+         // to that previous song.
+         this->lastSelectedBeatmap = osu->getMapInterface()->getBeatmap();
+ 
+-        // Select button matching current song preview
+-        this->selectSelectedBeatmapSongButton();
+-
+-        RichPresence::onSongBrowser();
++        // Select button matching current song preview (which selects the beatmap, resumes preview music,
++        // rebuilds scores, and updates RichPresence once instead of running everything twice).
++        if(!this->selectSelectedBeatmapSongButton()) {
++            osu->getMapInterface()->selectBeatmap();
++            if(DatabaseBeatmap *map = osu->getMapInterface()->getBeatmapMutable()) this->playPreviewMusic(map);
++            RichPresence::onSongBrowser();
++        }
+     } else {
+         this->contextMenu->setVisible2(false);
+     }
+@@ -1877,23 +2095,24 @@ CBaseUIContainer *SongBrowserImpl::setVisible(bool visible) {
+     return parent;
+ }
+ 
+-void SongBrowserImpl::selectSelectedBeatmapSongButton() {
++bool SongBrowserImpl::selectSelectedBeatmapSongButton() {
+     const DatabaseBeatmap *map = nullptr;
+-    if(this->hashToDiffButton.empty() || !(map = osu->getMapInterface()->getBeatmap())) return;
++    if(this->hashToDiffButton.empty() || !(map = osu->getMapInterface()->getBeatmap())) return false;
+ 
+     auto it = this->hashToDiffButton.find(map->getMD5());
+     if(it == this->hashToDiffButton.end()) {
+         debugLog("No song button found for currently selected beatmap...");
+-        return;
++        return false;
+     }
+ 
+     const CarouselNode btn = CarouselNode::diff(it->second);
+     if(this->data.diffMap[btn.idx] != map) {
+         debugLog("Found matching beatmap, but not matching difficulty.");
+-        return;
++        return false;
+     }
+ 
+     this->select(btn, {.noAction = true});  // if we select() it when already selected, it would start playing!
++    return true;
+ }
+ 
+ void SongBrowserImpl::onPlayEnd(bool quit) {
+@@ -1942,12 +2161,20 @@ void SongBrowserImpl::playPreviewMusic(DatabaseBeatmap *map) {
  }
  
  void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
+-    // deselect = unload
+-    osu->getMapInterface()->deselectBeatmap();
 +    if(map != nullptr)
 +        CoachHabits::getSessionTracker().onMapSelected(std::string(map->getMD5().to_chars().string()));
 +
-     // deselect = unload
-     osu->getMapInterface()->deselectBeatmap();
++    // deselect = unload (skip tearing down judge/storyboard when re-selecting the already active map)
++    if(map == nullptr || osu->getMapInterface()->getBeatmap() != map) {
++        osu->getMapInterface()->deselectBeatmap();
++    }
  
      // select = play preview music
      osu->getMapInterface()->selectBeatmap(map);
@@ -12542,7 +12770,7 @@ index d6d1ea9..93578a8 100644
  
      // update song info
      if(map) {
-@@ -1958,8 +2183,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
+@@ -1958,8 +2185,8 @@ void SongBrowserImpl::onDifficultySelected(DatabaseBeatmap *map, bool play) {
              // update last play time (TODO: should this only be stored if a certain amount of playtime is reached?)
              map->setLastPlayTime(Timing::getUnixTime());
              db->update_overrides(map);  // save peppy overrides
@@ -12553,7 +12781,7 @@ index d6d1ea9..93578a8 100644
                  // XXX: slow!
                  this->bSongButtonsNeedSorting = true;
              }
-@@ -2053,6 +2278,14 @@ class BeatmapLoadingOverlay final : public LoadingScreen {
+@@ -2053,6 +2280,14 @@ class BeatmapLoadingOverlay final : public LoadingScreen {
  };
  }  // namespace
  
@@ -12568,7 +12796,7 @@ index d6d1ea9..93578a8 100644
  void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      if(osu->isInPlayMode()) return;
  
-@@ -2107,6 +2340,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
+@@ -2107,6 +2342,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      this->creatorCollectionButtons.clear();
      this->dateaddedCollectionButtons.clear();
      this->lengthCollectionButtons.clear();
@@ -12576,7 +12804,7 @@ index d6d1ea9..93578a8 100644
      this->titleCollectionButtons.clear();
  
      this->visibleGroups.clear();
-@@ -2120,6 +2354,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
+@@ -2120,6 +2356,7 @@ void SongBrowserImpl::refreshBeatmaps(UIScreen *next_screen, bool full_rescan) {
      this->scoreBrowser->container.addBaseUIElement(this->scoreBrowserNoRecordsSetElement);
      this->personalBestContainer->invalidate();
      this->personalBestContainer->setVisible(false);
@@ -12584,7 +12812,7 @@ index d6d1ea9..93578a8 100644
      SAFE_DELETE(this->personalBestButton);
      this->pendingScores.reset();
  
-@@ -2311,6 +2546,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
+@@ -2311,6 +2548,8 @@ SongBrowserImpl::GroupList *SongBrowserImpl::getCollectionButtonsForGroup(GroupT
              return &this->bpmCollectionButtons;
          case GroupType::DATEADDED:
              return &this->dateaddedCollectionButtons;
@@ -12593,7 +12821,7 @@ index d6d1ea9..93578a8 100644
          case GroupType::COLLECTIONS:
              return &this->collectionButtons;
          default:
-@@ -2363,17 +2600,18 @@ bool SongBrowserImpl::scrollToSongButton(CarouselNode songButton, bool alignOnTo
+@@ -2363,17 +2602,18 @@ bool SongBrowserImpl::scrollToSongButton(CarouselNode songButton, bool alignOnTo
      const std::optional<f32> y = this->getNodeY(songButton);
      if(!y) return false;
  
@@ -12615,7 +12843,7 @@ index d6d1ea9..93578a8 100644
      const auto addShown = [&] {
          const std::vector<u32> &shown = this->shownDiffs;
          for(size_t i = 0; i < shown.size();) {
-@@ -2381,9 +2619,14 @@ bool SongBrowserImpl::rebuildSongButtons() {
+@@ -2381,9 +2621,14 @@ bool SongBrowserImpl::rebuildSongButtons() {
              size_t end = i + 1;
              while(end < shown.size() && this->data.diffSet[shown[end]] == set) end++;
  
@@ -12633,7 +12861,7 @@ index d6d1ea9..93578a8 100644
              }
              for(; i < end; i++) rows.push_back(CarouselNode::diff(shown[i]));
          }
-@@ -2410,12 +2653,25 @@ std::vector<f32> SongBrowserImpl::layoutRows(const std::vector<CarouselNode> &ro
+@@ -2410,12 +2655,25 @@ std::vector<f32> SongBrowserImpl::layoutRows(const std::vector<CarouselNode> &ro
      const f32 buttonHeight = CarouselButton::getScaledBaseSize().y;
      const f32 actualButtonHeight = CarouselButton::getScaledRowStep();
  
@@ -12662,7 +12890,7 @@ index d6d1ea9..93578a8 100644
      bool isSelected = false;
      bool inOpenCollection = false;
      for(const CarouselNode carouselButton : rows) {
-@@ -2458,47 +2714,92 @@ void SongBrowserImpl::updateLayout() {
+@@ -2458,47 +2716,92 @@ void SongBrowserImpl::updateLayout() {
  
      const float dpiScale = Osu::getUIScale();
      const f32 margin = 5 * dpiScale;
@@ -12775,7 +13003,7 @@ index d6d1ea9..93578a8 100644
      const f32 topbar_width = this->topbarRight->getSize().x;
      const f32 topbar_height = this->topbarRight->getSize().y;
  
-@@ -2525,16 +2826,14 @@ void SongBrowserImpl::updateLayout() {
+@@ -2525,16 +2828,14 @@ void SongBrowserImpl::updateLayout() {
      const bool labels_fit_inline = topbar_width - labelled_spacing >= 2 * dropdown_min_width;
  
      // group buttons below that row need room for their text
@@ -12794,7 +13022,7 @@ index d6d1ea9..93578a8 100644
      const f32 widest_label = Mc::max(this->groupLabel->getSize().x, this->sortLabel->getSize().x);
      const f32 dropdown_width =
          Mc::clamp<f32>(show_group_btns ? (topbar_width - labelled_spacing) / 2
-@@ -2544,14 +2843,28 @@ void SongBrowserImpl::updateLayout() {
+@@ -2544,14 +2845,28 @@ void SongBrowserImpl::updateLayout() {
      const f32 bottom_row_y = topbar_height - topbar_button_height;
  
      this->sortButton->setSize(dropdown_width, topbar_button_height);
@@ -12830,7 +13058,7 @@ index d6d1ea9..93578a8 100644
  
      for(auto [label, dropdown] :
          {std::pair{this->groupLabel, this->groupButton}, {this->sortLabel, this->sortButton}}) {
-@@ -2563,12 +2876,26 @@ void SongBrowserImpl::updateLayout() {
+@@ -2563,12 +2878,26 @@ void SongBrowserImpl::updateLayout() {
                           dropdown->getRelPos().y + dropdownBaseline + xHeightOffset - label->getSize().y);
      }
  
@@ -12863,7 +13091,7 @@ index d6d1ea9..93578a8 100644
      }
  
      this->topbarRight->update_pos();
-@@ -2577,16 +2904,26 @@ void SongBrowserImpl::updateLayout() {
+@@ -2577,16 +2906,26 @@ void SongBrowserImpl::updateLayout() {
      this->updateScoreBrowserLayout();
  
      // song browser
@@ -12897,7 +13125,7 @@ index d6d1ea9..93578a8 100644
      this->search->setSize((f32)osu->getVirtScreenWidth() / 2, 20 * dpiScale);
  }
  
-@@ -2622,31 +2959,122 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
+@@ -2622,31 +2961,122 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
      if(shouldScoreBrowserBeVisible != this->scoreBrowser->isVisible())
          this->scoreBrowser->setVisible(shouldScoreBrowserBeVisible);
  
@@ -13032,7 +13260,7 @@ index d6d1ea9..93578a8 100644
          }
      }
  
-@@ -2654,18 +3082,25 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
+@@ -2654,18 +3084,25 @@ void SongBrowserImpl::updateScoreBrowserLayout() {
      for(size_t i = 0; i < elements.size(); i++) {
          CBaseUIElement *scoreButton = elements[i];
          scoreButton->setSize(this->scoreBrowser->getSize().x, (f32)scoreHeight);
@@ -13064,7 +13292,7 @@ index d6d1ea9..93578a8 100644
      } else {
          this->scoreBrowserNoRecordsSetElement->setRelPos(
              this->scoreBrowser->getSize().x / 2 - this->scoreBrowserScoresStillLoadingElement->getSize().x / 2, 45);
-@@ -2707,6 +3142,7 @@ void SongBrowserImpl::rebuildScoreButtons() {
+@@ -2707,6 +3144,7 @@ void SongBrowserImpl::rebuildScoreButtons() {
      this->scoreBrowser->invalidate();
      this->personalBestContainer->invalidate();
      this->personalBestContainer->setVisible(false);
@@ -13072,7 +13300,7 @@ index d6d1ea9..93578a8 100644
      SAFE_DELETE(this->personalBestButton);
      // (a menu opened from a score button would act on a deleted button, or one that shows another score below)
      this->contextMenu->setVisible2(false);
-@@ -2720,14 +3156,30 @@ void SongBrowserImpl::rebuildScoreButtons() {
+@@ -2720,14 +3158,30 @@ void SongBrowserImpl::rebuildScoreButtons() {
      pending->map = osu->getMapInterface()->getBeatmap();
      if(const auto *map = pending->map) {
          const MD5Hash &mapHash = map->getMD5();
@@ -13106,7 +13334,7 @@ index d6d1ea9..93578a8 100644
                  return;
              }
              pending->lb = search->second;
-@@ -2735,15 +3187,19 @@ void SongBrowserImpl::rebuildScoreButtons() {
+@@ -2735,15 +3189,19 @@ void SongBrowserImpl::rebuildScoreButtons() {
              auto &scores = pending->lb.scores;
  
              // show passes that are still being submitted where the server will list them
@@ -13129,7 +13357,7 @@ index d6d1ea9..93578a8 100644
                      continue;
                  }
                  scores.push_back(std::move(sc));
-@@ -2808,13 +3264,91 @@ void SongBrowserImpl::buildScoreButtons() {
+@@ -2808,13 +3266,91 @@ void SongBrowserImpl::buildScoreButtons() {
          }
      }
  
@@ -13221,7 +13449,7 @@ index d6d1ea9..93578a8 100644
          for(int i = 0; i < numScores; i++) {
              ScoreButton *button = this->scoreButtonCache[i];
              button->setScore(scores[i], map, i + 1);
-@@ -2826,10 +3360,16 @@ void SongBrowserImpl::buildScoreButtons() {
+@@ -2826,10 +3362,16 @@ void SongBrowserImpl::buildScoreButtons() {
  
      if(pending->personal_best_box) {
          this->personalBestContainer->addBaseUIElement(this->personalBestLabel);
@@ -13238,7 +13466,7 @@ index d6d1ea9..93578a8 100644
              this->personalBestButton->resetHighlight();
              this->personalBestButton->setDrawsOnTop(true);
              this->personalBestContainer->addBaseUIElement(this->personalBestButton);
-@@ -2936,6 +3476,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
+@@ -2936,6 +3478,18 @@ void SongBrowserImpl::initializeGroupingButtons() {
          datebtns[4] = mkcbtn(_("Over 6 months ago"));
      }
  
@@ -13257,7 +13485,7 @@ index d6d1ea9..93578a8 100644
      // length
      if(auto &lenbtns = this->lengthCollectionButtons; lenbtns.size() != 7) {
          lenbtns.resize(7);
-@@ -3134,7 +3686,7 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
+@@ -3134,7 +3688,7 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
      // use flagged search matches to rebuild what the carousel shows
      const auto show = [this](const std::vector<u32> &diffs) {
          for(const u32 diff : diffs) {
@@ -13266,7 +13494,7 @@ index d6d1ea9..93578a8 100644
          }
      };
  
-@@ -3148,10 +3700,12 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
+@@ -3148,10 +3702,12 @@ void SongBrowserImpl::rebuildVisibleSongButtons() {
      for(const u32 groupButton : *groups) {
          CarouselGroup &group = this->data.groups[groupButton];
          group.numVisibleChildren =
@@ -13280,7 +13508,7 @@ index d6d1ea9..93578a8 100644
          }
          this->visibleGroups.push_back(groupButton);
          if(this->openGroup == CarouselNode::group(groupButton)) show(group.diffs);
-@@ -3177,22 +3731,39 @@ void SongBrowserImpl::rebuildSearchResults(bool scrollToTop) {
+@@ -3177,22 +3733,39 @@ void SongBrowserImpl::rebuildSearchResults(bool scrollToTop) {
  }
  
  void SongBrowserImpl::onFilterScoresClicked(CBaseUIButton *button) {
@@ -13327,7 +13555,7 @@ index d6d1ea9..93578a8 100644
          }
      }
      this->contextMenu->end(false, false);
-@@ -3235,6 +3806,7 @@ void SongBrowserImpl::onFilterScoresChange(std::string_view text, int id) {
+@@ -3235,6 +3808,7 @@ void SongBrowserImpl::onFilterScoresChange(std::string_view text, int id) {
      if(id == SongBrowser::LOGIN_STATE_FILTER_ID) this->refreshGrades();
  
      this->filterScoresDropdown->setText(text_to_set);
@@ -13335,7 +13563,7 @@ index d6d1ea9..93578a8 100644
      db->getOnlineLeaderboards().clear();
      this->rebuildScoreButtons();
      this->scoreBrowser->scrollToTop();
-@@ -3298,33 +3870,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
+@@ -3298,33 +3872,57 @@ void SongBrowserImpl::onGroupClicked(CBaseUIButton *button) {
      this->contextMenu->setClickCallback(SA::MakeDelegate<&SongBrowserImpl::onGroupChange>(this));
  }
  
@@ -13413,7 +13641,7 @@ index d6d1ea9..93578a8 100644
      }
  
      rebuildAfterGroupOrSortChange(group_id);
-@@ -3425,6 +4021,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3425,6 +4023,11 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
          }
      }
  
@@ -13425,7 +13653,7 @@ index d6d1ea9..93578a8 100644
      // the shown difficulties follow the new order at once, a running search only holds back the rows
      this->rebuildVisibleSongButtons();
  
-@@ -3437,7 +4038,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
+@@ -3437,7 +4040,9 @@ void SongBrowserImpl::rebuildAfterGroupOrSortChange(GroupType group, const std::
  
      if(!rowsMoved) return;
  
@@ -13436,7 +13664,7 @@ index d6d1ea9..93578a8 100644
          this->scrollToBestButton(false);
      } else {
          // (can't call it right here because we maybe have async)
-@@ -3534,6 +4137,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+@@ -3534,6 +4139,10 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
  
          cmenu->addButtonJustified("[+Set] Add to Collection", TEXT_JUSTIFICATION::LEFT, 2);
  
@@ -13447,7 +13675,7 @@ index d6d1ea9..93578a8 100644
          if(this->curGroup == GroupType::COLLECTIONS) {
              CBaseUIButton *spacer = cmenu->addButtonJustified("---", TEXT_JUSTIFICATION::CENTERED);
              spacer->setEnabled(false);
-@@ -3587,6 +4194,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
+@@ -3587,6 +4196,23 @@ void SongBrowserImpl::openSongContextMenu(vec2 pos) {
  void SongBrowserImpl::onSongContextMenu(std::string_view text, int id) {
      auto *cmenu{this->contextMenu};
  
@@ -13501,7 +13729,7 @@ index 58b6f54..6654c38 100644
      // place, removed) onto its buttons, keeping the selection where possible
      void applyReconcile(const ReconcileResult &r);
 diff --git a/src/App/Neomod/SongBrowser/SongButton.cpp b/src/App/Neomod/SongBrowser/SongButton.cpp
-index ff977db..e7c5fc7 100644
+index ff977db..36e2c2c 100644
 --- a/src/App/Neomod/SongBrowser/SongButton.cpp
 +++ b/src/App/Neomod/SongBrowser/SongButton.cpp
 @@ -1,5 +1,7 @@
@@ -13520,7 +13748,7 @@ index ff977db..e7c5fc7 100644
  #include "OsuConVars.h"
  #include "DatabaseBeatmap.h"
  #include "Engine.h"
-@@ -40,9 +43,38 @@ void SongButton::draw() {
+@@ -40,9 +43,40 @@ void SongButton::draw() {
          return;
      }
  
@@ -13532,11 +13760,13 @@ index ff977db..e7c5fc7 100644
 +        const vec2 size = this->getActualSize();
 +        const bool nested = false;
 +        const bool expanded = g_songbrowser->isExpandedSetRow(this->node);
-+        const float delay = std::clamp(cv::songbrowser_thumbnail_delay.getFloat(), 0.f, 2.f) * .25f;
-+        const Image *bg = (map && cv::draw_songbrowser_thumbnails.getBool() &&
-+                           (expanded || this->isSelected() || this->fVisibleFor >= delay))
-+                              ? osu->getBackgroundImageHandler()->getLoadBackgroundImage(map, false, false)
-+                              : nullptr;
++        const bool priorityCard = expanded || this->isSelected();
++        const float delay = std::clamp(cv::songbrowser_thumbnail_delay.getFloat(), 0.f, 2.f);
++        const Image *bg =
++            (map && cv::draw_songbrowser_thumbnails.getBool() &&
++             (priorityCard || (!this->carousel.isScrollingFast() && this->fVisibleFor >= delay)))
++                ? osu->getBackgroundImageHandler()->getLoadBackgroundImage(map, false, false)
++                : nullptr;
 +        float stars = map ? map->getStarRating(StarPrecalc::active_idx) : 0.f;
 +        if(map && this->isSelected()) {
 +            const auto *pf = osu->getMapInterface();
@@ -13561,7 +13791,7 @@ index ff977db..e7c5fc7 100644
      if(map &&  // delay requesting the image itself a bit
         this->fVisibleFor >= ((Mc::clamp<f32>(cv::songbrowser_thumbnail_delay.getFloat(), 0.f, 2.f)) / 4.f)) {
          // draw background image
-@@ -87,6 +119,18 @@ void SongButton::drawBeatmapBackgroundThumbnail(const Image *image) {
+@@ -87,6 +121,18 @@ void SongButton::drawBeatmapBackgroundThumbnail(const Image *image) {
      const vec2 pos = this->getActualPos();
      const vec2 size = this->getActualSize();
  
@@ -13580,7 +13810,7 @@ index ff977db..e7c5fc7 100644
      const f32 thumbnailYRatio = getThumbnailYRatio();
      const f32 beatmapBackgroundScale =
          Osu::getImageScaleToFillResolution(image, vec2(size.y * thumbnailYRatio, size.y)) * 1.05f;
-@@ -129,7 +173,12 @@ void SongButton::drawGrade() {
+@@ -129,7 +175,12 @@ void SongButton::drawGrade() {
      {
          const float scale = this->calculateGradeScale();
          g->setColor(Colors::WHITE);
@@ -13595,7 +13825,7 @@ index ff977db..e7c5fc7 100644
      g->popTransform();
  }
 diff --git a/src/App/Neomod/SongBrowser/SongDifficultyButton.cpp b/src/App/Neomod/SongBrowser/SongDifficultyButton.cpp
-index c525f9c..179d3e4 100644
+index c525f9c..f3666c0 100644
 --- a/src/App/Neomod/SongBrowser/SongDifficultyButton.cpp
 +++ b/src/App/Neomod/SongBrowser/SongDifficultyButton.cpp
 @@ -1,5 +1,7 @@
@@ -13614,7 +13844,7 @@ index c525f9c..179d3e4 100644
  #include "OsuConVars.h"
  #include "DatabaseBeatmap.h"
  #include "Engine.h"
-@@ -26,13 +29,40 @@ void SongDifficultyButton::draw() {
+@@ -26,13 +29,41 @@ void SongDifficultyButton::draw() {
      if(!this->bVisible) {
          return;
      }
@@ -13629,11 +13859,12 @@ index c525f9c..179d3e4 100644
 +        const vec2 pos = this->getActualPos();
 +        const vec2 size = this->getActualSize();
 +        const bool nested = !isIndependentDiff;
-+        const float delay = std::clamp(cv::songbrowser_thumbnail_delay.getFloat(), 0.f, 2.f) * .25f;
-+        const Image *bg = (map && !nested && cv::draw_songbrowser_thumbnails.getBool() &&
-+                           (selected || this->fVisibleFor >= delay))
-+                              ? osu->getBackgroundImageHandler()->getLoadBackgroundImage(map, false, false)
-+                              : nullptr;
++        const float delay = std::clamp(cv::songbrowser_thumbnail_delay.getFloat(), 0.f, 2.f);
++        const Image *bg =
++            (map && !nested && cv::draw_songbrowser_thumbnails.getBool() &&
++             (selected || (!this->carousel.isScrollingFast() && this->fVisibleFor >= delay)))
++                ? osu->getBackgroundImageHandler()->getLoadBackgroundImage(map, false, false)
++                : nullptr;
 +        float stars = map ? map->getStarRating(StarPrecalc::active_idx) : 0.f;
 +        if(map && selected) {
 +            const auto *pf = osu->getMapInterface();
@@ -13658,7 +13889,7 @@ index c525f9c..179d3e4 100644
      const auto& skin = osu->getSkin();
  
      // scaling
-@@ -47,8 +77,8 @@ void SongDifficultyButton::draw() {
+@@ -47,8 +78,8 @@ void SongDifficultyButton::draw() {
  
      if(this->getGrade() != ScoreGrade::N) this->drawGrade();
  
@@ -15339,6 +15570,148 @@ index 4d679c1..ccd3d37 100644
      // return "text" broken up into a vector of strings which are wrapped at word boundaries, with each fitting within max_width
      [[nodiscard]] std::vector<std::string> wrap(std::string_view text, f64 max_width) const;
  
+diff --git a/src/Engine/Resources/ResourceManager/AsyncResourceLoader.cpp b/src/Engine/Resources/ResourceManager/AsyncResourceLoader.cpp
+index 748f1e7..37d507d 100644
+--- a/src/Engine/Resources/ResourceManager/AsyncResourceLoader.cpp
++++ b/src/Engine/Resources/ResourceManager/AsyncResourceLoader.cpp
+@@ -57,13 +57,17 @@ void AsyncResourceLoader::shutdown() {
+ void AsyncResourceLoader::requestAsyncLoad(Resource *resource) {
+     if(this->bShuttingDown) return;
+ 
++    // Keep audio/shader/font loads on the high-priority foreground lane so rapid Song Select
++    // music switches are never queued behind beatmap background image decodes.
++    const Lane lane = (resource->getResType() == Resource::Type::IMAGE) ? Lane::Background : Lane::Foreground;
++
+     auto future = Async::submit(
+         [resource] {
+             if(!resource->isInterrupted()) {
+                 resource->loadAsync();
+             }
+         },
+-        Lane::Foreground);
++        lane);
+ 
+     {
+         Sync::scoped_lock lock(this->m_inFlightMutex);
+@@ -77,28 +81,66 @@ void AsyncResourceLoader::update(bool lowLatency) {
+ 
+     const size_t amountToProcess = lowLatency ? 1 : this->iLoadsPerUpdate;
+ 
+-    // 1. collect ready resources under lock
+-    std::vector<Resource *> readyResources;
++    // 1. collect ready resources under lock:
++    //    - always drain pending reloads immediately (without running sync init on stale data)
++    //    - prioritize non-image resources (especially Sound) ahead of background Image GPU uploads
++    //    - pace unnamed (full-res beatmap background) Image uploads to at most 1 per frame to avoid scroll stutters
++    std::vector<Resource *> readyPriority;
++    std::vector<Resource *> readyImages;
++    std::vector<Resource *> reloadNow;
++    size_t unnamedImageUploads = 0;
+     {
+         Sync::scoped_lock lock(this->m_inFlightMutex);
+-        for(auto it = this->m_inFlight.begin();
+-            it != this->m_inFlight.end() && readyResources.size() < amountToProcess;) {
++        for(auto it = this->m_inFlight.begin(); it != this->m_inFlight.end();) {
+             if(!it->future.is_ready()) {
+                 ++it;
+                 continue;
+             }
+ 
+             Resource *rs = it->resource;
++            const bool isImage = rs->getResType() == Resource::Type::IMAGE;
++            const bool isUnnamedImage = isImage && rs->getName().empty();
++
++            bool needsReload = false;
++            {
++                Sync::scoped_lock rlock(this->pendingReloadsMutex);
++                needsReload = this->pendingReloads.erase(rs) > 0;
++            }
++
++            if(needsReload) {
++                it->future.get();
++                it = this->m_inFlight.erase(it);
++                this->m_inFlightCount.fetch_sub(1, std::memory_order_relaxed);
++                reloadNow.push_back(rs);
++                continue;
++            }
++
++            if(isImage) {
++                if(readyImages.size() >= amountToProcess) {
++                    ++it;
++                    continue;
++                }
++                if(isUnnamedImage && unnamedImageUploads >= 1) {
++                    ++it;
++                    continue;
++                }
++            }
++
+             it->future.get();
+             it = this->m_inFlight.erase(it);
+             this->m_inFlightCount.fetch_sub(1, std::memory_order_relaxed);
+ 
+             if(!rs->isInterrupted()) {
+-                readyResources.push_back(rs);
++                if(isImage) {
++                    if(isUnnamedImage) ++unnamedImageUploads;
++                    readyImages.push_back(rs);
++                } else {
++                    readyPriority.push_back(rs);
++                }
+             }
+         }
+ 
+-        if(readyResources.empty() && !lowLatency) {
++        if(readyPriority.empty() && readyImages.empty() && !lowLatency) {
+             // decay back to default
+             this->iLoadsPerUpdate =
+                 static_cast<size_t>(Mc::max(std::floor(static_cast<double>(this->iLoadsPerUpdate) * (15. / 16.)),
+@@ -106,24 +148,21 @@ void AsyncResourceLoader::update(bool lowLatency) {
+         }
+     }
+ 
+-    // 2. sync init outside lock (GPU uploads happen here)
+-    for(Resource *rs : readyResources) {
++    // 2. sync init outside lock (sounds/shaders first, then paced image GPU uploads)
++    for(Resource *rs : readyPriority) {
++        logIf(debug, "Sync init for {:s}", rs->getDebugIdentifier());
++        rs->load();
++    }
++    for(Resource *rs : readyImages) {
+         logIf(debug, "Sync init for {:s}", rs->getDebugIdentifier());
+         rs->load();
+     }
+ 
+-    // 3. handle pending reloads for completed resources
+-    for(Resource *rs : readyResources) {
+-        bool needsReload = false;
+-        {
+-            Sync::scoped_lock lock(this->pendingReloadsMutex);
+-            needsReload = this->pendingReloads.erase(rs) > 0;
+-        }
+-        if(needsReload) {
+-            logIf(debug, "Executing deferred reload for {:s}", rs->getDebugIdentifier());
+-            rs->release();
+-            requestAsyncLoad(rs);
+-        }
++    // 3. handle pending reloads for completed/interrupted resources
++    for(Resource *rs : reloadNow) {
++        logIf(debug, "Executing deferred reload for {:s}", rs->getDebugIdentifier());
++        rs->release();
++        requestAsyncLoad(rs);
+     }
+ 
+     // 4. process async destroy queue
+@@ -211,7 +250,8 @@ void AsyncResourceLoader::reloadResources(const std::vector<Resource *> &resourc
+         logIf(debug, "Async reloading {:s}", rs->getDebugIdentifier());
+ 
+         if(isLoadingResource(rs)) {
+-            // can't reload right now; defer until the current load completes
++            // interrupt the stale load early so rapid map/audio switches don't wait for the old file
++            rs->interruptLoad();
+             Sync::scoped_lock lock(this->pendingReloadsMutex);
+             this->pendingReloads.insert(rs);
+             logIf(debug, "Resource {:s} is currently being loaded, deferring reload", rs->getDebugIdentifier());
 diff --git a/src/Engine/Sound/BASS/BassSoundEngine.cpp b/src/Engine/Sound/BASS/BassSoundEngine.cpp
 index c00f4c7..997ba9f 100644
 --- a/src/Engine/Sound/BASS/BassSoundEngine.cpp
@@ -15382,6 +15755,38 @@ index c26a941..fc6f5ac 100644
  
      bool isASIO() override { return this->currentOutputDevice.driver == OutputDriver::BASS_ASIO; }
      std::optional<OutputBufferLimits> getOutputBufferLimits() override;
+diff --git a/src/Engine/Sound/SoLoud/SoLoudSound.cpp b/src/Engine/Sound/SoLoud/SoLoudSound.cpp
+index f3ca280..79bd4ce 100644
+--- a/src/Engine/Sound/SoLoud/SoLoudSound.cpp
++++ b/src/Engine/Sound/SoLoud/SoLoudSound.cpp
+@@ -65,7 +65,7 @@ void SoLoudSound::init() {
+ 
+ void SoLoudSound::initAsync() {
+     Sound::initAsync();
+-    if(this->bIgnored) return;
++    if(this->bIgnored || this->isInterrupted()) return;
+ 
+     // clean up any previous instance
+     this->audioSource.reset();
+@@ -77,6 +77,7 @@ void SoLoudSound::initAsync() {
+         debugLog("Sound Error: couldn't open file {:s}", this->sFilePath);
+         return;
+     }
++    if(this->isInterrupted()) return;
+ 
+     // create the appropriate audio source based on streaming flag
+     SoLoud::result result = SoLoud::SO_NO_ERROR;
+@@ -84,6 +85,10 @@ void SoLoudSound::initAsync() {
+         // use WavStream for streaming audio (music, etc.), the voice's time-stretch stage handles speed/pitch changes
+         auto *stream = new SoLoud::WavStream(cv::snd_soloud_prefer_ffmpeg.getInt() > 0);
+         result = stream->loadFileToMem(&df);
++        if(this->isInterrupted()) {
++            delete stream;
++            return;
++        }
+ 
+         if(result == SoLoud::SO_NO_ERROR) {
+             this->audioSource.reset(stream);
 diff --git a/src/Engine/Sound/SoLoud/SoLoudSoundEngine.cpp b/src/Engine/Sound/SoLoud/SoLoudSoundEngine.cpp
 index d53b2fb..bb1af03 100644
 --- a/src/Engine/Sound/SoLoud/SoLoudSoundEngine.cpp
