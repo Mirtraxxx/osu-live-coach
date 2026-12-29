@@ -4,6 +4,13 @@
 
 - Fixed Spectator mode stalling every ~1 second with "Waiting for live frames...": removed the 1000ms buffer cap, scaled spectator buffering and catch-up limits by the active speed multiplier (including DT/HT), sped up spectator frame broadcasts (0.5s) and HTTP polling (0.4s), and prevented false kicks back to the Spectator lobby on momentary underruns or pause/multiplayer actions.
 - Synced full custom mods in Spectator mode on desgracadaoosu.games (exact custom speed like 1.1x/1.4x, AR/CS/OD/HP overrides, AR/OD locks, and experimental mods) so spectated custom-speed plays no longer fall back to full 1.5x DT or default map difficulty.
+- Rebuilt the Lazer top toolbar and Main Menu buttons with official `osu-resources` icons, real player avatar, Carmine active highlights, 2-line tooltips with hotkey pills, and fixed Chat/Dashboard clicks.
+- Added Lazer toolbar overlays matching osu!lazer:
+  - **Now Playing** mini-player (beatmap background, title/artist, Shuffle/Loop, Prev/Play-Pause/Next, Playlist, and yellow seekable progress bar).
+  - **Profile** popover (avatar, country badge, rank/pp, map background, and quick account/profile actions).
+  - **Notifications** slide-out drawer with unread badge and 1:1 `UpdateManager` clickable top-right/drawer update notifications (replacing the legacy bottom update button in the Lazer theme).
+- Upgraded the **F9 Dashboard (`Currently Online`)** with Card/Grid and List view toggle, centered beatmap backgrounds in both modes, direct **Spectate** button on every card, country badges, `BlueLighter` rank color, and live RichPresence activity updates (Song Select browsing, Spectating player + map, Watching replays, Paused map title, and Multiplayer lobby).
+- Fixed Lazer font scaling, header layout, and Plum palette in **osu!Collector**.
 
 ## v0.0.9-beta (2026-12-24)
 

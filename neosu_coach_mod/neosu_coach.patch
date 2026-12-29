@@ -129,7 +129,7 @@ index 0260a76..2fad38e 100644
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
 diff --git a/src/App/Neomod/AboutScreen.cpp b/src/App/Neomod/AboutScreen.cpp
-index 7fbf2c8..b89d8c5 100644
+index 7fbf2c8..df4e8cf 100644
 --- a/src/App/Neomod/AboutScreen.cpp
 +++ b/src/App/Neomod/AboutScreen.cpp
 @@ -1,5 +1,8 @@
@@ -322,7 +322,7 @@ index 7fbf2c8..b89d8c5 100644
              changelog.title->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
              changelog.title->setSizeToContent();
  
-@@ -395,6 +483,119 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
+@@ -395,6 +483,123 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
  void AboutScreen::buildChangelog() {
      std::vector<CHANGELOG> changelogs;
  
@@ -331,6 +331,10 @@ index 7fbf2c8..b89d8c5 100644
 +    desgracadao_0_1_0_beta.changes = {
 +        "- Fixed Spectator mode stalling every ~1s with Waiting for live frames: removed the 1000ms buffer cap, scaled buffering by speed (including DT/HT), sped up frame broadcasts and HTTP polling, and kept gameplay active through momentary underruns and pauses.",
 +        "- Synced full custom mods in Spectator mode on desgracadaoosu.games (exact custom speed like 1.1x/1.4x, AR/CS/OD/HP overrides, AR/OD locks, and experimental mods).",
++        "- Rebuilt the Lazer toolbar and Main Menu buttons with official osu-resources icons, real user avatar, Carmine highlights, 2-line hotkey tooltips, and fixed Chat/Dashboard clicks.",
++        "- Added Lazer Now Playing mini-player (beatmap BG, Prev/Play-Pause/Next, yellow seekable bar), Profile popover, Notifications drawer with unread badge, and 1:1 UpdateManager top-right/drawer update notifications (replacing the old bottom update button).",
++        "- Upgraded the F9 Dashboard with Card/Grid and List views, centered beatmap backgrounds, direct Spectate button on cards, country badges, and live activity details (Song Select, Spectating player + map, Watching replays, Paused, and Multiplayer lobby).",
++        "- Fixed Lazer font scaling, header overlap, and Plum palette in osu!Collector.",
 +    };
 +    changelogs.push_back(std::move(desgracadao_0_1_0_beta));
 +
