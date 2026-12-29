@@ -1522,7 +1522,7 @@ index 5d1e9fa..ba4fcd2 100644
      // same as resolve_and_extract_osz but reading from a path on disk instead of directly from memory
      static std::string read_and_extract_osz(std::string_view path);
 diff --git a/src/App/Neomod/BeatmapInterface.cpp b/src/App/Neomod/BeatmapInterface.cpp
-index e8ac795..dcdd479 100644
+index e8ac795..32e3b0c 100644
 --- a/src/App/Neomod/BeatmapInterface.cpp
 +++ b/src/App/Neomod/BeatmapInterface.cpp
 @@ -1,5 +1,7 @@
@@ -1550,7 +1550,24 @@ index e8ac795..dcdd479 100644
  #include "Storyboard.h"
  #include "UI.h"
  #include "VolumeOverlay.h"
-@@ -377,6 +382,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
+@@ -76,6 +81,16 @@ static void end_play_mod_session() {
+     }
+ }
+ 
++static void append_spectator_full_mods(Packet &packet, const Replay::Mods &mods) {
++    if(!BanchoState::supports_multi_mods && !BanchoState::fully_supports_neomod) return;
++    Packet blob;
++    Replay::Mods::pack_and_write(blob, mods);
++    if(blob.data.empty() || blob.data.size() > Spectating::BufferPolicy::kMaxSpectateModsBlobBytes) return;
++    packet.write<u32>(Spectating::BufferPolicy::kSpectateModsMagic);
++    packet.write_uleb128(static_cast<u32>(blob.data.size()));
++    packet.write_bytes(blob.data);
++}
++
+ BeatmapInterface::BeatmapInterface(MusicTrack &music) : music(music), ppv2_calc(this) {
+     // vars
+     this->bIsPlaying = false;
+@@ -377,6 +392,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
  
          // key overlay & counter
          ui->getHUD()->animateInputOverlay(key_flag, true);
@@ -1558,7 +1575,7 @@ index e8ac795..dcdd479 100644
  
          if(this->judge && this->judge->hasFailed()) return;
  
-@@ -392,6 +398,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
+@@ -392,6 +408,7 @@ void BeatmapInterface::onKey(GameplayKeys key_flag, bool down, u64 timestamp) {
  
          // always allow released key to animate
          ui->getHUD()->animateInputOverlay(key_flag, false);
@@ -1566,7 +1583,15 @@ index e8ac795..dcdd479 100644
          this->current_keys &= ~key_flag;
          if(osu->isInPlayMode()) {
              this->key_events.push_back(
-@@ -474,6 +481,35 @@ bool BeatmapInterface::play() {
+@@ -457,6 +474,7 @@ bool BeatmapInterface::play() {
+             packet.write<u8>((u8)LiveReplayAction::NEW_SONG);
+             packet.write<ScoreFrame>(ScoreFrame::get());
+             packet.write<u16>(this->spectator_sequence++);
++            append_spectator_full_mods(packet, this->getMods());
+             BANCHO::Net::send_packet(packet);
+ 
+             if(cv::spec_share_map.getBool()) {
+@@ -474,6 +492,35 @@ bool BeatmapInterface::play() {
      return false;
  }
  
@@ -1602,7 +1627,25 @@ index e8ac795..dcdd479 100644
  bool BeatmapInterface::watch(const FinishedScore &score, u32 start_ms) {
      if(score.replay.size() < 3) {
          // Replay is invalid
-@@ -563,6 +599,7 @@ bool BeatmapInterface::spectate() {
+@@ -534,7 +581,7 @@ bool BeatmapInterface::watch(const FinishedScore &score, u32 start_ms) {
+     return true;
+ }
+ 
+-bool BeatmapInterface::spectate() {
++bool BeatmapInterface::spectate(std::optional<Replay::Mods> full_mods) {
+     this->bIsPlaying = false;
+     this->bIsPaused = false;
+     this->bContinueScheduled = false;
+@@ -547,7 +594,7 @@ bool BeatmapInterface::spectate() {
+     FinishedScore score;
+     score.client = "peppy-unknown";
+     score.server = BanchoState::endpoint;
+-    score.mods = Replay::Mods::from_legacy(user_info->mods);
++    score.mods = full_mods.value_or(Replay::Mods::from_legacy(user_info->mods));
+     this->kind = PlayKind::SPECTATE;
+ 
+     // the spectated player's mods are only for watching them play (see stop())
+@@ -563,6 +610,7 @@ bool BeatmapInterface::spectate() {
  
      this->judge->replay.clear();
      this->score_frames.clear();
@@ -1610,7 +1653,7 @@ index e8ac795..dcdd479 100644
  
      return true;
  }
-@@ -607,6 +644,7 @@ bool BeatmapInterface::start() {
+@@ -607,6 +655,7 @@ bool BeatmapInterface::start() {
      // multiplayer
      this->all_players_loaded = false;
      this->all_players_skipped = false;
@@ -1618,7 +1661,7 @@ index e8ac795..dcdd479 100644
      this->player_loaded = false;
  
      // HACKHACK: stuck key quickfix
-@@ -769,6 +807,11 @@ bool BeatmapInterface::start() {
+@@ -769,6 +818,11 @@ bool BeatmapInterface::start() {
      osu->updateConfineCursor();
      osu->updateWindowsKeyDisable();
  
@@ -1630,7 +1673,7 @@ index e8ac795..dcdd479 100644
      if(cv::mod_fposu.getBool() && cv::fposu_center_cursor_on_start.getBool() &&
         !(env->isCursorVisible() || !env->isCursorInWindow() || !env->winFocused())) {
          osu->getFPoSu()->resetCamera();
-@@ -793,10 +836,17 @@ void BeatmapInterface::restart(bool quick) {
+@@ -793,10 +847,17 @@ void BeatmapInterface::restart(bool quick) {
  }
  
  void BeatmapInterface::actualRestart() {
@@ -1648,7 +1691,7 @@ index e8ac795..dcdd479 100644
      this->judge->reset(-1000);
      ui->getHUD()->resetHitErrorBar();
      this->smoke.clear();
-@@ -829,6 +879,9 @@ void BeatmapInterface::actualRestart() {
+@@ -829,6 +890,9 @@ void BeatmapInterface::actualRestart() {
      // reset position
      this->seekToStart(std::exchange(this->bIsRestartScheduledQuick, false));
      this->bWasSeekFrame = true;
@@ -1658,7 +1701,7 @@ index e8ac795..dcdd479 100644
  
      this->bIsPlaying = true;
  }
-@@ -836,6 +889,25 @@ void BeatmapInterface::actualRestart() {
+@@ -836,6 +900,25 @@ void BeatmapInterface::actualRestart() {
  void BeatmapInterface::seekToStart(bool quick) {
      const HitObjects &hitobjects = this->judge->getHitObjects();
  
@@ -1684,7 +1727,7 @@ index e8ac795..dcdd479 100644
      // a test starts one approach time ahead of its start, so that what's there fades in fully, with what starts before
      // it left out (see test())
      if(this->kind == PlayKind::TEST && !hitobjects.empty() && this->iTestStartMS > hitobjects.clickTimes.front() &&
-@@ -972,12 +1044,15 @@ void BeatmapInterface::pause(bool quitIfWaiting) {
+@@ -972,12 +1055,15 @@ void BeatmapInterface::pause(bool quitIfWaiting) {
  }
  
  void BeatmapInterface::stop(bool quit) {
@@ -1700,7 +1743,7 @@ index e8ac795..dcdd479 100644
          osu->setShouldPauseBGThreads(false);
          return;
      }
-@@ -986,16 +1061,30 @@ void BeatmapInterface::stop(bool quit) {
+@@ -986,16 +1072,30 @@ void BeatmapInterface::stop(bool quit) {
      this->bIsPaused = false;
      this->bContinueScheduled = false;
  
@@ -1733,7 +1776,7 @@ index e8ac795..dcdd479 100644
      // Auto mod was "temporary" since it was set from Ctrl+Clicking a map, not from the mod selector
      if(osu->bModAutoTemp) {
          auto *btnAuto = ui->getModSelector()->getGridButton(ModSelector::AUTO_POS);
-@@ -1007,7 +1096,7 @@ void BeatmapInterface::stop(bool quit) {
+@@ -1007,7 +1107,7 @@ void BeatmapInterface::stop(bool quit) {
  
      // (outside of a room there is nothing else that a session could be for, so whatever is left of one ends
      // here as well)
@@ -1742,7 +1785,7 @@ index e8ac795..dcdd479 100644
          end_play_mod_session();
      }
  
-@@ -1021,7 +1110,11 @@ void BeatmapInterface::stop(bool quit) {
+@@ -1021,7 +1121,11 @@ void BeatmapInterface::stop(bool quit) {
      this->unloadObjects();
      cvars().clearLayer(CvarEditor::CONTEXT);
  
@@ -1755,7 +1798,7 @@ index e8ac795..dcdd479 100644
          // back to the screen it was started from (see start()), closing what a screen switch closes
          ui->setScreen(ui->getActiveScreen());
          osu->updateConfineCursor();
-@@ -1037,7 +1130,7 @@ void BeatmapInterface::stop(bool quit) {
+@@ -1037,7 +1141,7 @@ void BeatmapInterface::stop(bool quit) {
              BANCHO::Net::send_packet(packet);
          }
      } else {
@@ -1764,7 +1807,7 @@ index e8ac795..dcdd479 100644
      }
  
      osu->setShouldPauseBGThreads(false);
-@@ -1560,25 +1653,61 @@ void BeatmapInterface::draw() {
+@@ -1560,25 +1664,61 @@ void BeatmapInterface::draw() {
      // draw background
      this->drawBackground();
  
@@ -1842,7 +1885,7 @@ index e8ac795..dcdd479 100644
  
              // draw the rest of the playfield while buffering/paused
          } else if(BanchoState::is_playing_a_multi_map() && !this->all_players_loaded) {
-@@ -2020,6 +2149,16 @@ void BeatmapInterface::update() {
+@@ -2020,6 +2160,16 @@ void BeatmapInterface::update() {
          return;
      }
  
@@ -1859,7 +1902,7 @@ index e8ac795..dcdd479 100644
      // @PPV3: also calculate live ppv3
      if(ui->getHUD()->getScoringMetric() == WinCondition::PP || cv::draw_statistics_pp.getBool() ||
         cv::draw_statistics_livestars.getBool()) {
-@@ -2137,6 +2276,33 @@ void BeatmapInterface::update2() {
+@@ -2137,6 +2287,33 @@ void BeatmapInterface::update2() {
          return;
      }
  
@@ -1893,7 +1936,7 @@ index e8ac795..dcdd479 100644
      // detect and handle music end (the music track's virtual time goes on past it until the last hitobject is done, plus
      // end_delay_time, because some beatmaps have hitobjects going until >= the exact end of the music ffs)
      if(!this->bIsWaiting && this->music.isReady()) {
-@@ -2303,23 +2469,33 @@ void BeatmapInterface::update2() {
+@@ -2303,23 +2480,33 @@ void BeatmapInterface::update2() {
          // schedule skip
          this->bSkipScheduled = true;
          this->bClickedSkipButton = true;
@@ -1938,7 +1981,15 @@ index e8ac795..dcdd479 100644
  
              if(can_skip_intro || can_skip_break) {
                  this->skipEmptySection();
-@@ -2645,7 +2821,7 @@ void BeatmapInterface::write_frame(const Replay::Frame &frame, bool force) {
+@@ -2594,6 +2781,7 @@ void BeatmapInterface::broadcast_spectator_frames() {
+     packet.write<u8>((u8)LiveReplayAction::NONE);
+     packet.write<ScoreFrame>(ScoreFrame::get());
+     packet.write<u16>(this->spectator_sequence++);
++    append_spectator_full_mods(packet, this->getMods());
+     BANCHO::Net::send_packet(packet);
+ 
+     this->frame_batch.clear();
+@@ -2645,7 +2833,7 @@ void BeatmapInterface::write_frame(const Replay::Frame &frame, bool force) {
          .time = frame.cur_music_pos,
      });
  
@@ -1947,7 +1998,7 @@ index e8ac795..dcdd479 100644
          this->broadcast_spectator_frames();
      }
  }
-@@ -2662,6 +2838,10 @@ void BeatmapInterface::onModUpdate(bool rebuildSliderVertexBuffers, bool recompu
+@@ -2662,6 +2850,10 @@ void BeatmapInterface::onModUpdate(bool rebuildSliderVertexBuffers, bool recompu
      // Updates not just speed but also nightcore state
      this->setMusicSpeed(this->getSpeedMultiplier());
  
@@ -1958,7 +2009,7 @@ index e8ac795..dcdd479 100644
      // recalculate slider vertexbuffers
      if(osu->getModHR() != this->bWasHREnabled ||
         cv::playfield_mirror_horizontal.getBool() != this->bWasHorizontalMirrorEnabled ||
-@@ -3019,9 +3199,13 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
+@@ -3019,9 +3211,13 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
          score.player_id = osu->watched_user_id;
      } else {
          score.playerName = BanchoState::get_username();
@@ -1974,7 +2025,7 @@ index e8ac795..dcdd479 100644
      score.passed = isComplete && !isZero && !liveScore->hasDied();
      score.grade = score.passed ? liveScore->getGrade() : ScoreGrade::F;
      // (the score is of what was played: the record only names the same content when the file didn't change)
-@@ -3050,6 +3234,10 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
+@@ -3050,6 +3246,10 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
      score.numHitObjects = numHitObjects;
      score.numCircles = numCircles;
      score.mods = liveScore->mods;
@@ -1985,7 +2036,7 @@ index e8ac795..dcdd479 100644
      if(numSpinners == 0) score.mods.flags &= ~ModFlags::SpunOut;
      if(this->storyboard) score.storyboard_hash = this->storyboard->getHash();
      score.beatmap_hash = played.md5;  // NOTE: necessary for "Use Mods"
-@@ -3067,8 +3255,8 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
+@@ -3067,8 +3267,8 @@ FinishedScore BeatmapInterface::saveAndSubmitScore(bool quit) {
      }
  
      if(!isCheated) {
@@ -1997,10 +2048,18 @@ index e8ac795..dcdd479 100644
              // XXX: Save bancho_score_id after getting submission result
          }
 diff --git a/src/App/Neomod/BeatmapInterface.h b/src/App/Neomod/BeatmapInterface.h
-index 126038b..bad4514 100644
+index 126038b..d27c55f 100644
 --- a/src/App/Neomod/BeatmapInterface.h
 +++ b/src/App/Neomod/BeatmapInterface.h
-@@ -155,6 +155,16 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
+@@ -17,6 +17,7 @@
+ 
+ #include <limits>
+ #include <memory>
++#include <optional>
+ 
+ class RenderTarget;
+ class MusicTrack;
+@@ -155,9 +156,19 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
      };
  
      bool play();
@@ -2016,8 +2075,12 @@ index 126038b..bad4514 100644
 +    [[nodiscard]] bool isSliceActive() const { return this->sliceState.active; }
      // the replay of score from start_ms, in map time like seekMS()
      bool watch(const FinishedScore &score, u32 start_ms);
-     bool spectate();
-@@ -231,6 +241,7 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
+-    bool spectate();
++    bool spectate(std::optional<Replay::Mods> full_mods = std::nullopt);
+     // plays the selected map from startMS (its time) to try it out: one approach time ahead of it with what starts
+     // before it left out (a normal start when that's nothing, or nothing starts after it), without mods; nothing fails
+     // and nothing is kept (score, replay). its end shows the screen it was started from again
+@@ -231,6 +242,7 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
      // multiplayer
      bool all_players_loaded = false;
      bool all_players_skipped = false;
@@ -2025,7 +2088,7 @@ index 126038b..bad4514 100644
      bool player_loaded = false;
  
      // used by HitObject children and ModSelector
-@@ -410,6 +421,8 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
+@@ -410,6 +422,8 @@ class BeatmapInterface final : public GameplayJudge::Listener, public PlayfieldV
      PlayKind kind{PlayKind::PLAY};
      i32 iTestStartMS{0};
      i32 iTestEndMS{0};
@@ -13218,7 +13281,7 @@ index c525f9c..179d3e4 100644
      // draw diff name
      McFont* fontBold = osu->getSongBrowserFontBold();
 diff --git a/src/App/Neomod/SpectatorScreen.cpp b/src/App/Neomod/SpectatorScreen.cpp
-index 76ad793..3111add 100644
+index 76ad793..da9cb0d 100644
 --- a/src/App/Neomod/SpectatorScreen.cpp
 +++ b/src/App/Neomod/SpectatorScreen.cpp
 @@ -1,5 +1,6 @@
@@ -13238,13 +13301,37 @@ index 76ad793..3111add 100644
  }
  
  void stop() {
-@@ -182,9 +186,23 @@ void SpectatorScreen::controlClientState() {
+@@ -156,6 +160,13 @@ SpectatorScreen::SpectatorScreen() {
+     this->addBaseUIElement(this->stop_btn);
+ }
+ 
++Replay::Mods SpectatorScreen::resolveSpectatedMods(const UserInfo *user_info) const {
++    if(this->latest_full_mods.has_value() && this->latest_full_mods_md5 == user_info->map_md5) {
++        return *this->latest_full_mods;
++    }
++    return Replay::Mods::from_legacy(user_info->mods);
++}
++
+ void SpectatorScreen::controlClientState() {
+     if(!BanchoState::spectating) return;
+ 
+@@ -182,9 +193,33 @@ void SpectatorScreen::controlClientState() {
      }
  
      // gameplay buffer management & auto-seek (forwards only)
 -    // TODO: instead of using cv::spec_buffer, we should dynamically change the buffer size
 -    //       based on network ping & jitter (or even simply just expanding it when buffering)
      if(osu->isInPlayMode()) {
++        // Apply exact full mods (custom speed, AR/CS/OD/HP, locks) as soon as they arrive — even while buffered —
++        // so audio speed, circle size, AR, and buffer scaling match the spectated player immediately.
++        UserInfo *live_user_info = BANCHO::User::get_user_info(BanchoState::spectated_player_id, true);
++        const Replay::Mods live_target_mods = this->resolveSpectatedMods(live_user_info);
++        if(!this->applied_spectated_mods.has_value() || *this->applied_spectated_mods != live_target_mods) {
++            this->applied_spectated_mods = live_target_mods;
++            Replay::Mods::use(live_target_mods, true);
++            map_iface->onModUpdate(true, true);
++        }
++
 +        const f64 speed_mult = static_cast<f64>(map_iface->getSpeedMultiplier());
 +        const i32 effective_buf =
 +            Spectating::BufferPolicy::effective_buffer_map_ms(cv::spec_buffer.getInt(), speed_mult);
@@ -13264,7 +13351,7 @@ index 76ad793..3111add 100644
          i32 leeway = map_iface->getSpectatingLeeway();
          if(map_iface->is_buffering) {
              // make sure music is actually paused
-@@ -194,7 +212,7 @@ void SpectatorScreen::controlClientState() {
+@@ -194,7 +229,7 @@ void SpectatorScreen::controlClientState() {
                  map_iface->bIsPaused = true;
              }
  
@@ -13273,7 +13360,7 @@ index 76ad793..3111add 100644
                  debugLog("UNPAUSING: leeway: {:d}, music pos: {:d}", leeway, map_iface->getJudgeMusicPos());
                  osu->getMusicTrack()->play();
                  map_iface->bIsPlaying = true;
-@@ -216,10 +234,10 @@ void SpectatorScreen::controlClientState() {
+@@ -216,10 +251,10 @@ void SpectatorScreen::controlClientState() {
          }
  
          // make sure we're not too far behind the liveplay
@@ -13287,7 +13374,7 @@ index 76ad793..3111add 100644
                  debugLog("We're {:d}ms behind, seeking to catch up to player...",
                           target - map_iface->getJudgeMusicPos());
                  map_iface->judge->bTempSeekNF = true;
-@@ -236,30 +254,80 @@ void SpectatorScreen::controlClientState() {
+@@ -236,30 +271,83 @@ void SpectatorScreen::controlClientState() {
      // clear all frames that aren't from the remote player's current map
      // (so we can be sure that user_info->map_md5 is our target)
      UserInfo *user_info = BANCHO::User::get_user_info(BanchoState::spectated_player_id, true);
@@ -13328,6 +13415,7 @@ index 76ad793..3111add 100644
 -            auto *diff = map_fetcher.result();
 -            map_fetcher.clear();
 -            ui->getSongBrowser()->onDifficultySelected(diff, false);
+-            osu->getMapInterface()->spectate();
 +        // Pre-fetch / pre-select the highlighted map in the background so its background shows on SpectatorScreen
 +        // and gameplay starts immediately once live frames arrive.
 +        if(can_load_maps && !user_info->map_md5.empty() && user_info->mode == GameMode::STANDARD &&
@@ -13337,7 +13425,7 @@ index 76ad793..3111add 100644
 +                auto *diff = map_fetcher.result();
 +                map_fetcher.clear();
 +                ui->getSongBrowser()->onDifficultySelected(diff, false);
-+                this->last_spectated_mods = user_info->mods;
++                this->applied_spectated_mods.reset();
 +            }
 +        }
 +    } else {
@@ -13354,32 +13442,35 @@ index 76ad793..3111add 100644
 +                    auto *diff = map_fetcher.result();
 +                    map_fetcher.clear();
 +                    ui->getSongBrowser()->onDifficultySelected(diff, false);
-+                    this->last_spectated_mods = user_info->mods;
-+                    osu->getMapInterface()->spectate();
++                    const Replay::Mods target_mods = this->resolveSpectatedMods(user_info);
++                    this->applied_spectated_mods = target_mods;
++                    osu->getMapInterface()->spectate(target_mods);
 +                }
 +            }
 +        } else if(!osu->isInPlayMode()) {
-+            this->last_spectated_mods = user_info->mods;
-             osu->getMapInterface()->spectate();
++            const Replay::Mods target_mods = this->resolveSpectatedMods(user_info);
++            this->applied_spectated_mods = target_mods;
++            osu->getMapInterface()->spectate(target_mods);
          }
      }
  
      // we'll assume we are in gameplay and only process 1 non-standard frame per tick for sanity
 -    if(!osu->isInPlayMode()) return;
 +    if(!osu->isInPlayMode()) {
-+        this->last_spectated_mods.reset();
++        this->applied_spectated_mods.reset();
 +        return;
 +    }
 +
-+    if(!this->last_spectated_mods.has_value() || *this->last_spectated_mods != user_info->mods) {
-+        this->last_spectated_mods = user_info->mods;
-+        Replay::Mods::use(Replay::Mods::from_legacy(user_info->mods), true);
++    const Replay::Mods target_mods = this->resolveSpectatedMods(user_info);
++    if(!this->applied_spectated_mods.has_value() || *this->applied_spectated_mods != target_mods) {
++        this->applied_spectated_mods = target_mods;
++        Replay::Mods::use(target_mods, true);
 +        map_iface->onModUpdate(true, true);
 +    }
      if(this->player_updates.empty()) return;
      const auto &update = this->player_updates[0];
  
-@@ -267,13 +335,18 @@ void SpectatorScreen::controlClientState() {
+@@ -267,13 +355,18 @@ void SpectatorScreen::controlClientState() {
      i32 last_music_pos = -1000;
      if(!map_iface->judge->replay.empty()) last_music_pos = map_iface->judge->replay.back().cur_music_pos;
      if(update.music_pos < last_music_pos) {
@@ -13392,22 +13483,24 @@ index 76ad793..3111add 100644
              map_iface->judge->replay.clear();
              map_iface->score_frames.clear();
              map_iface->is_buffering = true;
-+            this->last_spectated_mods = user_info->mods;
-+            Replay::Mods::use(Replay::Mods::from_legacy(user_info->mods), true);
++            this->applied_spectated_mods = target_mods;
++            Replay::Mods::use(target_mods, true);
              map_iface->restart(true);
 +            map_iface->onModUpdate(true, true);
          } else {
              debugLog("Remote player seeked backwards, seeking to {:d}ms", target);
              map_iface->judge->bTempSeekNF = true;
-@@ -312,6 +385,7 @@ void SpectatorScreen::controlClientState() {
+@@ -312,6 +405,9 @@ void SpectatorScreen::controlClientState() {
              // some servers do a little too much caching, let's kick ourselves off the map
              user_info->map_id = 0;
              user_info->map_md5.clear();
 +            this->last_live_frame_time = -1.0;
++            this->latest_full_mods.reset();
++            this->latest_full_mods_md5.clear();
              break;
          }
          default:
-@@ -335,16 +409,33 @@ void SpectatorScreen::tick() {
+@@ -335,16 +431,33 @@ void SpectatorScreen::tick() {
      this->spectating->setText(tformat("Spectating {:s}", user_info->name));
  
      {
@@ -13449,7 +13542,7 @@ index 76ad793..3111add 100644
          }
      }
  
-@@ -356,8 +447,12 @@ void SpectatorScreen::tick() {
+@@ -356,8 +469,12 @@ void SpectatorScreen::tick() {
              // this text shouldn't be visible, it's a failsafe in case we fucked up the complex db loading logic
              this->status->setText(tformat("Database not loaded, cannot install map"));
          } else if(fs.status == MapFetcher::Status::NotFound) {
@@ -13464,26 +13557,61 @@ index 76ad793..3111add 100644
  
              if(user_info->map_md5 != this->last_failed_map) {
                  Packet packet;
-@@ -435,6 +530,13 @@ void SpectatorScreen::onKeyDown(KeyboardEvent &key) {
+@@ -435,6 +552,15 @@ void SpectatorScreen::onKeyDown(KeyboardEvent &key) {
  
  void SpectatorScreen::onStopSpectatingClicked() { Spectating::stop(); }
  
 +void SpectatorScreen::resetState() {
 +    this->player_updates.clear();
 +    this->last_failed_map.clear();
-+    this->last_spectated_mods.reset();
++    this->applied_spectated_mods.reset();
++    this->latest_full_mods.reset();
++    this->latest_full_mods_md5.clear();
 +    this->last_live_frame_time = -1.0;
 +}
 +
  void SpectatorScreen::handleFrameBundle(PacketReader &packet) {
      if(!BanchoState::spectating) return;
  
-@@ -489,5 +591,13 @@ void SpectatorScreen::handleFrameBundle(PacketReader &packet) {
+@@ -478,6 +604,30 @@ void SpectatorScreen::handleFrameBundle(PacketReader &packet) {
+     auto sequence = packet.read<u16>();
+     (void)sequence;  // don't know how to use this
+ 
++    // Optional tagged Replay::Mods trailer (exact speed, AR/CS/OD/HP overrides, locks, experimental mods).
++    if(packet.remaining() >= sizeof(u32) + 1) {
++        const u32 magic = packet.read<u32>();
++        if(magic == Spectating::BufferPolicy::kSpectateModsMagic) {
++            const u32 blob_len = packet.read_uleb128();
++            if(packet.good() && blob_len > 0 && blob_len <= Spectating::BufferPolicy::kMaxSpectateModsBlobBytes &&
++               blob_len <= packet.remaining()) {
++                PacketReader blob{packet.read_span(blob_len)};
++                Replay::Mods parsed = Replay::Mods::unpack(blob);
++                if(blob.good() && Spectating::BufferPolicy::are_spectate_mod_values_finite(
++                                      parsed.speed, parsed.ar_override, parsed.ar_overridenegative, parsed.cs_override,
++                                      parsed.cs_overridenegative, parsed.hp_override, parsed.od_override,
++                                      parsed.autopilot_lenience, parsed.timewarp_multiplier, parsed.minimize_multiplier,
++                                      parsed.artimewarp_multiplier, parsed.arwobble_strength, parsed.arwobble_interval,
++                                      parsed.wobble_strength, parsed.wobble_frequency, parsed.wobble_rotation_speed,
++                                      parsed.jigsaw_followcircle_radius_factor, parsed.shirone_combo)) {
++                    update.full_mods = parsed;
++                    this->latest_full_mods = parsed;
++                    this->latest_full_mods_md5 = update.map_md5;
++                }
++            }
++        }
++    }
++
+     // some clients send frames in the wrong order, so we're correcting it here.
+     Mc::ranges::stable_sort(update.replay_frames, [](const Replay::Frame &a, const Replay::Frame &b) {
+         return a.cur_music_pos < b.cur_music_pos;
+@@ -489,5 +639,15 @@ void SpectatorScreen::handleFrameBundle(PacketReader &packet) {
          update.music_pos = frame.cur_music_pos;
      }
  
 +    if(action == LiveReplayAction::SONG_SELECT || action == LiveReplayAction::WATCHING_OTHER) {
 +        this->last_live_frame_time = -1.0;
++        this->latest_full_mods.reset();
++        this->latest_full_mods_md5.clear();
 +    } else if(!update.replay_frames.empty() || action == LiveReplayAction::NEW_SONG ||
 +              action == LiveReplayAction::SKIP || action == LiveReplayAction::PAUSE ||
 +              action == LiveReplayAction::UNPAUSE) {
@@ -13493,10 +13621,10 @@ index 76ad793..3111add 100644
      this->player_updates.push_back(update);
  }
 diff --git a/src/App/Neomod/SpectatorScreen.h b/src/App/Neomod/SpectatorScreen.h
-index 03271a8..9d6916f 100644
+index 03271a8..770d5cc 100644
 --- a/src/App/Neomod/SpectatorScreen.h
 +++ b/src/App/Neomod/SpectatorScreen.h
-@@ -7,6 +7,8 @@
+@@ -7,10 +7,13 @@
  #include "MD5Hash.h"
  #include "UIScreen.h"
  
@@ -13505,7 +13633,20 @@ index 03271a8..9d6916f 100644
  class McFont;
  class PauseButton;
  class CBaseUILabel;
-@@ -32,6 +34,7 @@ class SpectatorScreen final : public UIScreen {
+ class UserCard;
++struct UserInfo;
+ class CBaseUIScrollView;
+ class UIButton;
+ 
+@@ -20,6 +23,7 @@ struct RemotePlayerUpdate {
+     MD5Hash map_md5;
+     ScoreFrame score;
+     std::vector<Replay::Frame> replay_frames;
++    std::optional<Replay::Mods> full_mods;
+ };
+ 
+ class SpectatorScreen final : public UIScreen {
+@@ -32,11 +36,13 @@ class SpectatorScreen final : public UIScreen {
      void onKeyDown(KeyboardEvent& e) override;
      void onStopSpectatingClicked();
      void handleFrameBundle(PacketReader& packet);
@@ -13513,11 +13654,19 @@ index 03271a8..9d6916f 100644
  
      UserCard* userCard = nullptr;
  
-@@ -50,6 +53,8 @@ class SpectatorScreen final : public UIScreen {
+    private:
+     void controlClientState();
++    [[nodiscard]] Replay::Mods resolveSpectatedMods(const UserInfo* user_info) const;
+ 
+     std::vector<RemotePlayerUpdate> player_updates;
+ 
+@@ -50,6 +56,10 @@ class SpectatorScreen final : public UIScreen {
  
      // dedupes the OUTP_CANT_SPECTATE packet to one per failed map
      MD5Hash last_failed_map;
-+    std::optional<LegacyFlags> last_spectated_mods;
++    std::optional<Replay::Mods> applied_spectated_mods;
++    std::optional<Replay::Mods> latest_full_mods;
++    MD5Hash latest_full_mods_md5;
 +    f64 last_live_frame_time = -1.0;
  };
  

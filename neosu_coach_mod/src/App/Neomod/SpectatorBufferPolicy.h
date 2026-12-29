@@ -1,6 +1,8 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 
 namespace Spectating::BufferPolicy {
 
@@ -15,6 +17,32 @@ inline constexpr int kMinRealCatchupMs = 3500;
 
 // Keep spectating gameplay active while live frames arrived recently even if Bancho USER_STATS lags.
 inline constexpr double kRecentLiveFrameGraceSec = 5.0;
+
+// Tagged trailer appended after OUTP_SPECTATE_FRAMES sequence on neomod/desgracadao servers:
+//   [u32 kSpectateModsMagic][uleb128 blob_len][Replay::Mods::pack_and_write blob]
+// Legacy servers/clients ignore trailing bytes beyond the standard frame bundle.
+inline constexpr std::uint32_t kSpectateModsMagic = 0x444F4D4Eu;  // "NMOD" little-endian
+inline constexpr std::uint32_t kMaxSpectateModsBlobBytes = 512u;
+
+[[nodiscard]] inline bool are_spectate_mod_values_finite(float speed, float ar_override, float ar_overridenegative,
+                                                         float cs_override, float cs_overridenegative,
+                                                         float hp_override, float od_override,
+                                                         float autopilot_lenience, float timewarp_multiplier,
+                                                         float minimize_multiplier, float artimewarp_multiplier,
+                                                         float arwobble_strength, float arwobble_interval,
+                                                         float wobble_strength, float wobble_frequency,
+                                                         float wobble_rotation_speed,
+                                                         float jigsaw_followcircle_radius_factor,
+                                                         float shirone_combo) noexcept {
+    return std::isfinite(speed) && speed >= 0.05f && speed <= 50.f && std::isfinite(ar_override) &&
+           std::isfinite(ar_overridenegative) && std::isfinite(cs_override) && std::isfinite(cs_overridenegative) &&
+           std::isfinite(hp_override) && std::isfinite(od_override) && std::isfinite(autopilot_lenience) &&
+           std::isfinite(timewarp_multiplier) && std::isfinite(minimize_multiplier) &&
+           std::isfinite(artimewarp_multiplier) && std::isfinite(arwobble_strength) &&
+           std::isfinite(arwobble_interval) && std::isfinite(wobble_strength) && std::isfinite(wobble_frequency) &&
+           std::isfinite(wobble_rotation_speed) && std::isfinite(jigsaw_followcircle_radius_factor) &&
+           std::isfinite(shirone_combo);
+}
 
 [[nodiscard]] constexpr double clamp_speed_multiplier(double speed_multiplier) noexcept {
     if(!(speed_multiplier > 0.0)) return 1.0;

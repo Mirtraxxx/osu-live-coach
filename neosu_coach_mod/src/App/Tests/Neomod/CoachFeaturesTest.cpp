@@ -869,6 +869,22 @@ void CoachFeaturesTest::runTests() {
                     "lobby waits for actual frames before entering gameplay");
         TEST_ASSERT(should_stay_in_gameplay(true, true, true, false, false, false, false),
                     "queued live frames enter gameplay immediately");
+
+        const float nanVal = std::numeric_limits<float>::quiet_NaN();
+        const float infVal = std::numeric_limits<float>::infinity();
+        TEST_ASSERT(are_spectate_mod_values_finite(1.1f, 9.5f, 0.f, 3.8f, 0.f, 5.f, 8.5f, 0.75f, 1.5f, 0.5f, 0.5f,
+                                                   1.f, 7.f, 25.f, 1.f, 1.f, 0.f, 20.f),
+                    "custom 1.1x speed and AR/CS/OD/HP overrides pass finite validation");
+        TEST_ASSERT(!are_spectate_mod_values_finite(nanVal, -1.f, 0.f, -1.f, 0.f, -1.f, -1.f, 0.75f, 1.5f, 0.5f, 0.5f,
+                                                    1.f, 7.f, 25.f, 1.f, 1.f, 0.f, 20.f),
+                    "NaN speed is rejected");
+        TEST_ASSERT(!are_spectate_mod_values_finite(1.1f, infVal, 0.f, -1.f, 0.f, -1.f, -1.f, 0.75f, 1.5f, 0.5f, 0.5f,
+                                                    1.f, 7.f, 25.f, 1.f, 1.f, 0.f, 20.f),
+                    "infinite AR override is rejected");
+        TEST_ASSERT(!are_spectate_mod_values_finite(0.01f, -1.f, 0.f, -1.f, 0.f, -1.f, -1.f, 0.75f, 1.5f, 0.5f, 0.5f,
+                                                    1.f, 7.f, 25.f, 1.f, 1.f, 0.f, 20.f),
+                    "unplayable speed below 0.05x is rejected");
+        TEST_ASSERT_EQ(effective_buffer_map_ms(2500, 1.1), 2750, "1.1x custom speed scales buffer to 2750 map-ms");
     }
 
     std::filesystem::remove_all(tempRoot);
