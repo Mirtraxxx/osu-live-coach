@@ -1349,10 +1349,19 @@ void OsuCollectorScreen::updateLayout() {
     this->setSize(size);
 
     McFont *subTitleFont = collectorHeadingFont();
-    if(subTitleFont) this->titleLabel->setFont(subTitleFont);
-    const f32 measuredBrandW = subTitleFont != nullptr ? subTitleFont->getStringWidth(_("osu!Collector")) + std::round(24.f * scale)
-                                                       : std::round(170.f * scale);
-    const f32 brandW = std::round(std::clamp(measuredBrandW, 150.f * scale, 230.f * scale));
+    const f32 targetTitleH = std::round(24.f * scale);
+    const f32 titleScale =
+        (subTitleFont != nullptr && subTitleFont->getHeight() > 0.f)
+            ? std::min(1.0f, targetTitleH / static_cast<f32>(subTitleFont->getHeight()))
+            : 1.0f;
+    if(subTitleFont) {
+        this->titleLabel->setFont(subTitleFont);
+        this->titleLabel->setScale(titleScale);
+    }
+    const f32 measuredBrandW = subTitleFont != nullptr
+                                   ? subTitleFont->getStringWidth(_("osu!Collector")) * titleScale + std::round(24.f * scale)
+                                   : std::round(170.f * scale);
+    const f32 brandW = std::round(std::clamp(measuredBrandW, 145.f * scale, 260.f * scale));
     const f32 backW = std::round(std::clamp(m.maxW * 0.055f, 64.f * scale, 92.f * scale));
     const f32 tabW = std::round(std::clamp(m.maxW * 0.065f, 70.f * scale, 96.f * scale));
     const f32 modePillW = std::round(std::clamp(m.maxW * 0.048f, 52.f * scale, 72.f * scale));

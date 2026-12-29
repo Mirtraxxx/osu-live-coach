@@ -82,7 +82,11 @@ inline constexpr std::string_view bancho_country_code(std::uint8_t country_id) n
         "VU", "WF", "WS", "YE", "YT", "RS", "ZA", "ZM", "ME", "ZW", "A1", "A2", "O1", "AX", "GG", "IM", "JE", "BL",
         "MF", "BQ",
     };
-    return country_id < kCodes.size() ? kCodes[country_id] : std::string_view{};
+    if(country_id >= kCodes.size()) return {};
+    const std::string_view code = kCodes[country_id];
+    // Hide GeoIP anonymous/satellite/regional pseudo-codes (e.g., BanchoBot A2)
+    if(code == "A1" || code == "A2" || code == "O1" || code == "AP" || code == "EU") return {};
+    return code;
 }
 
 // Formats Bancho Action + info_text (from UserInfo) into a crisp verb + detail pair for the F9 dashboard.

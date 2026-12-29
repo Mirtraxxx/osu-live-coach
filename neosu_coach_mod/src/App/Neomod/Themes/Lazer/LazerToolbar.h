@@ -15,6 +15,13 @@ class LazerToolbar {
    public:
     static constexpr float HEIGHT = 40.0f;
 
+    enum class Popover : u8 {
+        None,
+        NowPlaying,
+        Profile,
+        Notifications,
+    };
+
     LazerToolbar();
     ~LazerToolbar();
     void update(CBaseUIEventCtx &c);
@@ -45,9 +52,20 @@ class LazerToolbar {
     bool isItemActive(const std::string &id) const;
     void syncUserAvatar();
 
+    bool updatePopover(CBaseUIEventCtx &c);
+    void drawPopover();
+    void drawNowPlayingPopover();
+    void drawProfilePopover();
+    void drawNotificationsDrawer();
+    McRect getPopoverRect() const;
+
     std::vector<ToolbarItem> items;
     float slideY{-HEIGHT};
     float gradientAlpha{0.0f};
+
+    Popover activePopover{Popover::None};
+    float popoverAnim{0.0f};
+    std::string tooltipSuppressedId;
 
     i32 cachedAvatarUid{0};
     std::string cachedAvatarEndpoint;

@@ -5,6 +5,7 @@
 #include "Font.h"
 #include "Graphics.h"
 #include "Icons.h"
+#include "Image.h"
 #include "Lobby.h"
 #include "MainMenu.h"
 #include "Mouse.h"
@@ -34,6 +35,13 @@ void playLazerSound(Sound *snd) {
     if(snd != nullptr && snd->isReady()) {
         soundEngine->play(snd, 0.f, 0.f, cv::volume_effects.getFloat());
     }
+}
+
+const Image *loadMenuIcon(std::string_view name) {
+    if(name.empty() || !resourceManager) return nullptr;
+    const std::string resName = fmt::format("LAZER_TOOLBAR_{}", name);
+    if(const Image *loaded = resourceManager->getImage(resName)) return loaded;
+    return resourceManager->loadImage(fmt::format("lazer_toolbar/{}.png", name), resName, true);
 }
 }  // namespace
 
@@ -77,6 +85,7 @@ void LazerButtonSystem::rebuildButtons() {
     if(this->state == State::TopLevel) {
         Button settings;
         settings.id = "settings";
+        settings.iconName = "settings";
         settings.icon = Icons::GEAR;
         settings.label = "settings";
         settings.color = rgb(85, 85, 85);
@@ -90,6 +99,7 @@ void LazerButtonSystem::rebuildButtons() {
 
         Button play;
         play.id = "play";
+        play.iconName = "play";
         play.icon = Icons::CIRCLE;
         play.label = "play";
         play.color = rgb(102, 68, 204);
@@ -102,6 +112,7 @@ void LazerButtonSystem::rebuildButtons() {
 
         Button edit;
         edit.id = "edit";
+        edit.iconName = "EditCircle";
         edit.icon = Icons::PAINTBRUSH;
         edit.label = "edit";
         edit.color = rgb(238, 170, 0);
@@ -114,6 +125,7 @@ void LazerButtonSystem::rebuildButtons() {
 
         Button browse;
         browse.id = "browse";
+        browse.iconName = "beatmap";
         browse.icon = Icons::ARROW_DOWN;
         browse.label = "browse";
         browse.color = rgb(165, 204, 0);
@@ -126,6 +138,7 @@ void LazerButtonSystem::rebuildButtons() {
 
         Button collector;
         collector.id = "collector";
+        collector.iconName = "collections";
         collector.icon = Icons::TROPHY;
         collector.label = "collector";
         collector.color = rgb(255, 102, 171);
@@ -138,6 +151,7 @@ void LazerButtonSystem::rebuildButtons() {
 
         Button exitBtn;
         exitBtn.id = "exit";
+        exitBtn.iconName = "cross";
         exitBtn.icon = Icons::TIMES;
         exitBtn.label = "exit";
         exitBtn.color = rgb(238, 51, 153);
@@ -150,6 +164,7 @@ void LazerButtonSystem::rebuildButtons() {
     } else if(this->state == State::Play) {
         Button back;
         back.id = "back";
+        back.iconName = "LeftCircle";
         back.icon = Icons::STEP_BACKWARD;
         back.label = "back";
         back.color = rgb(51, 58, 94);
@@ -163,6 +178,7 @@ void LazerButtonSystem::rebuildButtons() {
 
         Button solo;
         solo.id = "solo";
+        solo.iconName = "solo";
         solo.icon = Icons::USER;
         solo.label = "solo";
         solo.color = rgb(102, 68, 204);
@@ -175,6 +191,7 @@ void LazerButtonSystem::rebuildButtons() {
 
         Button multi;
         multi.id = "multi";
+        multi.iconName = "multi";
         multi.icon = Icons::GLOBE;
         multi.label = "multi";
         multi.color = rgb(94, 63, 186);
@@ -187,6 +204,7 @@ void LazerButtonSystem::rebuildButtons() {
 
         Button collector;
         collector.id = "collector";
+        collector.iconName = "collections";
         collector.icon = Icons::TROPHY;
         collector.label = "collector";
         collector.color = rgb(255, 102, 171);
@@ -199,6 +217,7 @@ void LazerButtonSystem::rebuildButtons() {
     } else if(this->state == State::Multi) {
         Button back;
         back.id = "back";
+        back.iconName = "LeftCircle";
         back.icon = Icons::STEP_BACKWARD;
         back.label = "back";
         back.color = rgb(51, 58, 94);
@@ -212,6 +231,7 @@ void LazerButtonSystem::rebuildButtons() {
 
         Button lounge;
         lounge.id = "lounge";
+        lounge.iconName = "multi";
         lounge.icon = Icons::GLOBE;
         lounge.label = "lounge";
         lounge.color = rgb(94, 63, 186);
@@ -224,6 +244,7 @@ void LazerButtonSystem::rebuildButtons() {
     } else if(this->state == State::Edit) {
         Button back;
         back.id = "back";
+        back.iconName = "LeftCircle";
         back.icon = Icons::STEP_BACKWARD;
         back.label = "back";
         back.color = rgb(51, 58, 94);
@@ -237,6 +258,7 @@ void LazerButtonSystem::rebuildButtons() {
 
         Button editor;
         editor.id = "editor";
+        editor.iconName = "EditCircle";
         editor.icon = Icons::MUSIC;
         editor.label = "editor";
         editor.color = rgb(238, 170, 0);
@@ -249,6 +271,7 @@ void LazerButtonSystem::rebuildButtons() {
 
         Button studio;
         studio.id = "studio";
+        studio.iconName = "play";
         studio.icon = Icons::PLAY;
         studio.label = "studio";
         studio.color = rgb(220, 160, 0);
@@ -439,7 +462,28 @@ void LazerButtonSystem::draw(vec2 logoCenter, float logoRadius, float alpha) {
 
         // Icon + Label with crisp osu!lazer proportions & drop shadow
         const float bounceY = -this->beatBounce * 3.0f;
-        if(iconFont != nullptr && b.icon != 0) {
+        const Image *png = loadMenuIcon(b.iconName);
+        if(png && png->isReady() && png->getWidth() > 0 && png->getHeight() > 0) {
+            const float targetDim = areaH * 0.34f;
+            const float maxDim = static_cast<float>(std::max(png->getWidth(), png->getHeight()));
+            const float s = targetDim / maxDim;
+            const float icx = contentCenterX + WEDGE_WIDTH * 0.5f;
+            const float icy = topY + areaH * 0.36f + bounceY;
+
+            g->setColor(rgba(0x000000, 0.45f * alpha));
+            g->pushTransform();
+            g->scale(s, s);
+            g->translate(icx + 1.5f, icy + 1.5f);
+            g->drawImage(png);
+            g->popTransform();
+
+            g->setColor(rgba(0xFFFFFF, alpha));
+            g->pushTransform();
+            g->scale(s, s);
+            g->translate(icx, icy);
+            g->drawImage(png);
+            g->popTransform();
+        } else if(iconFont != nullptr && b.icon != 0) {
             const std::string iconStr = UniString::to_utf8(std::u32string_view{&b.icon, 1});
             const auto ink = iconFont->getStringInkBounds(iconStr);
             if(!ink) continue;

@@ -5792,18 +5792,19 @@ index d816589..64a6c3a 100644
                  return;
              }
 diff --git a/src/App/Neomod/NotificationOverlay.cpp b/src/App/Neomod/NotificationOverlay.cpp
-index 2ce49c1..4c02450 100644
+index 2ce49c1..443871e 100644
 --- a/src/App/Neomod/NotificationOverlay.cpp
 +++ b/src/App/Neomod/NotificationOverlay.cpp
-@@ -1,5 +1,7 @@
+@@ -1,5 +1,8 @@
  // Copyright (c) 2016, PG, All rights reserved.
  #include "NotificationOverlay.h"
 +#include "Themes/ThemeManager.h"
++#include "Themes/Lazer/LazerNotificationHistory.h"
 +#include "Themes/Lazer/LazerOverlaysStyle.h"
  
  #include "AnimationHandler.h"
  #include "ContainerRanges.h"
-@@ -11,6 +13,7 @@
+@@ -11,6 +14,7 @@
  #include "Osu.h"
  #include "Graphics.h"
  #include "PauseOverlay.h"
@@ -5811,7 +5812,7 @@ index 2ce49c1..4c02450 100644
  #include "Logging.h"
  #include "UI.h"
  #include "SyncMutex.h"
-@@ -128,13 +131,18 @@ void ToastElement::draw() {
+@@ -128,13 +132,18 @@ void ToastElement::draw() {
      const f32 alpha =
          0.9f * static_cast<f32>(Mc::max(0.0, (this->creation_time + (this->timeout - 0.5)) - engine->getTime()));
  
@@ -5837,7 +5838,23 @@ index 2ce49c1..4c02450 100644
  
      // text
      f32 y = this->getPos().y;
-@@ -411,6 +419,8 @@ void NotificationOverlay::layoutToasts() {
+@@ -281,6 +290,7 @@ CBaseUIElement *NotificationOverlay::getTextTarget(CBaseUIElement *focus) {
+ }
+ 
+ void NotificationOverlay::addNotification(std::string text, Color textColor, bool waitForKey, float duration) {
++    Lazer::NotificationHistory::push(text, textColor);
+     Sync::scoped_lock lk(*this->notifMtx);
+     if constexpr(Env::cfg(BUILD::DEBUG)) {
+         // also log it
+@@ -381,6 +391,7 @@ void NotificationOverlay::endToastCallback(u64 callbackId, Mc::Registration::End
+ 
+ void NotificationOverlay::addToastElement(std::string text, Color borderColor, ToastElement::TYPE type, u64 callbackId,
+                                           std::string key) {
++    Lazer::NotificationHistory::push(text, borderColor);
+     Sync::scoped_lock lk(*this->notifMtx);
+     if constexpr(Env::cfg(BUILD::DEBUG)) {
+         // also log it
+@@ -411,6 +422,8 @@ void NotificationOverlay::layoutToasts() {
      const vec2 screen = osu->getVirtScreenSize();
  
      f32 bottom_y = screen.y - TOAST_SCREEN_BOTTOM_MARGIN;

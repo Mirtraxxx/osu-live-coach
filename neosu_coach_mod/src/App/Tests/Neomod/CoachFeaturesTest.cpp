@@ -944,6 +944,7 @@ void CoachFeaturesTest::runTests() {
         TEST_ASSERT_EQ(bancho_country_code(225), std::string_view("US"), "Bancho country ID 225 maps to US");
         TEST_ASSERT_EQ(bancho_country_code(111), std::string_view("JP"), "Bancho country ID 111 maps to JP");
         TEST_ASSERT(bancho_country_code(0).empty(), "Country ID 0 returns empty");
+        TEST_ASSERT(bancho_country_code(246).empty(), "GeoIP bot/satellite pseudo-code A2 is hidden");
     }
 
     std::filesystem::remove_all(tempRoot);
