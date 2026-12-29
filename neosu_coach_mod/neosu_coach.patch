@@ -14576,7 +14576,7 @@ diff --git a/src/App/Neomod/UserCard2.h b/src/App/Neomod/UserCard2.h
 index 8262790..5a14e87 100644
 --- a/src/App/Neomod/UserCard2.h
 +++ b/src/App/Neomod/UserCard2.h
-@@ -17,9 +17,11 @@ class UserCard2 final : public CBaseUIButton {
+@@ -17,8 +17,10 @@ class UserCard2 final : public CBaseUIButton {
      ~UserCard2() override;
  
      void update_userid(i32 new_userid);
