@@ -60,7 +60,6 @@ void LazerButtonSystem::triggerFirstRightButton() {
 void LazerButtonSystem::setState(State s) {
     if(this->state == s) return;
     this->state = s;
-    this->idleTimer = 0.0f;
     this->rebuildButtons();
 }
 
@@ -262,11 +261,13 @@ void LazerButtonSystem::rebuildButtons() {
 }
 
 float LazerButtonSystem::buttonWidth(vec2 center, float radius) const {
+    const float screenW = osu ? static_cast<float>(osu->getVirtScreenWidth()) : static_cast<float>(engine->getScreenWidth());
+    const float screenH = osu ? static_cast<float>(osu->getVirtScreenHeight()) : static_cast<float>(engine->getScreenHeight());
     // Reserve enough space for one hovered button and both slanted ends.
-    const float right = osu->getVirtScreenWidth() - center.x - radius + 25.f - 2.5f * WEDGE_WIDTH;
+    const float right = screenW - center.x - radius + 25.f - 2.5f * WEDGE_WIDTH;
     const float left = (center.x - radius + 25.f) / 1.5f - WEDGE_WIDTH;
     const float count = static_cast<float>(buttons.empty() ? 0 : buttons.size() - 1);
-    return std::max(1.f, std::min({BUTTON_WIDTH * osu->getVirtScreenHeight() / 720.f, left, right / (count + .5f)}));
+    return std::max(1.f, std::min({BUTTON_WIDTH * screenH / 720.f, left, right / (count + .5f)}));
 }
 
 void LazerButtonSystem::update(CBaseUIEventCtx &c, float dt, vec2 logoCenter, float logoRadius) {
@@ -276,17 +277,10 @@ void LazerButtonSystem::update(CBaseUIEventCtx &c, float dt, vec2 logoCenter, fl
 
     if(this->state == State::Initial) return;
 
-    this->idleTimer += dt;
-    if(this->idleTimer >= IDLE_RETURN_SECONDS) {
-        static Sound *s = loadLazerSound("lazer/back-to-logo.wav", "LAZER_SND_BACK_LOGO");
-        playLazerSound(s);
-        this->setState(State::Initial);
-        return;
-    }
-
     const vec2 mousePos = mouse->getPos();
+    const float screenH = osu ? static_cast<float>(osu->getVirtScreenHeight()) : static_cast<float>(engine->getScreenHeight());
     const float width = buttonWidth(logoCenter, logoRadius);
-    const float areaH = std::min(BUTTON_AREA_HEIGHT * osu->getVirtScreenHeight() / 720.f, width * .95f) * this->areaExpand;
+    const float areaH = std::min(BUTTON_AREA_HEIGHT * screenH / 720.f, width * .95f) * this->areaExpand;
     const float topY = logoCenter.y - areaH * 0.5f;
     const float botY = topY + areaH;
     const float tuck = 25.0f;
@@ -317,7 +311,6 @@ void LazerButtonSystem::update(CBaseUIEventCtx &c, float dt, vec2 logoCenter, fl
         if(nowHovered && !b.hovered) {
             static Sound *s = loadLazerSound("lazer/button-hover.wav", "LAZER_SND_BTN_HOVER");
             playLazerSound(s);
-            this->idleTimer = 0.0f;
         }
         b.hovered = nowHovered;
 
@@ -328,7 +321,6 @@ void LazerButtonSystem::update(CBaseUIEventCtx &c, float dt, vec2 logoCenter, fl
 
         if(b.hovered && mouse->isLeftPressed() && !c.mouse_consumed()) {
             b.pressAnim = 1.0f;
-            this->idleTimer = 0.0f;
             c.consume_mouse();
             if(auto action = b.onClick) action();
             return;
