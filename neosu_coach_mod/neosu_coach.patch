@@ -12033,7 +12033,7 @@ index 82a3c43..8f22fa6 100644
 +    bool is_self_score{false};
  };
 diff --git a/src/App/Neomod/SongBrowser/SongBrowser.cpp b/src/App/Neomod/SongBrowser/SongBrowser.cpp
-index d6d1ea9..6d9e6d0 100644
+index d6d1ea9..b0a0f51 100644
 --- a/src/App/Neomod/SongBrowser/SongBrowser.cpp
 +++ b/src/App/Neomod/SongBrowser/SongBrowser.cpp
 @@ -1,6 +1,8 @@
@@ -12198,10 +12198,11 @@ index d6d1ea9..6d9e6d0 100644
      GroupList difficultyCollectionButtons;
      GroupList bpmCollectionButtons;
      GroupList lengthCollectionButtons;
-@@ -457,6 +502,16 @@ void SongBrowser::updateLayout() { return pImpl->updateLayout(); }
+@@ -457,7 +502,17 @@ void SongBrowser::updateLayout() { return pImpl->updateLayout(); }
  void SongBrowser::onBack() { return pImpl->onBack(); }
  
  bool SongBrowser::selectBeatmapset(const BeatmapSet *set) { return pImpl->selectBeatmapset(set); }
+-void SongBrowser::selectSelectedBeatmapSongButton() { return pImpl->selectSelectedBeatmapSongButton(); }
 +bool SongBrowser::selectAndOpenBeatmap(DatabaseBeatmap *diff) {
 +    if(diff == nullptr) return false;
 +    const CarouselNode node = this->getDiffNodeByHash(diff->getMD5());
@@ -12212,9 +12213,10 @@ index d6d1ea9..6d9e6d0 100644
 +    ui->setScreen(this);
 +    return true;
 +}
- void SongBrowser::selectSelectedBeatmapSongButton() { return pImpl->selectSelectedBeatmapSongButton(); }
++void SongBrowser::selectSelectedBeatmapSongButton() { pImpl->selectSelectedBeatmapSongButton(); }
  void SongBrowser::onPlayEnd(bool quit) { return pImpl->onPlayEnd(quit); }
  void SongBrowser::onDifficultySelected(DatabaseBeatmap *map, bool play) {
+     return pImpl->onDifficultySelected(map, play);
 @@ -470,6 +525,7 @@ bool SongBrowser::isSelected(CarouselNode node) const { return pImpl->isSelected
  DatabaseBeatmap *SongBrowser::getBeatmap(CarouselNode node) const { return pImpl->getBeatmap(node); }
  ScoreGrade SongBrowser::getGrade(CarouselNode node) const { return pImpl->getGrade(node); }
