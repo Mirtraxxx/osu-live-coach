@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.1-beta (2026-12-29)
+
+- Improved Song Select responsiveness and audio loading speed: prioritized audio (`Sound`/`Shader`/`Font`) ahead of beatmap cover image decoding (`Lane::Background`), cancelled superseded preview audio loads immediately when switching maps quickly, paused card cover requests during fast carousel scrolling, and loaded the selected map's main background immediately.
+- Eliminated the freeze when clicking Quit mid-play and reduced UI micro-stutters: skipped synchronous main-thread `loadDifficultyHitObjects()` + `calculateStarDiffForHitObjects()` on incomplete Quit plays (reusing cached star/pp info while keeping full calculation on completed plays), removed duplicate `selectBeatmap()` / `playPreviewMusic()` work when returning to Song Select, paced 1080p/4K image uploads to 1 per frame, cached `roundedshear` shader lookups without per-draw locks, and moved DrunkDeer writes to the background lane.
+- Fixed Lazer **Mod Select** opening mis-sized/clipped on first open: override slider labels (`CS`, `AR`, `OD`, `HP`, `Speed/BPM multiplier`) now compute their text before layout and stay right-aligned inside the panel when sliders or maps change.
+- Split **F9 Dashboard** and **F8 Chat** vertically in the Lazer theme so both can stay open simultaneously without overlapping, with clickable focus switching between the dashboard search bar and chat input.
+- Removed the duplicate `collector` button from the Lazer `play` submenu (leaving `back | solo | multi`) and kept Lazer main menu animations active while hovering over the top toolbar.
+
 ## v0.1.0-beta (2026-12-29)
 
 - Fixed Spectator mode stalling every ~1 second with "Waiting for live frames...": removed the 1000ms buffer cap, scaled spectator buffering and catch-up limits by the active speed multiplier (including DT/HT), sped up spectator frame broadcasts (0.5s) and HTTP polling (0.4s), and prevented false kicks back to the Spectator lobby on momentary underruns or pause/multiplayer actions.

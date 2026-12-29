@@ -71,7 +71,15 @@ void LazerMainMenu::onBeat(bool isKiai) {
     }
 }
 
+void LazerMainMenu::tickIfSkipped() {
+    if(this->lastUpdateFrame == engine->getFrameCount()) return;
+    CBaseUIEventCtx consumed;
+    consumed.consume_mouse();
+    this->update(consumed);
+}
+
 void LazerMainMenu::update(CBaseUIEventCtx &c) {
+    this->lastUpdateFrame = engine->getFrameCount();
     const float dt = static_cast<float>(engine->getFrameTime());
     const float w = static_cast<float>(osu->getVirtScreenWidth());
     const float h = static_cast<float>(osu->getVirtScreenHeight());
@@ -102,7 +110,7 @@ void LazerMainMenu::update(CBaseUIEventCtx &c) {
     const vec2 mousePos = mouse->getPos();
     const float distSq = (mousePos.x - logoCenter.x) * (mousePos.x - logoCenter.x) +
                          (mousePos.y - logoCenter.y) * (mousePos.y - logoCenter.y);
-    const bool logoHovered = (distSq <= this->logoRadiusAnim * this->logoRadiusAnim);
+    const bool logoHovered = !c.mouse_consumed() && (distSq <= this->logoRadiusAnim * this->logoRadiusAnim);
 
     if(logoHovered && mouse->isLeftPressed() && !c.mouse_consumed()) {
         c.consume_mouse();

@@ -129,7 +129,7 @@ index 0260a76..2fad38e 100644
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
 diff --git a/src/App/Neomod/AboutScreen.cpp b/src/App/Neomod/AboutScreen.cpp
-index 7fbf2c8..df4e8cf 100644
+index 7fbf2c8..26abbfd 100644
 --- a/src/App/Neomod/AboutScreen.cpp
 +++ b/src/App/Neomod/AboutScreen.cpp
 @@ -1,5 +1,8 @@
@@ -175,10 +175,14 @@ index 7fbf2c8..df4e8cf 100644
  
              const int margin = 0;
              const int marginX = margin + 10;
-@@ -83,6 +104,46 @@ class ChangelogTitleLabel final : public CBaseUILabel {
+@@ -83,6 +104,50 @@ class ChangelogTitleLabel final : public CBaseUILabel {
          : CBaseUILabel(0, 0, 0, 0, "", std::string{text}) {
          if(text.empty()) return;
  
++        if(text.starts_with("DesgracadaoOsu! 0.1.1 beta")) {
++            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.1.1-beta";
++            return;
++        }
 +        if(text.starts_with("DesgracadaoOsu! 0.1.0 beta")) {
 +            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.1.0-beta";
 +            return;
@@ -222,7 +226,7 @@ index 7fbf2c8..df4e8cf 100644
          const auto [curVerStr, curVerNum] = parseVerFromText(text);
  
          // NOTE: PACKAGE_URL should point to https://github.com/neomodnet/neomod
-@@ -104,7 +165,7 @@ class ChangelogTitleLabel final : public CBaseUILabel {
+@@ -104,7 +169,7 @@ class ChangelogTitleLabel final : public CBaseUILabel {
      void draw() override {
          if(this->bVisible && this->isMouseInside() && !this->clickableURL.empty()) {
              // highlight if we have a clickable url
@@ -231,7 +235,7 @@ index 7fbf2c8..df4e8cf 100644
  
              const int marginY = 10;
              const int marginX = 10;
-@@ -131,6 +192,8 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
+@@ -131,6 +196,8 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
      const float dpiScale = Osu::getUIScale();
  
      for(CBaseUIButton *line : lines) {
@@ -240,7 +244,7 @@ index 7fbf2c8..df4e8cf 100644
          line->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
          line->setSizeToContent();
          line->setSizeY(line->getSize().y * 2.0f);
-@@ -143,6 +206,7 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
+@@ -143,6 +210,7 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
  
  AboutScreen::AboutScreen() : ScreenBackable() {
      this->setPos(-1, -1);
@@ -248,7 +252,7 @@ index 7fbf2c8..df4e8cf 100644
  
      // the pages themselves are filled in lazily, on first selection of their tab
      const auto makeTab = [this](Tab tab, const std::string &name, std::string text) {
-@@ -203,7 +267,6 @@ void AboutScreen::setActiveTab(Tab tab) {
+@@ -203,7 +271,6 @@ void AboutScreen::setActiveTab(Tab tab) {
  
      for(size_t i = 0; i < NUM_TABS; i++) {
          const bool active = (i == static_cast<size_t>(tab));
@@ -256,7 +260,7 @@ index 7fbf2c8..df4e8cf 100644
          this->tabs[i].view->setVisible(active);
      }
  }
-@@ -304,13 +367,17 @@ void AboutScreen::updateLayout() {
+@@ -304,13 +371,17 @@ void AboutScreen::updateLayout() {
      const float dpiScale = Osu::getUIScale();
      const float margin = TAB_MARGIN * dpiScale;
      const float stripHeight = TAB_HEIGHT * dpiScale;
@@ -275,7 +279,7 @@ index 7fbf2c8..df4e8cf 100644
          page.button->onResized();  // HACKHACK: framework, setWidthToContent() does not update string metrics
          page.button->setWidthToContent(static_cast<int>(20 * dpiScale));
          tabWidth = Mc::max(tabWidth, page.button->getSize().x);
-@@ -318,9 +385,16 @@ void AboutScreen::updateLayout() {
+@@ -318,9 +389,16 @@ void AboutScreen::updateLayout() {
      tabWidth = Mc::min(tabWidth, (this->getSize().x - 2 * margin) / static_cast<f32>(NUM_TABS));
  
      for(size_t i = 0; i < NUM_TABS; i++) {
@@ -294,7 +298,7 @@ index 7fbf2c8..df4e8cf 100644
  
          // the pages start below the strip, so scrolled content gets clipped by it instead of
          // drawn underneath it
-@@ -342,13 +416,27 @@ void AboutScreen::layoutTab(Tab tab) {
+@@ -342,13 +420,27 @@ void AboutScreen::layoutTab(Tab tab) {
  
      float yCounter = 20 * dpiScale;
  
@@ -322,12 +326,23 @@ index 7fbf2c8..df4e8cf 100644
              changelog.title->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
              changelog.title->setSizeToContent();
  
-@@ -395,6 +483,123 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
+@@ -395,6 +487,134 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
  void AboutScreen::buildChangelog() {
      std::vector<CHANGELOG> changelogs;
  
++    CHANGELOG desgracadao_0_1_1_beta;
++    desgracadao_0_1_1_beta.title = "DesgracadaoOsu! 0.1.1 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_1_1_beta.changes = {
++        "- Improved Song Select audio loading and scrolling: prioritized audio over cover decoding, cancelled superseded preview audio on rapid switching, paused cover loads during fast scroll, and loaded the selected map BG immediately.",
++        "- Eliminated the mid-play Quit freeze and reduced UI micro-stutters: skipped synchronous main-thread diffcalc on incomplete Quit plays, removed duplicate SongBrowser return work, paced heavy image uploads to 1 per frame, cached roundedshear shader lookup, and moved DrunkDeer writes off the main thread.",
++        "- Fixed Lazer Mod Select override labels clipping on first open and kept them right-aligned inside the panel.",
++        "- Split F9 Dashboard and F8 Chat vertically in the Lazer theme so both stay open cleanly without overlapping.",
++        "- Removed duplicate collector button from the Lazer play submenu and kept main menu animations active while hovering the top toolbar.",
++    };
++    changelogs.push_back(std::move(desgracadao_0_1_1_beta));
++
 +    CHANGELOG desgracadao_0_1_0_beta;
-+    desgracadao_0_1_0_beta.title = "DesgracadaoOsu! 0.1.0 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_1_0_beta.title = "DesgracadaoOsu! 0.1.0 beta (2026-12-29)";
 +    desgracadao_0_1_0_beta.changes = {
 +        "- Fixed Spectator mode stalling every ~1s with Waiting for live frames: removed the 1000ms buffer cap, scaled buffering by speed (including DT/HT), sped up frame broadcasts and HTTP polling, and kept gameplay active through momentary underruns and pauses.",
 +        "- Synced full custom mods in Spectator mode on desgracadaoosu.games (exact custom speed like 1.1x/1.4x, AR/CS/OD/HP overrides, AR/OD locks, and experimental mods).",
@@ -4531,7 +4546,7 @@ index af56e20..29dd444 100644
      CBaseUIScrollView* list;
      i32 room_to_join{0};
 diff --git a/src/App/Neomod/MainMenu.cpp b/src/App/Neomod/MainMenu.cpp
-index 6a65d7d..9aaa015 100644
+index 6a65d7d..80e2efa 100644
 --- a/src/App/Neomod/MainMenu.cpp
 +++ b/src/App/Neomod/MainMenu.cpp
 @@ -1,5 +1,6 @@
@@ -4632,7 +4647,7 @@ index 6a65d7d..9aaa015 100644
 -        this->versionButton->setTextColor(rgb(255, 220, 220))->setText(versionString);
 -    } else {
 -        static std::string versionString = tformat("Version {:.2f}", cv::version.getFloat());
-+            tformat("DesgracadaoOsu! 0.1.0 beta ({:s})", cv::build_timestamp.getString());
++            tformat("DesgracadaoOsu! 0.1.1 beta ({:s})", cv::build_timestamp.getString());
          this->versionButton->setTextColor(rgb(255, 255, 255))->setText(versionString);
      }
  
@@ -4691,7 +4706,7 @@ index 6a65d7d..9aaa015 100644
                  }
              }
          }
-@@ -970,10 +1018,41 @@ void MainMenu::tick() {
+@@ -970,10 +1018,42 @@ void MainMenu::tick() {
          this->tipLabel->setVisible(cv::main_menu_tips.getBool());
          this->onAdblockChangeCallback(cv::adblock.getFloat());
      }
@@ -4719,6 +4734,7 @@ index 6a65d7d..9aaa015 100644
 +            }
 +            this->lazer_menu->onBeat(isKiai);
 +        }
++        this->lazer_menu->tickIfSkipped();
 +    }
  }
  
@@ -4733,7 +4749,7 @@ index 6a65d7d..9aaa015 100644
  
      // update and focus handling
      UIScreen::updateInput(c);
-@@ -981,7 +1060,12 @@ void MainMenu::updateInput(CBaseUIEventCtx &c) {
+@@ -981,7 +1061,12 @@ void MainMenu::updateInput(CBaseUIEventCtx &c) {
      this->updateAvailableButton->updateInput(c);
  }
  
@@ -4746,7 +4762,7 @@ index 6a65d7d..9aaa015 100644
      if(db->isFinished() && !db->getBeatmapSets().empty() && ui->getSongBrowser()->isCarouselBuilt()) {
          if(ui->getSongBrowser()->selectRandomBeatmap()) {
              this->playPickFromStart();
-@@ -1063,6 +1147,7 @@ void MainMenu::selectRandomBeatmap() {
+@@ -1063,6 +1148,7 @@ void MainMenu::selectRandomBeatmap() {
  }
  
  void MainMenu::selectPreviousRandomBeatmap() {
@@ -4754,7 +4770,7 @@ index 6a65d7d..9aaa015 100644
      // (only one of the two histories has anything in it: the preloaded maps are gone once the database is loaded)
      if(!this->previousPreloadedMaps.empty()) {
          BeatmapDifficulty *previous = this->previousPreloadedMaps.back();
-@@ -1082,32 +1167,58 @@ void MainMenu::playPickFromStart() {
+@@ -1082,32 +1168,58 @@ void MainMenu::playPickFromStart() {
  }
  
  void MainMenu::restartMusic() {
@@ -4823,7 +4839,7 @@ index 6a65d7d..9aaa015 100644
      }
  
      if(!this->menuElementsVisible) {
-@@ -1139,6 +1250,11 @@ void MainMenu::onButtonChange(ButtonEvent &ev) {
+@@ -1139,6 +1251,11 @@ void MainMenu::onButtonChange(ButtonEvent &ev) {
  }
  
  void MainMenu::onResolutionChange(vec2 /*newResolution*/) {
@@ -4835,7 +4851,7 @@ index 6a65d7d..9aaa015 100644
      this->updateLayout();
      this->setMenuElementsVisible(this->menuElementsVisible);
  }
-@@ -1172,7 +1288,12 @@ CBaseUIContainer *MainMenu::setVisible(bool visible) {
+@@ -1172,7 +1289,12 @@ CBaseUIContainer *MainMenu::setVisible(bool visible) {
              BANCHO::Net::send_packet(packet);
          }
  
@@ -4849,7 +4865,7 @@ index 6a65d7d..9aaa015 100644
  
          this->menuAnimDuration = 15.0f;
          this->menuAnimTime = engine->getTime() + this->menuAnimDuration;
-@@ -1202,8 +1323,20 @@ void MainMenu::updateLayout() {
+@@ -1202,8 +1324,20 @@ void MainMenu::updateLayout() {
      this->cube->setRelPos(this->vCenter - this->vSize / 2.0f - vec2((f32)this->centerOffsetAnim, 0.0f));
      this->cube->setSize(this->vSize);
  
@@ -4871,7 +4887,7 @@ index 6a65d7d..9aaa015 100644
  
      const f32 updateBtnWidth =
          this->updateAvailableButton->getFont()->getStringWidth(this->updateAvailableButton->getText()) + 50 * dpiScale;
-@@ -1226,13 +1359,18 @@ void MainMenu::updateLayout() {
+@@ -1226,13 +1360,18 @@ void MainMenu::updateLayout() {
          this->noThreadsWarning->setSizeX(screenSize.x * 0.45f);
          this->noThreadsWarning->setText(
              _("Your browser doesn't support multithreaded WebAssembly, so performance will be worse than usual."));
@@ -4891,7 +4907,7 @@ index 6a65d7d..9aaa015 100644
  
      this->versionButton->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
      this->versionButton->setSizeToContent(8 * dpiScale, 8 * dpiScale);
-@@ -1498,6 +1636,8 @@ void MainMenu::onOnlineBeatmapsButtonPressed() {
+@@ -1498,6 +1637,8 @@ void MainMenu::onOnlineBeatmapsButtonPressed() {
      ui->setScreen(ui->getOsuDirectScreen());
  }
  
@@ -4900,7 +4916,7 @@ index 6a65d7d..9aaa015 100644
  void MainMenu::onUpdatePressed() {
      using enum UpdateHandler::STATUS;
      auto *updateHandler = osu->getUpdateHandler();
-@@ -1506,7 +1646,7 @@ void MainMenu::onUpdatePressed() {
+@@ -1506,7 +1647,7 @@ void MainMenu::onUpdatePressed() {
      if(status == STATUS_DOWNLOAD_COMPLETE)
          updateHandler->installUpdate();
      else if(status == STATUS_MANUAL_UPDATE)
@@ -4909,7 +4925,7 @@ index 6a65d7d..9aaa015 100644
      else if(status == STATUS_ERROR)
          updateHandler->checkForUpdates(true);
  }
-@@ -1517,10 +1657,9 @@ void MainMenu::onVersionPressed() {
+@@ -1517,10 +1658,9 @@ void MainMenu::onVersionPressed() {
      ui->setScreen(ui->getAboutScreen());
  }
  

@@ -3,6 +3,7 @@
 #include "CBaseUIEventCtx.h"
 #include "Themes/Lazer/LazerButtonSystem.h"
 #include "Themes/Lazer/LazerOsuLogo.h"
+#include "types.h"
 
 #include <string>
 #include <vector>
@@ -14,6 +15,7 @@ class LazerMainMenu {
     LazerMainMenu();
 
     void update(CBaseUIEventCtx &c);
+    void tickIfSkipped();
     void draw();
     void onBeat(bool isKiai);
     bool isInInitialState() const { return this->buttons.getState() == LazerButtonSystem::State::Initial; }
@@ -50,4 +52,5 @@ class LazerMainMenu {
     float tipTimer{0.0f};
     int tipIndex{0};
     float logoShiftX{0.0f};
+    u64 lastUpdateFrame{static_cast<u64>(-1)};
 };

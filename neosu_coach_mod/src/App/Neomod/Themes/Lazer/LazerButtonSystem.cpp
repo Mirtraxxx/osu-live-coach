@@ -322,7 +322,7 @@ void LazerButtonSystem::update(CBaseUIEventCtx &c, float dt, vec2 logoCenter, fl
         const bool inY = (mousePos.y >= topY && mousePos.y <= botY);
         const float skew = WEDGE_WIDTH * (1.f - (mousePos.y - topY) / std::max(areaH, 1.f));
         const bool inX = mousePos.x >= bx + skew && mousePos.x < bx + bw + skew;
-        const bool nowHovered = inX && inY && this->areaExpand > 0.5f;
+        const bool nowHovered = !c.mouse_consumed() && inX && inY && this->areaExpand > 0.5f;
 
         if(nowHovered && !b.hovered) {
             static Sound *s = loadLazerSound("lazer/button-hover.wav", "LAZER_SND_BTN_HOVER");
