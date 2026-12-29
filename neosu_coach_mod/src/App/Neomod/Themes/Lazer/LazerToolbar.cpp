@@ -244,15 +244,9 @@ McRect LazerToolbar::getPopoverRect() const {
     const float top = this->slideY + HEIGHT;
 
     if(this->activePopover == Popover::NowPlaying) {
-        constexpr float pw = 380.f, ph = 134.f;
-        float anchorRight = w - 12.f;
-        for(const auto &it : this->items) {
-            if(it.id == "music") {
-                anchorRight = std::min(w - 12.f, it.x + it.width + 120.f);
-                break;
-            }
-        }
-        return McRect(std::max(12.f, anchorRight - pw), top + 10.f, pw, ph);
+        // NowPlayingOverlay.cs: player_width = 400, player_height = 130, margin = 10
+        constexpr float pw = 400.f, ph = 130.f;
+        return McRect(std::max(10.f, w - pw - 10.f), top + 10.f, pw, ph);
     }
     if(this->activePopover == Popover::Profile) {
         constexpr float pw = 330.f, ph = 296.f;
@@ -332,24 +326,32 @@ bool LazerToolbar::updatePopover(CBaseUIEventCtx &c) {
     if(mouse->isLeftPressed() && !c.mouse_consumed()) {
         if(this->activePopover == Popover::NowPlaying) {
             const float rx = rect.getX(), ry = rect.getY(), rw = rect.getWidth(), rh = rect.getHeight();
-            const float progH = 12.f;
+            constexpr float progH = 10.f;
+            constexpr float stripH = 55.f;
             const McRect progRect(rx, ry + rh - progH, rw, progH);
             if(progRect.contains(m) && osu && osu->getMusicTrack() && osu->getMusicTrack()->getLengthMS() > 0) {
                 const float pct = std::clamp((m.x - rx) / std::max(1.f, rw), 0.f, 1.f);
                 osu->getMusicTrack()->setPosition(
                     static_cast<i32>(pct * static_cast<float>(osu->getMusicTrack()->getLengthMS())));
             } else {
-                const float ctrlCy = ry + rh - progH - 22.f;
+                const float ctrlCy = ry + rh - progH - (stripH - progH) * 0.5f;
                 const float cx = rx + rw * 0.5f;
-                const McRect prevRect(cx - 72.f, ctrlCy - 18.f, 36.f, 36.f);
-                const McRect playRect(cx - 20.f, ctrlCy - 20.f, 40.f, 40.f);
-                const McRect nextRect(cx + 36.f, ctrlCy - 18.f, 36.f, 36.f);
-                if(prevRect.contains(m) && ui && ui->getMainMenu()) {
+                const McRect shuffleRect(rx + 9.5f, ctrlCy - 18.f, 36.f, 36.f);
+                const McRect prevRect(cx - 64.f, ctrlCy - 18.f, 36.f, 36.f);
+                const McRect playRect(cx - 22.f, ctrlCy - 22.f, 44.f, 44.f);
+                const McRect nextRect(cx + 28.f, ctrlCy - 18.f, 36.f, 36.f);
+                const McRect playlistRect(rx + rw - 45.5f, ctrlCy - 18.f, 36.f, 36.f);
+                if(shuffleRect.contains(m) && osu && osu->getMusicTrack()) {
+                    osu->getMusicTrack()->setLoop(!osu->getMusicTrack()->isLooped());
+                } else if(prevRect.contains(m) && ui && ui->getMainMenu()) {
                     ui->getMainMenu()->selectPreviousRandomBeatmap();
                 } else if(playRect.contains(m) && osu && osu->getMusicTrack()) {
                     osu->getMusicTrack()->togglePause();
                 } else if(nextRect.contains(m) && ui && ui->getMainMenu()) {
                     ui->getMainMenu()->selectRandomBeatmap();
+                } else if(playlistRect.contains(m) && ui && ui->getSongBrowser()) {
+                    this->activePopover = Popover::None;
+                    ui->setScreen(ui->getSongBrowser());
                 }
             }
         } else if(this->activePopover == Popover::Profile) {
@@ -547,6 +549,11 @@ void LazerToolbar::onItemClick(const std::string &id) {
 }
 
 void LazerToolbar::drawNowPlayingPopover() {
+    // 1:1 with osu.Game/Overlays/NowPlayingOverlay.cs:
+    // 400x130, CornerRadius=5, Gray(150) beatmap bg, bottom 55px Black@50% strip,
+    // 25px regular title at y=40 (bottom-anchored), 15px bold artist at y=45 (top-anchored),
+    // shuffle (left) + prev/PlayCircle(1.4x)/next (center) + playlist bars (right),
+    // HoverableProgressBar (5px -> 10px on hover) in Yellow (#FFCC22) over YellowDarker@50%.
     McFont *boldFont = osu->getLazerFontBold() ? osu->getLazerFontBold() : osu->getLazerFontSemi();
     McFont *semiFont = osu->getLazerFontSemi();
     McFont *regFont = osu->getLazerFont() ? osu->getLazerFont() : semiFont;
@@ -555,74 +562,104 @@ void LazerToolbar::drawNowPlayingPopover() {
     const McRect rect = this->getPopoverRect();
     const float rx = rect.getX(), ry = rect.getY(), rw = rect.getWidth(), rh = rect.getHeight();
     const vec2 m = mouse->getPos();
+    constexpr float cornerRad = 5.f;
+    constexpr float stripH = 55.f;
+    constexpr float progMaxH = 10.f;
 
-    // Soft shadow + card body (NowPlayingOverlay.cs: 400x130, CornerRadius = 5..8)
-    drawToolbarRect(rx - 2.f, ry + 3.f, rw + 4.f, rh + 4.f, rgba(0x000000, 0.45f), 10.f);
-    drawToolbarRect(rx, ry, rw, rh, rgb(0x1E1A26), 8.f);
+    // EdgeEffect drop shadow (Radius = 5, Black@40/255)
+    drawToolbarRect(rx - 2.f, ry + 2.f, rw + 4.f, rh + 4.f, rgba(0x000000, 0.35f), cornerRad + 2.f);
+    drawToolbarRect(rx, ry, rw, rh, Lazer::OsuColour::Gray(0.18f), cornerRad);
 
+    // Beatmap background tinted to OsuColour.Gray(150) (NowPlayingOverlay.cs Background)
     const DatabaseBeatmap *map = (osu && osu->getMapInterface()) ? osu->getMapInterface()->getBeatmap() : nullptr;
     const Image *mapBg = (map && osu && osu->getBackgroundImageHandler())
                              ? osu->getBackgroundImageHandler()->getLoadBackgroundImage(map, false, false)
                              : nullptr;
     if(mapBg && mapBg->isReady()) {
-        drawRoundedTexture(rx, ry, rw, rh, 8.f, mapBg, rgba(0xFFFFFF, 0.65f));
-        drawToolbarRect(rx, ry, rw, rh, rgba(0x120E1A, 0.56f), 8.f);
+        drawRoundedTexture(rx, ry, rw, rh, cornerRad, mapBg, Lazer::OsuColour::Gray(static_cast<u8>(150)));
     }
 
-    // Bottom dark control strip + progress bar
-    constexpr float progH = 10.f;
-    constexpr float stripH = 54.f;
+    // Bottom 55px Black @ 50% translucent control strip (clipped to card's bottom corners)
     const float stripY = ry + rh - stripH;
     g->pushClipRect(McRect(rx, stripY, rw, stripH));
-    drawToolbarRect(rx, ry, rw, rh, rgba(0x14101C, 0.86f), 8.f);
+    drawToolbarRect(rx, ry, rw, rh, rgba(0x000000, 0.50f), cornerRad);
     g->popClipRect();
 
-    // Title & Artist
+    // Title (25px Regular white, BottomCentre at y = 40) & Artist (15px Bold white, TopCentre at y = 45)
     const std::string title{map ? std::string_view(map->getTitle()) : std::string_view("Nothing to play")};
-    const std::string artist{map ? std::string_view(map->getArtist()) : std::string_view("Select a beatmap to play music")};
-    const float titleScale = 19.f / boldFont->getHeight();
-    const float artistScale = 13.f / regFont->getHeight();
-    drawTextCenter(boldFont, fitText(boldFont, title, titleScale, rw - 28.f), titleScale, rx + rw * 0.5f, ry + 28.f,
-                   Colors::WHITE);
-    drawTextCenter(regFont, fitText(regFont, artist, artistScale, rw - 28.f), artistScale, rx + rw * 0.5f, ry + 52.f,
-                   rgb(0xDCD4E8));
+    const std::string artist{map ? std::string_view(map->getArtist()) : std::string_view("Nothing to play")};
+    const float titleScale = 24.f / regFont->getHeight();
+    const float artistScale = 14.5f / boldFont->getHeight();
+    const std::string fitTitle = fitText(regFont, title, titleScale, rw - 30.f);
+    const std::string fitArtist = fitText(boldFont, artist, artistScale, rw - 30.f);
 
-    // Prev / Play-Pause / Next buttons
-    const float ctrlCy = ry + rh - progH - 22.f;
+    drawTextCenter(regFont, fitTitle, titleScale, rx + rw * 0.5f + 1.f, ry + 27.f + 1.f, rgba(0x000000, 0.45f));
+    drawTextCenter(regFont, fitTitle, titleScale, rx + rw * 0.5f, ry + 27.f, Colors::WHITE);
+    drawTextCenter(boldFont, fitArtist, artistScale, rx + rw * 0.5f + 1.f, ry + 53.f + 1.f, rgba(0x000000, 0.45f));
+    drawTextCenter(boldFont, fitArtist, artistScale, rx + rw * 0.5f, ry + 53.f, Colors::WHITE);
+
+    // Controls centered in the 45px region above the 10px progress bar (cy = ry + rh - 10 - 22.5)
+    const float ctrlCy = ry + rh - progMaxH - (stripH - progMaxH) * 0.5f;
     const float cx = rx + rw * 0.5f;
     const bool playing = osu && osu->getMusicTrack() && osu->getMusicTrack()->isPlaying();
+    const bool looped = osu && osu->getMusicTrack() && osu->getMusicTrack()->isLooped();
+    const Color hoverBg = Color(Lazer::OsuColour::YellowDark).setA(0.60f);
 
-    const auto drawCtrlBtn = [&](float bx, float by, float bs, bool primary) {
-        const bool hov = McRect(bx - bs * 0.5f, by - bs * 0.5f, bs, bs).contains(m);
-        const Color bg = primary ? (hov ? Lazer::OsuColour::PinkLight : Lazer::OsuColour::Pink)
-                                 : (hov ? rgba(0xFFFFFF, 0.16f) : rgba(0xFFFFFF, 0.06f));
-        drawToolbarRect(bx - bs * 0.5f, by - bs * 0.5f, bs, bs, bg, bs * 0.5f);
+    const auto drawMusicBtnBg = [&](float bx, float by, float bw, float bh) {
+        const bool hov = McRect(bx - bw * 0.5f, by - bh * 0.5f, bw, bh).contains(m);
+        if(hov) drawToolbarRect(bx - bw * 0.5f, by - bh * 0.5f, bw, bh, hoverBg, 5.f);
         return hov;
     };
 
-    drawCtrlBtn(cx - 54.f, ctrlCy, 32.f, false);
-    drawIconCentered(loadToolbarIcon("prev"), cx - 54.f, ctrlCy, 14.f, Colors::WHITE);
+    // Left: Shuffle / Repeat toggle (Position = bottom_black_area_height / 2 = 27.5)
+    const float shufX = rx + stripH * 0.5f;
+    drawMusicBtnBg(shufX, ctrlCy, 30.f, 30.f);
+    const Color shufCol = looped ? Colors::WHITE : Lazer::OsuColour::Yellow;
+    // Crisp shuffle / repeat loop indicator
+    drawToolbarRect(shufX - 7.f, ctrlCy - 4.5f, 14.f, 2.f, shufCol, 1.f);
+    drawToolbarRect(shufX - 7.f, ctrlCy + 2.5f, 14.f, 2.f, shufCol, 1.f);
+    drawToolbarRect(shufX + 4.f, ctrlCy - 6.5f, 3.f, 5.5f, shufCol, 1.f);
+    drawToolbarRect(shufX - 7.f, ctrlCy + 1.f, 3.f, 5.5f, shufCol, 1.f);
 
-    drawCtrlBtn(cx, ctrlCy, 36.f, true);
+    // Center: Prev | PlayCircle/PauseCircle (1.4x) | Next
+    const float prevX = cx - 44.f;
+    drawMusicBtnBg(prevX, ctrlCy, 30.f, 30.f);
+    drawIconCentered(loadToolbarIcon("prev"), prevX, ctrlCy, 15.f, Colors::WHITE);
+
+    drawMusicBtnBg(cx, ctrlCy, 42.f, 42.f);
+    // Crisp PlayCircle / PauseCircle ring (1.4x scale, matching FontAwesome.Regular.PlayCircle/PauseCircle)
+    constexpr float ringR = 14.5f;
+    drawToolbarRect(cx - ringR, ctrlCy - ringR, ringR * 2.f, ringR * 2.f, Colors::WHITE, ringR);
+    drawToolbarRect(cx - (ringR - 2.f), ctrlCy - (ringR - 2.f), (ringR - 2.f) * 2.f, (ringR - 2.f) * 2.f,
+                    rgba(0x141418, 0.92f), ringR - 2.f);
     if(playing) {
-        // Crisp pause bars
-        drawToolbarRect(cx - 5.5f, ctrlCy - 7.f, 3.8f, 14.f, Colors::WHITE, 1.5f);
-        drawToolbarRect(cx + 1.7f, ctrlCy - 7.f, 3.8f, 14.f, Colors::WHITE, 1.5f);
+        drawToolbarRect(cx - 4.8f, ctrlCy - 6.f, 3.2f, 12.f, Colors::WHITE, 1.f);
+        drawToolbarRect(cx + 1.6f, ctrlCy - 6.f, 3.2f, 12.f, Colors::WHITE, 1.f);
     } else {
-        drawIconCentered(loadToolbarIcon("play"), cx + 1.f, ctrlCy, 16.f, Colors::WHITE);
+        drawIconCentered(loadToolbarIcon("play"), cx + 1.2f, ctrlCy, 13.f, Colors::WHITE);
     }
 
-    drawCtrlBtn(cx + 54.f, ctrlCy, 32.f, false);
-    drawIconCentered(loadToolbarIcon("next"), cx + 54.f, ctrlCy, 14.f, Colors::WHITE);
+    const float nextX = cx + 44.f;
+    drawMusicBtnBg(nextX, ctrlCy, 30.f, 30.f);
+    drawIconCentered(loadToolbarIcon("next"), nextX, ctrlCy, 15.f, Colors::WHITE);
 
-    // Seekable progress bar at bottom
+    // Right: Playlist bars icon (Position = -bottom_black_area_height / 2 = -27.5)
+    const float listX = rx + rw - stripH * 0.5f;
+    drawMusicBtnBg(listX, ctrlCy, 30.f, 30.f);
+    for(int i = -1; i <= 1; ++i) {
+        drawToolbarRect(listX - 7.5f, ctrlCy + static_cast<float>(i) * 4.5f - 1.f, 15.f, 2.f, Colors::WHITE, 1.f);
+    }
+
+    // Bottom HoverableProgressBar: 5px default -> 10px on hover, Yellow (#FFCC22) over YellowDarker@50%
+    const McRect progHoverArea(rx, ry + rh - progMaxH, rw, progMaxH);
+    const float progH = progHoverArea.contains(m) ? progMaxH : (progMaxH * 0.5f);
     const float pct = (osu && osu->getMusicTrack())
                           ? static_cast<float>(std::clamp(osu->getMusicTrack()->getPositionPct(), 0.0, 1.0))
                           : 0.f;
     g->pushClipRect(McRect(rx, ry + rh - progH, rw, progH));
-    drawToolbarRect(rx, ry, rw, rh, rgba(0x000000, 0.55f), 8.f);
+    drawToolbarRect(rx, ry, rw, rh, Color(Lazer::OsuColour::YellowDarker).setA(0.50f), cornerRad);
     if(pct > 0.002f) {
-        drawToolbarRect(rx, ry + rh - progH, rw * pct, progH, Lazer::OsuColour::Pink, 0.f);
+        drawToolbarRect(rx, ry + rh - progH, rw * pct, progH, Lazer::OsuColour::Yellow, 0.f);
     }
     g->popClipRect();
 }
