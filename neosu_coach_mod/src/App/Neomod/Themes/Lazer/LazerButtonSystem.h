@@ -25,6 +25,7 @@ class LazerButtonSystem {
 
     struct Button {
         std::string id;
+        std::string iconName;
         char32_t icon{0};
         std::string label;
         Color color{rgb(0x8866CC)};

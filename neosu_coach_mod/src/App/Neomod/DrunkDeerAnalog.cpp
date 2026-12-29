@@ -1,5 +1,6 @@
 #include "DrunkDeerAnalog.h"
 
+#include "AsyncPool.h"
 #include "FsPath.h"
 #include "KeyBindings.h"
 #include "Logging.h"
@@ -766,7 +767,7 @@ void finishPlayRecording(const MD5Hash &mapHash, i64 unixTimestamp, bool persist
 
     storeInMruCache(run);
     if(persist && run.taps.size() >= 5 && unixTimestamp > 0) {
-        writeRunToDisk(run);
+        Async::dispatch([runCopy = std::move(run)] { writeRunToDisk(runCopy); }, Lane::Background);
     }
 }
 

@@ -13,6 +13,8 @@
 #include "SkinByMod.h"
 #include "Themes/Lazer/LazerChatLayering.h"
 #include "Themes/Lazer/LazerButtonSystem.h"
+#include "SpectatorBufferPolicy.h"
+#include "DashboardActivityFormat.h"
 #include "Engine.h"
 #include "TestMacros.h"
 #include "VertexArrayObject.h"
@@ -891,6 +893,8 @@ void CoachFeaturesTest::runTests() {
         TEST_ASSERT(dmFromDash.state.chatOpen && dmFromDash.state.dashboardOpen,
                     "starting a DM from dashboard opens chat on top of dashboard");
         TEST_ASSERT(dmFromDash.focus == FocusTarget::ChatInput, "starting a DM focuses chat input");
+    }
+
     TEST_SECTION("Lazer main menu stays on chosen menu when idle");
     {
         using State = LazerButtonSystem::State;
@@ -904,6 +908,110 @@ void CoachFeaturesTest::runTests() {
             }
             TEST_ASSERT(buttons.getState() == chosen, "leaving Lazer main menu idle does not revert to initial screen");
         }
+    }
+
+    TEST_SECTION("Spectator buffer policy");
+    {
+        using namespace Spectating::BufferPolicy;
+
+        TEST_ASSERT_EQ(effective_buffer_map_ms(2500, 1.0), 2500, "NoMod preserves 2500ms real-time buffer");
+        TEST_ASSERT_EQ(effective_buffer_map_ms(2500, 1.5), 3750, "DT scales 2500ms real-time buffer to 3750 map-ms");
+        TEST_ASSERT_EQ(effective_buffer_map_ms(2500, 0.75), 1875, "HT scales 2500ms real-time buffer to 1875 map-ms");
+        TEST_ASSERT_EQ(effective_buffer_map_ms(400, 1.5), 2250,
+                       "low spec_buffer still floors to 1500ms real time scaled by DT");
+        TEST_ASSERT_EQ(effective_buffer_map_ms(2500, -1.0), 2500, "invalid speed falls back to 1.0x");
+        TEST_ASSERT_EQ(catchup_limit_map_ms(2500, 1.5), 7500, "DT catchup limit scales with speed");
+        TEST_ASSERT(kBroadcastIntervalSec <= 0.5 && kHttpPollIntervalSec <= 0.5,
+                    "spectator broadcast and HTTP poll intervals stay <= 0.5s");
+
+        TEST_ASSERT(is_playing_bancho_action(2) && is_playing_bancho_action(5) && is_playing_bancho_action(8) &&
+                        is_playing_bancho_action(10) && is_playing_bancho_action(12),
+                    "playing, multiplayer, testing, paused, and multiplaying keep gameplay active");
+        TEST_ASSERT(!is_playing_bancho_action(0) && !is_playing_bancho_action(1) && !is_playing_bancho_action(6),
+                    "idle, afk, and watching are not active play actions");
+        TEST_ASSERT(should_stay_in_gameplay(true, true, false, true, false, false, true),
+                    "recent live frames keep gameplay open while USER_STATS catches up");
+        TEST_ASSERT(!should_stay_in_gameplay(true, true, false, true, true, true, true),
+                    "explicit SONG_SELECT or WATCHING_OTHER leaves gameplay once drained");
+        TEST_ASSERT(!should_stay_in_gameplay(true, true, false, false, true, false, false),
+                    "lobby waits for actual frames before entering gameplay");
+        TEST_ASSERT(should_stay_in_gameplay(true, true, true, false, false, false, false),
+                    "queued live frames enter gameplay immediately");
+
+        const float nanVal = std::numeric_limits<float>::quiet_NaN();
+        const float infVal = std::numeric_limits<float>::infinity();
+        TEST_ASSERT(are_spectate_mod_values_finite(1.1f, 9.5f, 0.f, 3.8f, 0.f, 5.f, 8.5f, 0.75f, 1.5f, 0.5f, 0.5f,
+                                                   1.f, 7.f, 25.f, 1.f, 1.f, 0.f, 20.f),
+                    "custom 1.1x speed and AR/CS/OD/HP overrides pass finite validation");
+        TEST_ASSERT(!are_spectate_mod_values_finite(nanVal, -1.f, 0.f, -1.f, 0.f, -1.f, -1.f, 0.75f, 1.5f, 0.5f, 0.5f,
+                                                    1.f, 7.f, 25.f, 1.f, 1.f, 0.f, 20.f),
+                    "NaN speed is rejected");
+        TEST_ASSERT(!are_spectate_mod_values_finite(1.1f, infVal, 0.f, -1.f, 0.f, -1.f, -1.f, 0.75f, 1.5f, 0.5f, 0.5f,
+                                                    1.f, 7.f, 25.f, 1.f, 1.f, 0.f, 20.f),
+                    "infinite AR override is rejected");
+        TEST_ASSERT(!are_spectate_mod_values_finite(0.01f, -1.f, 0.f, -1.f, 0.f, -1.f, -1.f, 0.75f, 1.5f, 0.5f, 0.5f,
+                                                    1.f, 7.f, 25.f, 1.f, 1.f, 0.f, 20.f),
+                    "unplayable speed below 0.05x is rejected");
+        TEST_ASSERT_EQ(effective_buffer_map_ms(2500, 1.1), 2750, "1.1x custom speed scales buffer to 2750 map-ms");
+    }
+
+    TEST_SECTION("F9 Dashboard activity formatting");
+    {
+        using namespace Lazer::DashboardActivity;
+
+        const auto playing = format(2, false, "\nPastel*Palettes - Harumodoki [Insane]");
+        TEST_ASSERT_EQ(playing.verb, std::string("Playing"), "Action::PLAYING maps to Playing");
+        TEST_ASSERT_EQ(playing.detail, std::string("Pastel*Palettes - Harumodoki [Insane]"),
+                       "leading newline from RichPresence is stripped");
+        TEST_ASSERT(playing.tone == Tone::Playing, "playing uses Playing tone");
+
+        const auto spectating = format(6, false, "\nSpectating porra1 - Numakura Manami - Justability [Shooting Star]");
+        TEST_ASSERT_EQ(spectating.verb, std::string("Spectating"), "Spectating prefix switches verb to Spectating");
+        TEST_ASSERT_EQ(spectating.detail, std::string("porra1 - Numakura Manami - Justability [Shooting Star]"),
+                       "spectating keeps both player name and beatmap");
+        TEST_ASSERT(spectating.tone == Tone::Watching, "spectating uses Watching tone");
+
+        const auto listening = format(1, false, "\nListening to Nagarekawa Girls - Nagarekawa Girls Song");
+        TEST_ASSERT_EQ(listening.verb, std::string("Listening"), "Main Menu music switches AFK to Listening");
+        TEST_ASSERT_EQ(listening.detail, std::string("Nagarekawa Girls - Nagarekawa Girls Song"),
+                       "Listening preserves song artist and title");
+        TEST_ASSERT(listening.tone == Tone::Listening, "listening uses Listening tone");
+
+        const auto songSelect = format(0, false, "\nPicking a map - Feint - Stray");
+        TEST_ASSERT_EQ(songSelect.verb, std::string("Song Select"), "Song Select with track shows Song Select verb");
+        TEST_ASSERT_EQ(songSelect.detail, std::string("Feint - Stray"), "Song Select preserves hovered song");
+
+        const auto lobby = format(5, false, "\nIn lobby: Sala dos Cria");
+        TEST_ASSERT_EQ(lobby.verb, std::string("In lobby"), "Multiplayer lobby uses In lobby verb");
+        TEST_ASSERT_EQ(lobby.detail, std::string("Sala dos Cria"), "Multiplayer lobby preserves room name");
+
+        const auto idle = format(0, false, "\nMain Menu");
+        TEST_ASSERT_EQ(idle.verb, std::string("Idle"), "plain Main Menu collapses to Idle");
+        TEST_ASSERT(idle.detail.empty(), "plain Main Menu has no redundant detail");
+
+        const auto irc = format(2, true, "anything");
+        TEST_ASSERT_EQ(irc.verb, std::string("IRC"), "IRC user overrides action");
+
+        const auto paused = format(10, false, "\nPaused - xi - FREEDOM DiVE [FOUR DIMENSIONS]");
+        TEST_ASSERT_EQ(paused.verb, std::string("Paused"), "Paused action keeps Paused verb");
+        TEST_ASSERT_EQ(paused.detail, std::string("xi - FREEDOM DiVE [FOUR DIMENSIONS]"),
+                       "Paused preserves beatmap name");
+        TEST_ASSERT(paused.tone == Tone::Paused, "Paused uses Paused tone");
+
+        const auto replay = format(6, false, "\nWatching mrekk's replay - Team Grimoire - C18H27NO3 [Extra]");
+        TEST_ASSERT_EQ(replay.verb, std::string("Watching"), "Replay watching uses Watching verb");
+        TEST_ASSERT_EQ(replay.detail, std::string("mrekk's replay - Team Grimoire - C18H27NO3 [Extra]"),
+                       "Replay watching preserves player and beatmap");
+
+        TEST_ASSERT(can_spectate_action(2, false) && can_spectate_action(12, false) && can_spectate_action(10, false),
+                    "playing, multiplaying, and paused users can be spectated");
+        TEST_ASSERT(!can_spectate_action(0, false) && !can_spectate_action(1, false) && !can_spectate_action(2, true),
+                    "idle, afk, and IRC users cannot be spectated");
+        TEST_ASSERT_EQ(bancho_country_code(31), std::string_view("BR"), "Bancho country ID 31 maps to BR");
+        TEST_ASSERT_EQ(bancho_country_code(225), std::string_view("US"), "Bancho country ID 225 maps to US");
+        TEST_ASSERT_EQ(bancho_country_code(111), std::string_view("JP"), "Bancho country ID 111 maps to JP");
+        TEST_ASSERT(bancho_country_code(0).empty(), "Country ID 0 returns empty");
+        TEST_ASSERT(bancho_country_code(246).empty(), "GeoIP bot/satellite pseudo-code A2 is hidden");
     }
 
     std::filesystem::remove_all(tempRoot);

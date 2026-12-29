@@ -21,6 +21,7 @@ class OsuColour {
     static inline constexpr Color Pink = rgb(255, 102, 171);
     static inline constexpr Color PinkDark = rgb(204, 82, 137);
     static inline constexpr Color PinkDarker = rgb(127, 51, 86);
+    static inline constexpr Color Carmine = rgb(0xFF, 0x05, 0x42);
 
     static inline constexpr Color PurpleLighter = rgb(238, 211, 255);
     static inline constexpr Color PurpleLight = rgb(196, 134, 255);

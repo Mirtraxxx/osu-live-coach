@@ -20,6 +20,7 @@
 #include "NetworkHandler.h"
 #include "NotificationOverlay.h"
 #include "Osu.h"
+#include "ResourceManager.h"
 #include "Skin.h"
 #include "SongBrowser/SongBrowser.h"
 #include "SoundEngine.h"
@@ -55,13 +56,26 @@ constexpr Color LAZER_PANEL_HOVER{rgb(0x372D44)};
 constexpr Color LAZER_PANEL_BORDER{rgb(0x3F354C)};
 
 McFont *collectorBodyFont() {
-    auto *font = ThemeManager::isLazer() ? osu->getLazerFont() : nullptr;
-    return font ? font : engine->getDefaultFont();
+    if(ThemeManager::isLazer() && resourceManager) {
+        if(McFont *f = resourceManager->getFont("FONT_LAZER_COLLECTOR_BODY")) return f;
+        const int dpi = static_cast<int>(std::round(Osu::getUIScale() * 96.f));
+        if(McFont *f = resourceManager->loadFont("SourceSansPro-Regular", "FONT_LAZER_COLLECTOR_BODY", 14, true, dpi)) {
+            return f;
+        }
+    }
+    return engine->getDefaultFont();
 }
 
 McFont *collectorHeadingFont() {
-    auto *font = ThemeManager::isLazer() ? osu->getLazerFontSemi() : nullptr;
-    return font ? font : osu->getSubTitleFont();
+    if(ThemeManager::isLazer() && resourceManager) {
+        if(McFont *f = resourceManager->getFont("FONT_LAZER_COLLECTOR_HEADING")) return f;
+        const int dpi = static_cast<int>(std::round(Osu::getUIScale() * 96.f));
+        if(McFont *f =
+               resourceManager->loadFont("SourceSansPro-Semibold", "FONT_LAZER_COLLECTOR_HEADING", 21, true, dpi)) {
+            return f;
+        }
+    }
+    return osu->getSubTitleFont();
 }
 
 constexpr std::array<Color, 10> STAR_COLORS = {{
@@ -121,7 +135,7 @@ constexpr std::array<Color, 10> STAR_COLORS = {{
 
 void drawDifficultySpreadChart(f32 x, f32 y, f32 w, f32 h, const std::array<u32, 10> &spread, f32 scale,
                                std::string_view caption) {
-    g->setColor(CHART_BG);
+    g->setColor(ThemeManager::isLazer() ? rgb(0x181522) : CHART_BG);
     g->fillRoundedRect(static_cast<int>(x), static_cast<int>(y), static_cast<int>(w), static_cast<int>(h),
                        static_cast<int>(std::round(6.f * scale)));
 
@@ -335,15 +349,15 @@ class OsuCollectorCardButton final : public CBaseUIButton {
                 ? fmt::format("{} #{}", rawUploader, this->collection.uploaderRank)
                 : rawUploader;
         const f32 uploaderMaxW = std::max(24.f, btnX - (pos.x + padX) - std::round(10.f * scale));
-        g->setColor(ACCENT);
+        g->setColor(lazer ? rgb(0xA688FA) : ACCENT);
         g->pushTransform();
         g->translate(pos.x + padX, btnY + bodyFont->getHeight() + std::round(5.f * scale));
         g->drawString(bodyFont, truncateToWidth(bodyFont, fullUploader, uploaderMaxW));
         g->popTransform();
 
-        Color btnBg = rgb(0x273244);
+        Color btnBg = lazer ? rgb(0x362F42) : rgb(0x273244);
         if(this->ready && this->isEnabled()) {
-            btnBg = hovered ? ACCENT_GREEN : rgb(0x0ea5e9);
+            btnBg = lazer ? (hovered ? rgb(0x8F6AE8) : rgb(0x7655CF)) : (hovered ? ACCENT_GREEN : rgb(0x0ea5e9));
         }
         g->setColor(btnBg);
         g->fillRoundedRect(static_cast<int>(btnX), static_cast<int>(btnY), static_cast<int>(btnW),
@@ -1349,17 +1363,41 @@ void OsuCollectorScreen::updateLayout() {
     this->setSize(size);
 
     McFont *subTitleFont = collectorHeadingFont();
-    if(subTitleFont) this->titleLabel->setFont(subTitleFont);
-    const f32 measuredBrandW = subTitleFont != nullptr ? subTitleFont->getStringWidth(_("osu!Collector")) + std::round(24.f * scale)
-                                                       : std::round(170.f * scale);
-    const f32 brandW = std::round(std::clamp(measuredBrandW, 150.f * scale, 230.f * scale));
+    const f32 targetTitleH = std::round(24.f * scale);
+    const f32 titleScale =
+        (subTitleFont != nullptr && subTitleFont->getHeight() > 0.f)
+            ? std::min(1.0f, targetTitleH / static_cast<f32>(subTitleFont->getHeight()))
+            : 1.0f;
+    if(subTitleFont) {
+        this->titleLabel->setFont(subTitleFont);
+        this->titleLabel->setScale(titleScale);
+    }
+    const f32 measuredBrandW = subTitleFont != nullptr
+                                   ? subTitleFont->getStringWidth(_("osu!Collector")) * titleScale + std::round(24.f * scale)
+                                   : std::round(170.f * scale);
+    const f32 brandW = std::round(std::clamp(measuredBrandW, 145.f * scale, 260.f * scale));
     const f32 backW = std::round(std::clamp(m.maxW * 0.055f, 64.f * scale, 92.f * scale));
     const f32 tabW = std::round(std::clamp(m.maxW * 0.065f, 70.f * scale, 96.f * scale));
     const f32 modePillW = std::round(std::clamp(m.maxW * 0.048f, 52.f * scale, 72.f * scale));
     const f32 modeOsuW = std::round(std::clamp(m.maxW * 0.062f, 68.f * scale, 92.f * scale));
     const f32 smallGap = std::round(6.f * scale);
 
-    const f32 topOffset = ThemeManager::isLazer() ? LazerToolbar::HEIGHT : 0.f;
+    const bool lazer = ThemeManager::isLazer();
+    const Color activeTabCol = lazer ? rgb(0x7655CF) : ACCENT;
+    const Color idleTabCol = lazer ? rgb(0x302A3B) : PANEL_BG;
+    this->popularButton->setColor(this->feed == OsuCollector::Feed::POPULAR ? activeTabCol : idleTabCol);
+    this->recentButton->setColor(this->feed == OsuCollector::Feed::RECENT ? activeTabCol : idleTabCol);
+    this->modeAllBtn->setColor(this->modeFilter == ModeFilter::ALL ? activeTabCol : idleTabCol);
+    this->modeOsuBtn->setColor(this->modeFilter == ModeFilter::OSU ? activeTabCol : idleTabCol);
+    this->modeTaikoBtn->setColor(this->modeFilter == ModeFilter::TAIKO ? activeTabCol : idleTabCol);
+    this->modeManiaBtn->setColor(this->modeFilter == ModeFilter::MANIA ? activeTabCol : idleTabCol);
+    this->modeFruitsBtn->setColor(this->modeFilter == ModeFilter::FRUITS ? activeTabCol : idleTabCol);
+    this->searchSubmitButton->setColor(activeTabCol);
+    this->backBtn->setColor(lazer ? rgb(0x3A3148) : rgb(0x243047));
+    this->destinationButton->setColor(idleTabCol);
+    this->loadMoreButton->setColor(idleTabCol);
+
+    const f32 topOffset = lazer ? LazerToolbar::HEIGHT : 0.f;
     this->titleLabel->setRelPos(m.padX, topOffset + std::round((m.headerH - 36.f * scale) * 0.5f));
     this->titleLabel->setSize(brandW, std::round(36.f * scale));
 
@@ -1494,7 +1532,22 @@ void OsuCollectorScreen::draw() {
     const f32 scale = Osu::getUIScale();
     const OsuCollector::LayoutMetrics m = OsuCollector::computeLayout(size.x, size.y, scale);
     const f32 headerH = m.headerH;
-    const f32 topOffset = ThemeManager::isLazer() ? LazerToolbar::HEIGHT : 0.f;
+    const bool lazer = ThemeManager::isLazer();
+    const Color activeTabCol = lazer ? rgb(0x7655CF) : ACCENT;
+    const Color idleTabCol = lazer ? rgb(0x302A3B) : PANEL_BG;
+    this->popularButton->setColor(this->feed == OsuCollector::Feed::POPULAR ? activeTabCol : idleTabCol);
+    this->recentButton->setColor(this->feed == OsuCollector::Feed::RECENT ? activeTabCol : idleTabCol);
+    this->modeAllBtn->setColor(this->modeFilter == ModeFilter::ALL ? activeTabCol : idleTabCol);
+    this->modeOsuBtn->setColor(this->modeFilter == ModeFilter::OSU ? activeTabCol : idleTabCol);
+    this->modeTaikoBtn->setColor(this->modeFilter == ModeFilter::TAIKO ? activeTabCol : idleTabCol);
+    this->modeManiaBtn->setColor(this->modeFilter == ModeFilter::MANIA ? activeTabCol : idleTabCol);
+    this->modeFruitsBtn->setColor(this->modeFilter == ModeFilter::FRUITS ? activeTabCol : idleTabCol);
+    this->searchSubmitButton->setColor(activeTabCol);
+    this->backBtn->setColor(lazer ? rgb(0x3A3148) : rgb(0x243047));
+    this->destinationButton->setColor(idleTabCol);
+    this->loadMoreButton->setColor(idleTabCol);
+
+    const f32 topOffset = lazer ? LazerToolbar::HEIGHT : 0.f;
     g->setColor(ThemeManager::isLazer() ? rgb(0x1A1822) : SCREEN_BG);
     g->fillRectf(Graphics::FillRectOptions{.x = 0.f, .y = 0.f, .width = size.x, .height = size.y});
     g->setColor(ThemeManager::isLazer() ? rgb(0x23202D) : HEADER_BG);
