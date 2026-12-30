@@ -13,6 +13,7 @@
 #include "SkinByMod.h"
 #include "Themes/Lazer/LazerChatLayering.h"
 #include "Themes/Lazer/LazerButtonSystem.h"
+#include "Themes/Lazer/LazerModSelectMath.h"
 #include "Themes/Lazer/LazerSkippedInput.h"
 #include "SpectatorBufferPolicy.h"
 #include "DashboardActivityFormat.h"
@@ -22,6 +23,7 @@
 
 #include <array>
 #include <limits>
+#include <numbers>
 #include <chrono>
 #include <cmath>
 #include <ctime>
@@ -688,6 +690,158 @@ void CoachFeaturesTest::runTests() {
         TEST_ASSERT(best.has_value(), "combined filtering leaves compatible DTHR candidates");
         if(best) TEST_ASSERT_EQ(best->md5, std::string("dthr-best"),
                                 "combined CS, AR, and BPM distance ranks the closest candidate first");
+    }
+
+    TEST_SECTION("Lazer mod select speed ring");
+    {
+        namespace M = Lazer::ModSelectMath;
+        constexpr f32 TURN_HALF = std::numbers::pi_v<f32>;
+        bool roundTrip = true;
+        for(int i = 50; i <= 250; ++i) {
+            const f32 speed = (f32)i / 100.f;
+            roundTrip &= std::abs(M::angleToSpeed(M::speedToAngle(speed)) - speed) < .0005f;
+        }
+        TEST_ASSERT(roundTrip, "every ring speed survives speed -> angle -> speed");
+        TEST_ASSERT_NEAR(M::speedToAngle(2.5f) - M::speedToAngle(.5f), 1.5f * TURN_HALF, .0001f, "the ring spans 270 degrees");
+        TEST_ASSERT_NEAR(M::speedToAngle(1.5f), 0.f, .0001f, "the middle speed is at the top");
+        TEST_ASSERT_EQ(M::speedToAngle(.05f), M::speedToAngle(.5f), "a slower speed pins the knob at the start");
+        TEST_ASSERT_EQ(M::speedToAngle(3.f), M::speedToAngle(2.5f), "a faster speed pins the knob at the end");
+        TEST_ASSERT_NEAR(M::angleToSpeed(.9f * TURN_HALF), 2.5f, .0001f, "pressing right of the gap gives the fastest");
+        TEST_ASSERT_NEAR(M::angleToSpeed(-.9f * TURN_HALF), .5f, .0001f, "pressing left of the gap gives the slowest");
+
+        // drag once around, from near the end through the gap
+        f32 speed = M::angleToSpeed(.7f * TURN_HALF);
+        bool stayed = true;
+        for(const f32 angle : {.8f, .99f, -.99f, -.7f, -.3f}) {
+            speed = M::angleToSpeed(angle * TURN_HALF, speed);
+            stayed &= std::abs(speed - 2.5f) < .0001f;
+        }
+        TEST_ASSERT(stayed, "dragging clockwise past the end does not jump to the start");
+        speed = M::angleToSpeed(-.7f * TURN_HALF);
+        stayed = true;
+        for(const f32 angle : {-.99f, .99f, .7f}) {
+            speed = M::angleToSpeed(angle * TURN_HALF, speed);
+            stayed &= std::abs(speed - .5f) < .0001f;
+        }
+        TEST_ASSERT(stayed, "dragging anticlockwise past the start does not jump to the end");
+        TEST_ASSERT_NEAR(M::angleToSpeed(0.f, speed), 1.5f, .0001f, "the drag follows again on the ring");
+
+        const std::array<f32, 3> presets{.9f, 1.2f, 1.33f};
+        TEST_ASSERT_EQ(M::snapSpeed(1.209f, presets), 1.2f, "a close preset is caught");
+        TEST_ASSERT_EQ(M::snapSpeed(1.322f, presets), 1.33f, "a preset off the 0.05 grid is caught");
+        TEST_ASSERT_NEAR(M::snapSpeed(1.2149f, presets), 1.21f, .0001f, "further away rounds to 0.01");
+        TEST_ASSERT_NEAR(M::snapSpeed(1.0004f, {}), 1.f, .0001f, "no presets rounds to 0.01");
+
+        const Color calm = M::speedColour(1.f), green = M::speedColour(1.15f), yellow = M::speedColour(1.25f),
+                    red = M::speedColour(1.6f), purple = M::speedColour(2.5f);
+        TEST_ASSERT(calm.b > calm.r && calm.b > calm.g, "1.0x is blue");
+        TEST_ASSERT(green.g > green.r && green.g > green.b, "a little faster is green");
+        TEST_ASSERT(yellow.r > yellow.b && yellow.g > yellow.b, "then yellow");
+        TEST_ASSERT(red.r > red.g && red.r > red.b, "then red");
+        TEST_ASSERT(purple.b > purple.g && purple.r > purple.g, "the fastest is purple");
+        TEST_ASSERT(M::speedColour(.05f) == M::speedColour(.5f) && M::speedColour(3.f) == purple,
+                    "colours stop at the ends of the ring");
+
+        TEST_ASSERT_NEAR(M::dragValue(5.f, 20.f, false), 6.f, .0001f, "20 design pixels up add 1");
+        TEST_ASSERT_NEAR(M::dragValue(5.f, -3.f, false), 4.9f, .0001f, "steps of 0.1");
+        TEST_ASSERT_NEAR(M::dragValue(5.f, .3f, true), 5.02f, .0001f, "fine steps of 0.01");
+        TEST_ASSERT_EQ(M::dragValue(5.f, 10000.f, false), 12.5f, "stops at 12.5");
+        TEST_ASSERT_EQ(M::dragValue(5.f, -10000.f, true), 0.f, "stops at 0");
+
+        const M::Wave start = M::beatWave(0.f), middle = M::beatWave(.5f), end = M::beatWave(1.f);
+        TEST_ASSERT(start.scale == 1.f && std::abs(start.opacity - .55f) < .0001f, "the wave starts on the ring");
+        TEST_ASSERT(std::abs(end.scale - 1.11f) < .0001f && end.opacity == 0.f, "and fades out 11% further");
+        TEST_ASSERT(middle.scale > 1.055f && middle.opacity < .275f, "moving fastest right after the beat");
+    }
+
+    TEST_SECTION("Lazer mod select layout");
+    {
+        namespace M = Lazer::ModSelectMath;
+        const std::array<vec2, 6> screens{vec2{1280, 720},  vec2{1024, 768},  vec2{2560, 1080},
+                                          vec2{1366, 768}, vec2{1920, 1080}, vec2{1280, 1024}};
+        // x of a slanted edge, moved to height 0
+        const auto slant = [](f32 x, const McRect &r) { return x + M::SHEAR * (r.getY() + r.getHeight() * .5f); };
+
+        bool onScreen = true, apart = true, inSlab = true, aboveFooter = true, chipsFit = true, chipsCentred = true;
+        for(const vec2 screen : screens) {
+            for(const f32 uiScale : {.75f, 1.f, 1.5f}) {
+                const M::Layout l = M::computeLayout(screen.x, screen.y, uiScale, false);
+                const auto inside = [&](const McRect &r) {
+                    // the corners of a sheared box stick out
+                    const f32 lean = M::SHEAR * r.getHeight() * .5f;
+                    return r.getX() - lean >= 0.f && r.getMaxX() + lean <= screen.x + .5f &&
+                           r.getY() >= M::TOOLBAR_HEIGHT && r.getMaxY() <= screen.y + .5f;
+                };
+                onScreen &= inside(l.slab) && inside(l.plus) && inside(l.back) && inside(l.reset) &&
+                            inside(l.experimental) && inside(l.done) && l.title.x >= 0.f &&
+                            l.title.y >= M::TOOLBAR_HEIGHT;
+                for(const McRect &stat : l.stats) onScreen &= inside(stat);
+                for(size_t row = 0; row < M::ROWS; ++row) {
+                    for(size_t i = 0; i < (row == 0 ? 3u : 5u); ++i) {
+                        const McRect cell = M::modCell(l, row, i);
+                        onScreen &= inside(cell) && cell.getMaxX() < l.rows[row].getMaxX() &&
+                                    cell.getMaxY() <= l.rows[row].getMaxY();
+                    }
+                }
+
+                const f32 slabLeft = slant(l.slab.getX(), l.slab);
+                for(const McRect &row : l.rows) apart &= slant(row.getMaxX(), row) < slabLeft;
+                apart &= slant(l.statRow.getMaxX(), l.statRow) < slabLeft;
+                apart &= slant(l.stats.back().getMaxX(), l.stats.back()) < slabLeft;
+                apart &= l.back.getMaxX() < l.reset.getX() && l.reset.getMaxX() < l.experimental.getX() &&
+                         l.experimental.getMaxX() < l.done.getX();
+                aboveFooter &= l.slab.getMaxY() < l.back.getY() && l.statRow.getMaxY() < l.back.getY();
+
+                const f32 reach = l.ringRadius + l.knobRadius;
+                // the bottom is open: the arc ends 45 degrees from it
+                const f32 foot = l.ringRadius * .7072f + l.knobRadius;
+                const f32 lean = M::SHEAR * l.slab.getHeight() * .5f;
+                inSlab &= l.ringCenter.y - reach >= l.slab.getY() &&
+                          l.ringCenter.y + foot < l.plus.getY() &&
+                          l.ringCenter.x - reach > l.slab.getX() - lean &&
+                          l.ringCenter.x + reach < l.slab.getMaxX() + lean && l.plus.getMaxY() < l.slab.getMaxY() &&
+                          slant(l.plus.getMaxX(), l.plus) < slant(l.slab.getMaxX(), l.slab);
+                // the pulse at its largest doesn't reach the chips
+                inSlab &= l.ringCenter.y + (l.ringRadius * .7072f + l.ringStroke * .5f) * M::WAVE_SCALE < l.plus.getY();
+
+                for(const size_t count : {size_t{0}, size_t{6}, size_t{12}}) {
+                    const M::ChipLayout chips = M::layoutChips(l, count);
+                    chipsFit &= chips.count == count;
+                    if(count == 0) continue;
+                    for(size_t i = 0; i < count; ++i) {
+                        const McRect &chip = chips.chips[i];
+                        chipsFit &= chip.getWidth() >= chips.textSize * 1.5f && chip.getMaxX() < l.plus.getX() &&
+                                    inside(chip) && (i == 0 || chip.getX() > chips.chips[i - 1].getMaxX()) &&
+                                    slant(chip.getX(), chip) > slabLeft;
+                    }
+                    const f32 middle = (chips.chips[0].getX() + chips.chips[count - 1].getMaxX()) * .5f;
+                    chipsCentred &= std::abs(middle - l.ringCenter.x) < .5f;
+                }
+            }
+        }
+        TEST_ASSERT(onScreen, "nothing runs off screen or under the toolbar, and mods stay in their rows");
+        TEST_ASSERT(apart, "the left column never reaches the slab, nor footer buttons each other");
+        TEST_ASSERT(inSlab, "ring and + stay inside the slab, the ring above the chips");
+        TEST_ASSERT(aboveFooter, "the block stays above the footer");
+        TEST_ASSERT(chipsFit, "0, 6 and 12 chips fit between the slab edge and + without overlap");
+        TEST_ASSERT(chipsCentred, "chips are centred on the ring axis");
+
+        // positions of the approved design (which has a lower toolbar)
+        const M::Layout l = M::computeLayout(1280.f, 720.f, 1.f, false);
+        TEST_ASSERT_NEAR(l.unit, 1.f, .02f, "mock scale at 1280x720");
+        TEST_ASSERT_NEAR(l.ringCenter.x, 940.f, 8.f, "ring x as in the mock");
+        TEST_ASSERT_NEAR(l.ringCenter.y, 348.f, 12.f, "ring y as in the mock");
+        TEST_ASSERT_NEAR(l.ringRadius, 180.f, 4.f, "ring radius as in the mock");
+        TEST_ASSERT_NEAR(l.rows[1].getY(), 244.f, 12.f, "second row as in the mock");
+        TEST_ASSERT_NEAR(l.stats[0].getX(), 44.f, 2.f, "stat boxes as in the mock");
+        TEST_ASSERT_NEAR(l.plus.getY(), 526.f, 12.f, "chips as in the mock");
+        TEST_ASSERT_NEAR(l.back.getX(), 18.f, 1.f, "Back as in the mock");
+        TEST_ASSERT_NEAR(l.done.getMaxX(), 1262.f, 1.f, "Done as in the mock");
+
+        const M::Layout grid = M::computeLayout(1280.f, 720.f, 1.f, true);
+        TEST_ASSERT(grid.slab.getWidth() == 0.f && grid.stats[0].getWidth() == 0.f &&
+                        M::layoutChips(grid, 6).count == 0 && grid.rows[0].getWidth() > 0.f,
+                    "grid only rooms have rows but no stats, slab or chips");
     }
 
     TEST_SECTION("Speed presets");

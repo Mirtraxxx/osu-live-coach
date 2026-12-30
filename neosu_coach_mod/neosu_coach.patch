@@ -4824,7 +4824,7 @@ index af56e20..29dd444 100644
      CBaseUIScrollView* list;
      i32 room_to_join{0};
 diff --git a/src/App/Neomod/MainMenu.cpp b/src/App/Neomod/MainMenu.cpp
-index 6a65d7d..80e2efa 100644
+index 6a65d7d..db22451 100644
 --- a/src/App/Neomod/MainMenu.cpp
 +++ b/src/App/Neomod/MainMenu.cpp
 @@ -1,5 +1,6 @@
@@ -4881,7 +4881,57 @@ index 6a65d7d..80e2efa 100644
      this->addBaseUIElement(this->twitterButton);
      cv::adblock.setCallback(SA::MakeDelegate<&MainMenu::onAdblockChangeCallback>(this));
  
-@@ -674,6 +690,32 @@ void MainMenu::draw() {
+@@ -478,33 +494,29 @@ void MainMenu::drawLogoImage(const McRect &mainButtonRect) {
+     g->popTransform();
+ }
+ 
+-std::pair<bool, float> MainMenu::getTimingpointPulseAmount() {
+-    constexpr const float div = 1.25f;
+-
+-    float pulse = (div - fmod(engine->getTime(), div)) / div;
+-
++std::optional<f64> MainMenu::getPlayingBeat() {
+     const auto *selectedMap = osu->getMapInterface();
+-    if(!selectedMap) {
+-        return {false, pulse};
+-    }
++    if(!selectedMap) return std::nullopt;
+ 
+     const auto *music = osu->getMusicTrack();
+-    if(!music->isPlaying()) {
+-        return {false, pulse};
+-    }
++    if(!music->isPlaying()) return std::nullopt;
+ 
+     const auto *map = selectedMap->getBeatmap();
+-    if(!map) {
+-        return {false, pulse};
+-    }
++    if(!map) return std::nullopt;
+ 
+-    // playing music, get dynamic pulse amount
+-    const f64 beat =
+-        map->getTimingpoints().getBeat((i32)std::round(music->getTime() + music->getOffset(map, map->getVersion())));
+-    this->animBeatCounter = (unsigned int)(i32)std::floor(beat - 0.5);
+-    pulse = (float)(beat - std::floor(beat));
++    return map->getTimingpoints().getBeat(
++        (i32)std::round(music->getTime() + music->getOffset(map, map->getVersion())));
++}
+ 
+-    return {true, pulse};
++std::pair<bool, float> MainMenu::getTimingpointPulseAmount() {
++    constexpr const float div = 1.25f;
++
++    const std::optional<f64> beat = getPlayingBeat();
++    if(!beat) return {false, (div - fmod(engine->getTime(), div)) / div};
++
++    // playing music, get dynamic pulse amount
++    this->animBeatCounter = (unsigned int)(i32)std::floor(*beat - 0.5);
++    return {true, (float)(*beat - std::floor(*beat))};
+ }
+ 
+ // the cube
+@@ -674,6 +686,32 @@ void MainMenu::draw() {
          }
      }
  
@@ -4914,7 +4964,7 @@ index 6a65d7d..80e2efa 100644
      // draw notification arrow for changelog (version button)
      if(this->drawVersionNotificationArrow) {
          float animation = std::fmod((float)(engine->getTime()) * 3.2f, 2.0f);
-@@ -793,15 +835,17 @@ void MainMenu::tick() {
+@@ -793,15 +831,17 @@ void MainMenu::tick() {
          }
      }
  
@@ -4937,7 +4987,7 @@ index 6a65d7d..80e2efa 100644
      this->updateLayout();
  
      // handle automatic menu closing
-@@ -913,26 +957,30 @@ void MainMenu::tick() {
+@@ -913,26 +953,30 @@ void MainMenu::tick() {
              break;
      }
  
@@ -4984,7 +5034,7 @@ index 6a65d7d..80e2efa 100644
                  }
              }
          }
-@@ -970,10 +1018,42 @@ void MainMenu::tick() {
+@@ -970,10 +1014,42 @@ void MainMenu::tick() {
          this->tipLabel->setVisible(cv::main_menu_tips.getBool());
          this->onAdblockChangeCallback(cv::adblock.getFloat());
      }
@@ -5027,7 +5077,7 @@ index 6a65d7d..80e2efa 100644
  
      // update and focus handling
      UIScreen::updateInput(c);
-@@ -981,7 +1061,12 @@ void MainMenu::updateInput(CBaseUIEventCtx &c) {
+@@ -981,7 +1057,12 @@ void MainMenu::updateInput(CBaseUIEventCtx &c) {
      this->updateAvailableButton->updateInput(c);
  }
  
@@ -5040,7 +5090,7 @@ index 6a65d7d..80e2efa 100644
      if(db->isFinished() && !db->getBeatmapSets().empty() && ui->getSongBrowser()->isCarouselBuilt()) {
          if(ui->getSongBrowser()->selectRandomBeatmap()) {
              this->playPickFromStart();
-@@ -1063,6 +1148,7 @@ void MainMenu::selectRandomBeatmap() {
+@@ -1063,6 +1144,7 @@ void MainMenu::selectRandomBeatmap() {
  }
  
  void MainMenu::selectPreviousRandomBeatmap() {
@@ -5048,7 +5098,7 @@ index 6a65d7d..80e2efa 100644
      // (only one of the two histories has anything in it: the preloaded maps are gone once the database is loaded)
      if(!this->previousPreloadedMaps.empty()) {
          BeatmapDifficulty *previous = this->previousPreloadedMaps.back();
-@@ -1082,32 +1168,58 @@ void MainMenu::playPickFromStart() {
+@@ -1082,32 +1164,58 @@ void MainMenu::playPickFromStart() {
  }
  
  void MainMenu::restartMusic() {
@@ -5117,7 +5167,7 @@ index 6a65d7d..80e2efa 100644
      }
  
      if(!this->menuElementsVisible) {
-@@ -1139,6 +1251,11 @@ void MainMenu::onButtonChange(ButtonEvent &ev) {
+@@ -1139,6 +1247,11 @@ void MainMenu::onButtonChange(ButtonEvent &ev) {
  }
  
  void MainMenu::onResolutionChange(vec2 /*newResolution*/) {
@@ -5129,7 +5179,7 @@ index 6a65d7d..80e2efa 100644
      this->updateLayout();
      this->setMenuElementsVisible(this->menuElementsVisible);
  }
-@@ -1172,7 +1289,12 @@ CBaseUIContainer *MainMenu::setVisible(bool visible) {
+@@ -1172,7 +1285,12 @@ CBaseUIContainer *MainMenu::setVisible(bool visible) {
              BANCHO::Net::send_packet(packet);
          }
  
@@ -5143,7 +5193,7 @@ index 6a65d7d..80e2efa 100644
  
          this->menuAnimDuration = 15.0f;
          this->menuAnimTime = engine->getTime() + this->menuAnimDuration;
-@@ -1202,8 +1324,20 @@ void MainMenu::updateLayout() {
+@@ -1202,8 +1320,20 @@ void MainMenu::updateLayout() {
      this->cube->setRelPos(this->vCenter - this->vSize / 2.0f - vec2((f32)this->centerOffsetAnim, 0.0f));
      this->cube->setSize(this->vSize);
  
@@ -5165,7 +5215,7 @@ index 6a65d7d..80e2efa 100644
  
      const f32 updateBtnWidth =
          this->updateAvailableButton->getFont()->getStringWidth(this->updateAvailableButton->getText()) + 50 * dpiScale;
-@@ -1226,13 +1360,18 @@ void MainMenu::updateLayout() {
+@@ -1226,13 +1356,18 @@ void MainMenu::updateLayout() {
          this->noThreadsWarning->setSizeX(screenSize.x * 0.45f);
          this->noThreadsWarning->setText(
              _("Your browser doesn't support multithreaded WebAssembly, so performance will be worse than usual."));
@@ -5185,7 +5235,7 @@ index 6a65d7d..80e2efa 100644
  
      this->versionButton->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
      this->versionButton->setSizeToContent(8 * dpiScale, 8 * dpiScale);
-@@ -1498,6 +1637,8 @@ void MainMenu::onOnlineBeatmapsButtonPressed() {
+@@ -1498,6 +1633,8 @@ void MainMenu::onOnlineBeatmapsButtonPressed() {
      ui->setScreen(ui->getOsuDirectScreen());
  }
  
@@ -5194,7 +5244,7 @@ index 6a65d7d..80e2efa 100644
  void MainMenu::onUpdatePressed() {
      using enum UpdateHandler::STATUS;
      auto *updateHandler = osu->getUpdateHandler();
-@@ -1506,7 +1647,7 @@ void MainMenu::onUpdatePressed() {
+@@ -1506,7 +1643,7 @@ void MainMenu::onUpdatePressed() {
      if(status == STATUS_DOWNLOAD_COMPLETE)
          updateHandler->installUpdate();
      else if(status == STATUS_MANUAL_UPDATE)
@@ -5203,7 +5253,7 @@ index 6a65d7d..80e2efa 100644
      else if(status == STATUS_ERROR)
          updateHandler->checkForUpdates(true);
  }
-@@ -1517,10 +1658,9 @@ void MainMenu::onVersionPressed() {
+@@ -1517,10 +1654,9 @@ void MainMenu::onVersionPressed() {
      ui->setScreen(ui->getAboutScreen());
  }
  
@@ -5218,7 +5268,7 @@ index 6a65d7d..80e2efa 100644
  
  void MainMenu::submitSongsFolderEnum() {
 diff --git a/src/App/Neomod/MainMenu.h b/src/App/Neomod/MainMenu.h
-index 08eaf00..e903843 100644
+index 08eaf00..615d009 100644
 --- a/src/App/Neomod/MainMenu.h
 +++ b/src/App/Neomod/MainMenu.h
 @@ -1,4 +1,6 @@
@@ -5228,7 +5278,15 @@ index 08eaf00..e903843 100644
  // Copyright (c) 2015, PG, All rights reserved.
  #include <utility>
  
-@@ -29,6 +31,7 @@ class CBaseUIContainer;
+@@ -10,6 +12,7 @@
+ 
+ #include <array>
+ #include <memory>
++#include <optional>
+ #include <string>
+ #include <vector>
+ 
+@@ -29,10 +32,14 @@ class CBaseUIContainer;
  class UIButton;
  class UIButtonWithIcon;
  class UIButtonVertical;
@@ -5236,7 +5294,14 @@ index 08eaf00..e903843 100644
  
  class MainMenu final : public UIScreen, public MouseListener {
      NOCOPY_NOMOVE(MainMenu)
-@@ -46,8 +49,11 @@ class MainMenu final : public UIScreen, public MouseListener {
+    public:
++    // the beat of the selected map that the music is at (whole numbers are on the beat), nothing while it doesn't play
++    [[nodiscard]] static std::optional<f64> getPlayingBeat();
++
+     void onCubePressed();
+ 
+     MainMenu();
+@@ -46,8 +53,11 @@ class MainMenu final : public UIScreen, public MouseListener {
      // both play the current song again when there's no other one to go to
      void selectRandomBeatmap();
      void selectPreviousRandomBeatmap();
@@ -5248,7 +5313,7 @@ index 08eaf00..e903843 100644
  
      void onButtonChange(ButtonEvent &ev) override;
  
-@@ -56,6 +62,7 @@ class MainMenu final : public UIScreen, public MouseListener {
+@@ -56,6 +66,7 @@ class MainMenu final : public UIScreen, public MouseListener {
      CBaseUIContainer *setVisible(bool visible) override;
  
     private:
@@ -5256,7 +5321,7 @@ index 08eaf00..e903843 100644
      class CubeButton;
      class MainButton;
  
-@@ -67,10 +74,9 @@ class MainMenu final : public UIScreen, public MouseListener {
+@@ -67,10 +78,9 @@ class MainMenu final : public UIScreen, public MouseListener {
      void drawMainButton();
      void drawLogoImage(const McRect &mainButtonRect);
      void drawFriend(const McRect &mainButtonRect, float pulse, bool haveTimingpoints);
@@ -5268,7 +5333,7 @@ index 08eaf00..e903843 100644
      // the menu plays its picks from the start, over the song browser's preview rule (the first one from its restart
      // point with start_first_main_menu_song_at_preview_point)
      void playPickFromStart();
-@@ -87,6 +93,7 @@ class MainMenu final : public UIScreen, public MouseListener {
+@@ -87,6 +97,7 @@ class MainMenu final : public UIScreen, public MouseListener {
      void onOptionsButtonPressed();
      void onSaveOrExitButtonPressed();
      void onOnlineBeatmapsButtonPressed();
@@ -5276,7 +5341,7 @@ index 08eaf00..e903843 100644
  
      void onUpdatePressed();
      void onVersionPressed();
-@@ -108,10 +115,13 @@ class MainMenu final : public UIScreen, public MouseListener {
+@@ -108,10 +119,13 @@ class MainMenu final : public UIScreen, public MouseListener {
      std::array<MainButton *, (size_t)MainButtonType::COUNT> menuElements;
  
      neomod::mainmenu::NowPlaying *nowPlaying;
@@ -5290,7 +5355,7 @@ index 08eaf00..e903843 100644
      CBaseUIButton *versionButton;
  
      void onAdblockChangeCallback(float value);
-@@ -158,6 +168,7 @@ class MainMenu final : public UIScreen, public MouseListener {
+@@ -158,6 +172,7 @@ class MainMenu final : public UIScreen, public MouseListener {
      // the preloaded difficulties that played before the current one, for going back while the database isn't loaded
      std::vector<BeatmapDifficulty *> previousPreloadedMaps;
      bool firstPick{true};
@@ -5577,16 +5642,17 @@ index b1ee5b7..7799ebd 100644
  
      const auto drawRow = [&](UISlider *slider, const std::string &label, const std::string &value) {
 diff --git a/src/App/Neomod/ModSelector.cpp b/src/App/Neomod/ModSelector.cpp
-index 03715cb..08da72f 100644
+index 03715cb..2b29147 100644
 --- a/src/App/Neomod/ModSelector.cpp
 +++ b/src/App/Neomod/ModSelector.cpp
-@@ -1,9 +1,14 @@
+@@ -1,9 +1,15 @@
  // Copyright (c) 2015, PG, All rights reserved.
 +#include "Timing.h"
  #include "ModSelector.h"
  #include "Algorithms.h"
 +#include "Themes/ThemeManager.h"
-+#include "Themes/Lazer/LazerModSelectStyle.h"
++#include "Themes/Lazer/LazerModSelectView.h"
++#include "Themes/Lazer/LazerPainter.h"
  
  #include <memory>
  #include <utility>
@@ -5595,7 +5661,7 @@ index 03715cb..08da72f 100644
  
  #include "AnimationHandler.h"
  #include "Bancho.h"
-@@ -14,6 +19,7 @@
+@@ -14,6 +20,7 @@
  #include "CBaseUILabel.h"
  #include "CBaseUIScrollView.h"
  #include "CBaseUISlider.h"
@@ -5603,139 +5669,76 @@ index 03715cb..08da72f 100644
  #include "Chat.h"
  #include "ContainerRanges.h"
  #include "Logging.h"
-@@ -168,6 +174,100 @@ class OvrSliderLockButton final : public CBaseUICheckbox {
+@@ -28,6 +35,7 @@
+ #include "i18n.h"
+ #include "Icons.h"
+ #include "KeyBindings.h"
++#include "MainMenu.h"
+ #include "OsuKeyBinds.h"
+ #include "Keyboard.h"
+ #include "Mouse.h"
+@@ -168,6 +176,30 @@ class OvrSliderLockButton final : public CBaseUICheckbox {
      std::string sIconStrings[2];
  };
  
-+class SpeedPresetChip final : public CBaseUIButton {
++// the title of the experimental mods, which the lazer panel draws its own way
++class ExperimentalTitle final : public CBaseUILabel {
++    NOCOPY_NOMOVE(ExperimentalTitle)
 +   public:
-+    SpeedPresetChip(bool isSave) : CBaseUIButton(0.f, 0.f, 0.f, 0.f, "speed_preset_chip", "") {
-+        this->isSaveButton = isSave;
-+        this->setHandleRightMouse(!isSave);
-+        this->setDrawBackground(false);
-+        this->setDrawFrame(false);
-+        this->setDrawShadow(false);
-+        this->setVisible(false);
-+    }
++    ExperimentalTitle(const std::string &text) : CBaseUILabel(0, 0, 0, 25, text, text) {}
++    ~ExperimentalTitle() override = default;
++
++    // screen pixels per design pixel, 0 for the plain label
++    f32 lazerUnit{0.f};
 +
 +    void draw() override {
++        if(this->lazerUnit <= 0.f) {
++            CBaseUILabel::draw();
++            return;
++        }
 +        if(!this->bVisible) return;
-+        const vec2 pos = this->getPos();
-+        const vec2 size = this->getSize();
-+        if(size.x <= 0.f || size.y <= 0.f) return;
-+        const float dpiScale = Osu::getUIScale();
-+        const bool hover = this->bEnabled && this->isMouseInside();
-+        Color fill{};
-+        Color border{};
-+        Color textColor{};
-+        bool drawBorder = true;
-+        if(!this->bEnabled) {
-+            fill = rgba(38, 35, 50, 140);
-+            border = rgba(255, 255, 255, 16);
-+            textColor = rgba(145, 140, 165, 160);
-+        } else if(this->isActiveChip && !this->isSaveButton) {
-+            if(this->presetValue > 1.01f) {
-+                fill = rgb(0xFF66AB);
-+            } else if(this->presetValue < 0.99f) {
-+                fill = rgb(0x66CCFF);
-+            } else {
-+                fill = rgb(0x9A95AC);
-+            }
-+            textColor = rgb(24, 20, 32);
-+            drawBorder = false;
-+        } else if(this->isSaveButton) {
-+            fill = hover ? rgba(255, 102, 171, 64) : rgba(255, 102, 171, 34);
-+            border = rgba(255, 102, 171, 150);
-+            textColor = rgb(255, 185, 218);
-+        } else {
-+            fill = hover ? rgba(74, 67, 96, 245) : rgba(52, 47, 68, 235);
-+            border = rgba(255, 255, 255, 34);
-+            textColor = rgb(240, 238, 248);
-+        }
-+        const float radius = 6.f * dpiScale;
-+        if(drawBorder) {
-+            g->setColor(border);
-+            g->fillRectf(Graphics::FillRectOptions{.x = pos.x - 1.f, .y = pos.y - 1.f, .width = size.x + 2.f,
-+                                                   .height = size.y + 2.f, .cornerRadius = radius + 1.f});
-+        }
-+        g->setColor(fill);
-+        g->fillRectf(Graphics::FillRectOptions{.x = pos.x, .y = pos.y, .width = size.x, .height = size.y,
-+                                               .cornerRadius = radius});
-+        if(this->font != nullptr && !this->getText().empty()) {
-+            const float xPosAdd = size.x / 2.0f - this->fStringWidth / 2.0f;
-+            g->setColor(textColor);
-+            g->pushTransform();
-+            {
-+                g->translate((int)(pos.x + xPosAdd),
-+                             (int)(pos.y + size.y / 2.0f + this->fStringHeight / 2.0f));
-+                g->drawString(this->font, this->getText());
-+            }
-+            g->popTransform();
-+        }
++        const f32 u = this->lazerUnit;
++        const Lazer::Draw::Painter p{1.f};
++        p.text(osu->getLazerFontSemi(), _("Experimental mods"), this->getPos().x + 10.f * u,
++               this->getPos().y + 27.f * u, 22.f * u, rgb(0xf2f1f1), Lazer::Draw::Align::LEFT,
++               this->getSize().x - 12.f * u, false);
 +    }
-+
-+    void updateInput(CBaseUIEventCtx &c) override {
-+        if(!this->bVisible) return;
-+        CBaseUIButton::updateInput(c);
-+        const bool hovered = this->bEnabled ? this->isMouseInside() : this->getRect().contains(mouse->getPos());
-+        if(hovered && !this->tooltipLines.empty()) {
-+            TooltipOverlay *ttoverlay = ui->getTooltipOverlay();
-+            ttoverlay->begin();
-+            for(const auto &line : this->tooltipLines) ttoverlay->addLine(line);
-+            ttoverlay->end();
-+        }
-+    }
-+
-+    void onMouseInside() override {
-+        if(this->bEnabled) soundEngine->play(osu->getSkin()->s_hover_button);
-+    }
-+
-+    void onClicked(MouseButtonFlags buttons = MouseButtonFlags::MF_LEFT) override {
-+        if(this->bEnabled) soundEngine->play(osu->getSkin()->s_click_button);
-+        CBaseUIButton::onClicked(buttons);
-+    }
-+
-+    float presetValue{1.0f};
-+    bool isSaveButton{false};
-+    bool isActiveChip{false};
-+    bool hasPreset{false};
-+    std::vector<std::string> tooltipLines;
 +};
++
  void add_text_outlines(std::span<CBaseUIElement *const> elements) {
      const f32 outline_size = 1.f * Osu::getUIScale();
      for(auto *e : elements) {
-@@ -261,6 +361,30 @@ ModSelector::ModSelector() : UIScreen() {
+@@ -207,6 +239,20 @@ ModSelector::ModSelector() : UIScreen() {
+             ->setVerticalScrolling(true)
+             ->setDrawFrame(false)
+             ->setDrawBackground(false));
++    // (over the mod buttons, which would otherwise take the clicks on it)
++    this->experimentalContainer->setDrawsOnTop(true);
++    this->lazerView = std::make_unique<Lazer::ModSelectView>(static_cast<Lazer::ModSelectHost *>(this));
++    {
++        using Kind = Lazer::ModSelectView::FooterKind;
++        const auto close = [this] { this->close(false); };
++        this->lazerView->getButton(Kind::BACK)->setClickCallback(close);
++        this->lazerView->getButton(Kind::DONE)->setClickCallback(close);
++        this->lazerView->getButton(Kind::RESET)->setClickCallback(
++            SA::MakeDelegate<&ModSelector::resetModsUserInitiated>(this));
++        this->lazerView->getButton(Kind::EXPERIMENTAL)
++            ->setClickCallback(SA::MakeDelegate<&ModSelector::toggleExperimental>(this));
++    }
++
+     // build mod grid buttons
+     for(auto &button : this->modButtons) {
+         auto *imageButton = new UIModSelectorModButton(this, 50, 50, 100, 100, "");
+@@ -261,6 +307,8 @@ ModSelector::ModSelector() : UIScreen() {
      this->speedSlider = overrideSpeed.slider;
      this->speedSlider->setName("modsel_speed");
  
-+    // build speed preset widgets (fixed pool: right-click deletes in place, no reallocation)
-+    this->speedPresetsLabel = new CBaseUILabel(0.f, 0.f, 100.f, 20.f, "speed_presets", "Speed presets");
-+    this->speedPresetsLabel->setDrawFrame(false)->setDrawBackground(false)->setVisible(false);
-+    this->speedPresetsLabel->setTextColor(rgba(185, 178, 204, 215));
-+    this->overrideSliderContainer->addBaseUIElement(this->speedPresetsLabel);
-+    for(size_t i = 0; i < SpeedPresets::MAX_PRESETS; ++i) {
-+        auto *chip = new SpeedPresetChip(false);
-+        chip->setClickCallback([this, chip](CBaseUIButton *, MouseButtonFlags buttons) {
-+            if(flags::has<MouseButtonFlags::MF_RIGHT>(buttons)) {
-+                this->removeSpeedPreset(chip->presetValue);
-+            } else if(flags::has<MouseButtonFlags::MF_LEFT>(buttons)) {
-+                this->applySpeedPreset(chip->presetValue);
-+            }
-+        });
-+        this->overrideSliderContainer->addBaseUIElement(chip);
-+        this->speedPresetButtons[i] = chip;
-+    }
-+    this->saveSpeedPresetButton = new SpeedPresetChip(true);
-+    this->saveSpeedPresetButton->setClickCallback([this](CBaseUIButton *, MouseButtonFlags buttons) {
-+        if(flags::has<MouseButtonFlags::MF_LEFT>(buttons)) this->saveCurrentSpeedPreset();
-+    });
-+    this->overrideSliderContainer->addBaseUIElement(this->saveSpeedPresetButton);
 +    this->refreshSpeedPresets();
 +
      // build experimental buttons
      this->addExperimentalLabel(_(" Experimental mods"));
      this->addExperimentalCheckbox(_("Flip Up/Down"),
-@@ -484,6 +608,76 @@ void ModSelector::updateButtons(bool initial) {
+@@ -484,6 +532,76 @@ void ModSelector::updateButtons(bool initial) {
      }
  
  #undef MKIMGGETR
@@ -5812,79 +5815,176 @@ index 03715cb..08da72f 100644
  }
  
  void ModSelector::updateScoreMultiplierLabelText() {
-@@ -514,6 +708,26 @@ void ModSelector::updateExperimentalButtons() {
+@@ -520,6 +638,11 @@ void ModSelector::draw() {
+     const int margin = 10;
+     const Color backgroundColor = rgba(0x000000, 0xcc);
  
- ModSelector::~ModSelector() = default;
- 
-+namespace {
-+struct ModGridLayout {
-+    float left, top, width, height, columnWidth, gap, panelX, panelWidth;
-+
-+    ModGridLayout(float sw, float sh, float dpi, bool gridOnly) {
-+        top = LazerToolbar::HEIGHT + Lazer::ModSelectStyle::HEADER_HEIGHT + 16.f;
-+        const float margin = std::min(24.f, sw * .04f);
-+        width = gridOnly ? std::min(sw - 2.f * margin, 1240.f * dpi) : sw * .62f;
-+        left = gridOnly ? (sw - width) * .5f : margin;
-+        height = std::max(1.f, sh - top - 102.f * dpi);
-+        gap = std::min(8.f, width * .035f);
-+        columnWidth = (width - 3.f * gap) * .25f;
-+        panelX = left + width + std::min(12.f, sw * .025f);
-+        panelWidth = std::max(0.f, sw - panelX - margin);
++    if(this->showsLazer()) {
++        this->drawLazer();
++        return;
 +    }
 +
-+    float columnX(int column) const { return left + column * (columnWidth + gap); }
-+};
-+}  // namespace
-+
- void ModSelector::draw() {
-     if(!this->bVisible && !this->bScheduledHide) return;
+     const float experimentalModsAnimationTranslation =
+         -(this->experimentalContainer->getSize().x + 2.0f) * (1.0f - this->fExperimentalAnimation);
  
-@@ -525,8 +739,29 @@ void ModSelector::draw() {
- 
-     // outside of play mode the base screen stays visible beneath us, so dim it osu-style
-     if(!this->isInCompactMode()) {
--        g->setColor(Color(backgroundColor).setA(backgroundColor.Af() * this->fAnimation));
--        g->fillRect(0, 0, osu->getVirtScreenWidth(), osu->getVirtScreenHeight());
-+        if(ThemeManager::isLazer()) {
-+            const float sw = (float)osu->getVirtScreenWidth();
-+            const float sh = (float)osu->getVirtScreenHeight();
-+            Lazer::ModSelectStyle::drawOverlayBackdrop(sw, sh, this->fAnimation);
-+            Lazer::ModSelectStyle::drawHeader(engine->getDefaultFont(), sw, osu->getScoreMultiplier(),
-+                                              this->fAnimation);
-+
-+            const bool gridOnly = this->showsGridOnly();
-+            const ModGridLayout grid(sw, sh, Osu::getUIScale(), gridOnly);
-+            for(int c = 0; c < 4; ++c) {
-+                Lazer::ModSelectStyle::drawCategoryColumnBackdrop(engine->getDefaultFont(), c, grid.columnX(c),
-+                                                                  grid.top, grid.columnWidth, grid.height, this->fAnimation);
-+            }
-+            if(gridOnly) {
-+                UIScreen::draw();
-+                return;
-+            }
-+            Lazer::ModSelectStyle::drawCustomisationPanel(engine->getDefaultFont(), grid.panelX, grid.top,
-+                                                          grid.panelWidth, grid.height, this->fAnimation);
-+        } else {
-+            g->setColor(Color(backgroundColor).setA(backgroundColor.Af() * this->fAnimation));
-+            g->fillRect(0, 0, osu->getVirtScreenWidth(), osu->getVirtScreenHeight());
-+        }
+@@ -651,21 +774,91 @@ void ModSelector::draw() {
      }
  
-     if(this->showsGridOnly()) {
-@@ -756,9 +991,9 @@ void ModSelector::updateInput(CBaseUIEventCtx &c) {
+     // draw experimental mods
++    this->drawExperimentalPanel();
++}
++
++void ModSelector::drawExperimentalPanel() {
++    if(this->showsGridOnly()) return;
++
++    const int margin = 10;
++    const auto &expCont = this->experimentalContainer;
++    const McRect expContRect = expCont->getRect();
++
++    if(this->bLazerLayout) {
++        // a slate panel which slides in from the left
++        const f32 u = this->lazerView->getLayout().unit, pad = 6.f * u;
++        const f32 x = expContRect.getX() - pad, y = expContRect.getY() - pad;
++        const f32 w = expContRect.getWidth() + 2.f * pad, h = expContRect.getHeight() + 2.f * pad;
++        g->pushTransform();
++        g->translate(-(x + w + pad) * (1.f - this->fExperimentalAnimation), 0);
++        const Lazer::Draw::Painter p{1.f};
++        p.shadow(x, y + 3.f * u, w, h, 14.f * u);
++        p.box(x, y, w, h, 14.f * u, rgb(0x283034));
++        expCont->draw();
++        g->popTransform();
++        return;
++    }
++
++    g->pushTransform();
++    {
++        g->translate(-(expCont->getSize().x + 2.0f) * (1.0f - this->fExperimentalAnimation), 0);
++        g->setColor(rgba(0x000000, 0xcc));
++        g->fillRect(expContRect.getPos().x - margin,                                      //
++                    expContRect.getPos().y - margin,                                      //
++                    expContRect.getSize().x + 2 * margin * this->fExperimentalAnimation,  //
++                    expContRect.getSize().y + 2 * margin);                                //
++        expCont->draw();
++    }
++    g->popTransform();
++}
++
++bool ModSelector::showsLazer() const { return ThemeManager::isLazer() && !this->isInCompactMode(); }
++
++void ModSelector::drawLazer() {
++    const f32 anim = this->fAnimation;
++    const f32 slide = (1.f - anim) * this->lazerView->getLayout().width * .5f;
++
++    this->lazerView->refresh();
++    this->lazerView->drawBackdrop(anim, osu->getMapInterface()->getBeatmap());
++
++    // the rows come from the left
++    g->pushTransform();
++    {
++        g->translate(-slide, 0);
++        this->lazerView->drawRows();
++        this->lazerView->drawStats();
++        for(auto *button : this->modButtons) {
++            button->draw();
++        }
++    }
++    g->popTransform();
++
++    // and the panel from the right
+     if(!this->showsGridOnly()) {
+-        const auto &expCont = this->experimentalContainer;
+-        const McRect expContRect = expCont->getRect();
+         g->pushTransform();
+         {
+-            g->translate(experimentalModsAnimationTranslation, 0);
+-            g->setColor(backgroundColor);
+-            g->fillRect(expContRect.getPos().x - margin,                                      //
+-                        expContRect.getPos().y - margin,                                      //
+-                        expContRect.getSize().x + 2 * margin * this->fExperimentalAnimation,  //
+-                        expContRect.getSize().y + 2 * margin);                                //
+-            expCont->draw();
++            g->translate(slide, 0);
++            this->lazerView->drawSlab();
+         }
+         g->popTransform();
+     }
++
++    this->nonSubmittableWarning->draw();
++    this->lazerView->drawFooter(anim, this->isExperimentalModEnabled(), this->scoreMultiplierLabel->getText(),
++                                this->scoreMultiplierLabel->getTextColor());
++    this->drawExperimentalPanel();
++}
++
++void ModSelector::setExperimentalOpen(bool open) {
++    if(open == this->bExperimentalVisible) return;
++    this->bExperimentalVisible = open;
++    this->experimentalAwaySince = -1.0;
++    this->fExperimentalAnimation.set(open ? 1.0f : 0.0f, 0.11f, open ? anim::QuadOut : anim::QuadIn);
++}
++
++void ModSelector::toggleExperimental() {
++    soundEngine->play(this->bExperimentalVisible ? osu->getSkin()->s_check_off : osu->getSkin()->s_check_on);
++    this->setExperimentalOpen(!this->bExperimentalVisible);
+ }
+ 
+ void ModSelector::tick() {
+@@ -683,6 +876,9 @@ void ModSelector::tick() {
+     // (the manual containers aren't in vElements, which UIScreen::tick() only ticks while we're visible as well)
+     this->experimentalContainer->tick();
+     this->overrideSliderContainer->tick();
++    this->lazerView->tick();
++    // (the theme can change while we're open)
++    if(this->showsLazer() != this->bLazerLayout) this->updateLayout();
+ 
+     this->nonSubmittableWarning->setVisible(BanchoState::can_submit_scores() &&
+                                             !BanchoState::are_settings_submittable());
+@@ -729,6 +925,8 @@ void ModSelector::tick() {
+ 
+ void ModSelector::updateInput(CBaseUIEventCtx &c) {
+     if(!this->bVisible) return;
++    // the rows and the panel are still sliding in: nothing can be clicked before it's there
++    if(this->showsLazer() && this->fAnimation < 1.f) return;
+ 
+     // update experimental mods, they take focus precedence over everything else
+     if(this->bExperimentalVisible) {
+@@ -737,6 +935,22 @@ void ModSelector::updateInput(CBaseUIEventCtx &c) {
+ 
+     UIScreen::updateInput(c);
+ 
++    const bool lazer = this->showsLazer();
++    if(lazer) {
++        this->lazerView->updateInput(c);
++
++        // the panel is closed by a click anywhere else
++        const bool down = mouse->isLeftDown();
++        if(down && !this->bLeftWasDown && this->bExperimentalVisible &&
++           !this->experimentalContainer->getRect().contains(mouse->getPos()) &&
++           !this->lazerView->getButton(Lazer::ModSelectView::FooterKind::EXPERIMENTAL)
++                ->getRect()
++                .contains(mouse->getPos())) {
++            this->setExperimentalOpen(false);
++        }
++        this->bLeftWasDown = down;
++    }
++
+     if(!this->showsGridOnly()) {
+         this->overrideSliderContainer->updateInput(c);
+ 
+@@ -756,9 +970,11 @@ void ModSelector::updateInput(CBaseUIEventCtx &c) {
              }
          }
  
 -        // handle experimental mods visibility
 -        const bool experimentalModEnabled = this->isExperimentalModEnabled();
--
++        if(lazer) return;  // (the footer's button opens the experimental mods there)
+ 
 +        // handle experimental mods visibility: slide away after the mouse has been
 +        // outside the panel for a few seconds (hover the left edge to reopen),
 +        // even if an experimental mod is on. the delay stops hide/reopen flicker.
          McRect experimentalTrigger = McRect(
              0, 0,
              this->bExperimentalVisible ? this->experimentalContainer->getSize().x : osu->getVirtScreenWidth() * 0.05f,
-@@ -768,10 +1003,18 @@ void ModSelector::updateInput(CBaseUIEventCtx &c) {
+@@ -768,10 +984,18 @@ void ModSelector::updateInput(CBaseUIEventCtx &c) {
                  this->bExperimentalVisible = true;
                  this->fExperimentalAnimation.set(1.0f, (1.0f - this->fExperimentalAnimation) * 0.11f, anim::QuadOut);
              }
@@ -5906,16 +6006,20 @@ index 03715cb..08da72f 100644
          }
      }
  }
-@@ -780,7 +1023,7 @@ void ModSelector::onKeyDown(KeyboardEvent &key) {
+@@ -780,7 +1004,11 @@ void ModSelector::onKeyDown(KeyboardEvent &key) {
      UIScreen::onKeyDown(key);  // only used for options menu
      if(!this->bVisible || key.isConsumed()) return;
  
 -    this->overrideSliderContainer->onKeyDown(key);
-+    if(!this->showsGridOnly()) this->overrideSliderContainer->onKeyDown(key);
++    if(!this->showsGridOnly()) {
++        this->overrideSliderContainer->onKeyDown(key);
++        // (the hovered stat box or the ring, in the lazer theme)
++        if(this->bLazerLayout && !key.isConsumed()) this->lazerView->onKeyDown(key);
++    }
      if(key.isConsumed()) return;
  
      const SCANCODE scanCode = key.getScanCode();
-@@ -824,26 +1067,19 @@ CBaseUIContainer *ModSelector::setVisible(bool visible) {
+@@ -824,26 +1052,20 @@ CBaseUIContainer *ModSelector::setVisible(bool visible) {
  
          this->updateButtons(true);          // force state update without firing callbacks
          this->updateExperimentalButtons();  // force state update without firing callbacks
@@ -5924,6 +6028,7 @@ index 03715cb..08da72f 100644
          this->updateOverrideSliderLabels();
 +        this->updateLayout();
 +        this->refreshSpeedPresets();
++        this->lazerView->onOpen();
  
          this->fAnimation = 0.0f;
          this->fAnimation.set(1.0f, 0.1f, anim::QuadOut);
@@ -5949,7 +6054,7 @@ index 03715cb..08da72f 100644
      } else if(!visible && this->bVisible) {
          this->bScheduledHide = this->isInCompactMode();
  
-@@ -853,6 +1089,7 @@ CBaseUIContainer *ModSelector::setVisible(bool visible) {
+@@ -853,6 +1075,7 @@ CBaseUIContainer *ModSelector::setVisible(bool visible) {
          this->updateOverrideSliderLabels();
  
          this->bExperimentalVisible = false;
@@ -5957,118 +6062,158 @@ index 03715cb..08da72f 100644
          this->fExperimentalAnimation.set(0.0f, 0.06f, anim::QuadIn);
      }
  
-@@ -906,6 +1143,91 @@ void ModSelector::updateLayout() {
+@@ -882,6 +1105,10 @@ bool ModSelector::isMouseInside() {
+            (                                                                                                     //
+                this->experimentalContainer->isMouseInside()                                                      //
+                ||                                                                                                //
++               (this->bLazerLayout &&                                                                            //
++                Mc::ranges::contains(this->lazerView->getElements(), true,                                       //
++                                     [](const auto &elem) -> bool { return elem->isMouseInside(); }))            //
++               ||                                                                                                //
+                Mc::ranges::contains(this->vElements, true,                                                       //
+                                     [](const auto &elem) -> bool { return elem->isMouseInside(); })              //
+                ||                                                                                                //
+@@ -904,7 +1131,23 @@ void ModSelector::updateLayout() {
+     const float dpiScale = Osu::getUIScale();
+     const float uiScale = Osu::getRawUIScale();
  
-     if(!this->isInCompactMode())  // normal layout
+-    if(!this->isInCompactMode())  // normal layout
++    this->bLazerLayout = this->showsLazer();
++    this->lazerView->setVisible(this->bLazerLayout);
++    if(!this->bLazerLayout) {
++        for(auto *button : this->modButtons) {
++            button->clearHexLook();
++        }
++    }
++
++    for(const auto &ovsl : this->overrideSliders) {
++        for(CBaseUIElement *element : std::array<CBaseUIElement *, 4>{ovsl.lock, ovsl.desc, ovsl.slider, ovsl.label}) {
++            if(element != nullptr) element->setVisible(!this->bLazerLayout);
++        }
++    }
++
++    if(this->bLazerLayout) {
++        this->updateLazerLayout();
++    } else if(!this->isInCompactMode())  // normal layout
      {
-+        if(ThemeManager::isLazer()) {
-+            const float sw = (float)osu->getVirtScreenWidth();
-+            const float sh = (float)osu->getVirtScreenHeight();
-+            const ModGridLayout grid(sw, sh, dpiScale, this->showsGridOnly());
-+            const float colTop = grid.top;
-+            const float gridW = grid.width;
-+            const float panelX = grid.panelX;
-+            const float panelW = grid.panelWidth;
-+
-+            // Keep legacy button bindings while stacking each category vertically.
-+            const vec2 base = osu->getSkin()->i_modselect_ez.getSizeBase();
-+            const float header = 40.f;
-+            const float step = std::min(118.f * dpiScale, std::max(1.f, grid.height - header) / GRID_WIDTH);
-+            const float scale = std::min({uiScale, grid.columnWidth * .72f / std::max(1.f, base.x),
-+                                          step * .72f / std::max(1.f, base.y)});
-+            const vec2 size = base * scale;
-+            for(int y = 0; y < GRID_HEIGHT; ++y) {
-+                for(int x = 0; x < GRID_WIDTH; ++x) {
-+                    auto *button = this->getGridButton({x, y});
-+                    if(!button) continue;
-+                    const bool conversion = button == this->getGridButton(SV2_POS);
-+                    const int column = conversion ? 3 : y;
-+                    const int row = conversion ? 0 : x;
-+                    button->setPos(grid.columnX(column) + (grid.columnWidth - size.x) * .5f,
-+                                   grid.top + header + (row + .5f) * step - size.y * .5f);
-+                    button->setBaseScale(scale, scale);
-+                    button->setSize(size);
-+                }
-+            }
-+
-+            // Override sliders neatly stacked inside right-side ModCustomisationPanel
-+            const float padX = std::min(16.0f * dpiScale, panelW * .10f);
-+            const float sliderW = std::max(1.0f, panelW - padX * 2.0f);
-+            const float sliderH = 22.0f * dpiScale;
-+            const float rowStep = 64.0f * dpiScale;
-+            float curY = colTop + 46.0f * dpiScale;
-+
-+            for(const auto &ovsl : this->overrideSliders) {
-+                ovsl.desc->setSizeToContent(4 * dpiScale, 0);
-+                ovsl.desc->setSizeY(20.0f * dpiScale);
-+                float descX = panelX + padX;
-+                if(ovsl.lock != nullptr) {
-+                    ovsl.lock->setSizeY(20.0f * dpiScale);
-+                    ovsl.lock->setPos(panelX + padX, curY);
-+                    descX += ovsl.lock->getSize().x + 6.0f * dpiScale;
-+                }
-+                ovsl.desc->setPos(descX, curY);
-+
-+                ovsl.label->setSizeToContent(0, 0);
-+                ovsl.label->setSizeY(20.0f * dpiScale);
-+                ovsl.label->setPos(panelX + panelW - padX - ovsl.label->getSize().x, curY);
-+
-+                ovsl.slider->setBlockSize(16 * dpiScale, 16 * dpiScale);
-+                ovsl.slider->setPos(panelX + padX, curY + 24.0f * dpiScale);
-+                ovsl.slider->setSize(sliderW, sliderH);
-+                ovsl.slider->setLineOutlineSize((int)std::round(1.f * dpiScale));
-+
-+                curY += rowStep;
-+            }
-+            this->speedPresetsLayoutVisible = !this->showsGridOnly();
-+            this->speedPresetsOrigin = vec2{panelX + padX, curY + 4.f * dpiScale};
-+            this->speedPresetsWidth = sliderW;
-+            this->speedPresetsMaxY = colTop + grid.height - 14.f * dpiScale;
-+            this->updateSpeedPresetsLayout();
-+
-+            // Action buttons side by side cleanly at bottom of left column
-+            const float actGap = std::min(12.0f * dpiScale, gridW * .05f);
-+            const float actH = 40.0f * dpiScale;
-+            const float actY = sh - actH - 22.0f * dpiScale;
-+            const float actCount = static_cast<float>(std::max<size_t>(1, this->actionButtons.size()));
-+            const float actW = std::min(220.0f * dpiScale, (gridW - actGap * (actCount - 1.0f)) / actCount);
-+            const float actTotalW = actW * actCount + actGap * (actCount - 1.0f);
-+            float actX = grid.left + (gridW - actTotalW) * 0.5f;
-+            for(auto *actbtn : this->actionButtons) {
-+                actbtn->setVisible(true);
-+                actbtn->setPos(actX, actY);
-+                actbtn->onResized();
-+                actbtn->setSize(actW, actH);
-+                actX += actW + actGap;
-+            }
-+
-+            this->scoreMultiplierLabel->setVisible(false);
-+            this->nonSubmittableWarning->setSizeToContent()->setSize(vec2(gridW, 20 * uiScale));
-+            this->nonSubmittableWarning->setPos(grid.left, actY - 26.0f * dpiScale);
-+        } else {
          vec2 center = osu->getVirtScreenSize() / 2.0f;
          vec2 size = osu->getSkin()->i_modselect_ez.getSizeBase() * uiScale;
-         vec2 offset = vec2(size.x * 1.0f, size.y * 0.33f);
-@@ -1016,6 +1338,9 @@ void ModSelector::updateLayout() {
-             this->scoreMultiplierLabel->setPos(
-                 0, (this->nonSubmittableWarning->getPos().y + this->nonSubmittableWarning->getSize().y) + 20 * uiScale);
-         }
-+        this->speedPresetsLayoutVisible = false;
-+        this->updateSpeedPresetsLayout();
-+        }
-     } else  // compact in-beatmap mode
-     {
-         // mod grid buttons
-@@ -1077,6 +1402,8 @@ void ModSelector::updateLayout() {
+@@ -1085,8 +1328,66 @@ void ModSelector::updateLayout() {
+     add_text_outlines(this->getAllChildren());
+ }
  
-         // score multiplier info label
-         this->scoreMultiplierLabel->setVisible(false);
-+        this->speedPresetsLayoutVisible = false;
-+        this->updateSpeedPresetsLayout();
++void ModSelector::updateLazerLayout() {
++    namespace M = Lazer::ModSelectMath;
++    const bool gridOnly = this->showsGridOnly();
++    const M::Layout l = M::computeLayout((float)osu->getVirtScreenWidth(), (float)osu->getVirtScreenHeight(),
++                                         Osu::getRawUIScale(), gridOnly);
++    const float u = l.unit;
++    this->lazerView->layout(l);
++
++    constexpr std::array<Color, GRID_HEIGHT> ROW_COLOURS{Lazer::Draw::LIME1, Lazer::Draw::RED1, Lazer::Draw::BLUE1};
++    for(int x = 0; x < GRID_WIDTH; ++x) {
++        for(int y = 0; y < GRID_HEIGHT; ++y) {
++            auto *button = this->getGridButton({x, y});
++            const bool conversion = button == this->modButtonSV2;
++            button->setHexLook(M::modCell(l, y, x), u, conversion ? rgb(0xa98cff) : ROW_COLOURS[y]);
++        }
++    }
++
++    for(auto *actionButton : this->actionButtons) {
++        actionButton->setVisible(false);
++    }
++    this->scoreMultiplierLabel->setVisible(false);
++    this->nonSubmittableWarning->setSizeToContent()->setSize(vec2(l.width, 20 * u));
++    this->nonSubmittableWarning->setPos(0.f, l.done.getY() - 24.f * u);
++}
++
+ void ModSelector::updateExperimentalLayout() {
+     const float dpiScale = Osu::getUIScale();
++    auto &expCont = this->experimentalContainer;
++
++    const f32 u = this->bLazerLayout ? this->lazerView->getLayout().unit : 0.f;
++    expCont->setScrollbarColor(this->bLazerLayout ? rgba(0xa98cff, 0x80) : rgba(0xffffff, 0xaa));
++    expCont->setScrollbarSizeMultiplier(this->bLazerLayout ? .6f : 1.f);
++    for(const auto &experimentalMod : this->experimentalMods) {
++        if(auto *checkbox = dynamic_cast<UICheckbox *>(experimentalMod.element)) {
++            checkbox->setLazerLook(u);
++        } else if(auto *title = dynamic_cast<ExperimentalTitle *>(experimentalMod.element)) {
++            title->lazerUnit = u;
++        }
++    }
++
++    if(this->bLazerLayout) {
++        // one mod per row in a panel between the toolbar and the footer
++        const f32 pad = 6.f * u, width = 310.f * u;
++        const f32 top = Lazer::ModSelectMath::TOOLBAR_HEIGHT + 12.f * u;
++        const f32 height = this->lazerView->getLayout().done.getY() - 14.f * u - top;
++
++        f32 y = pad;
++        for(const auto &experimentalMod : this->experimentalMods) {
++            CBaseUIElement *e = experimentalMod.element;
++            const bool title = experimentalMod.cvar == nullptr;
++            e->setRelPos(pad, y);
++            e->setSize(width - 2.f * pad - 8.f * u, (title ? 40.f : 36.f) * u);  // (beside the scrollbar)
++            y += e->getSize().y + 4.f * u;
++        }
++
++        expCont->setSize(width, height)->setPos(18.f * u, top);
++        expCont->setScrollSizeToContent(pad)->container.update_pos();
++        expCont->setVisible(!this->showsGridOnly());
++        return;
++    }
+ 
+     // experimental mods
+     int yCounter = 5 * dpiScale;
+@@ -1094,8 +1395,8 @@ void ModSelector::updateExperimentalLayout() {
+     int experimentalOffsetY = 6 * dpiScale;
+     for(int i = 0; i < this->experimentalMods.size(); i++) {
+         CBaseUIElement *e = this->experimentalMods[i].element;
+-        e->setRelPosY(yCounter);
+-        e->setSizeY(e->getRelSize().y * dpiScale);
++        e->setRelPos(0, yCounter);
++        e->setSizeY((this->experimentalMods[i].cvar != nullptr ? 35 : 25) * dpiScale);
+ 
+         // custom
+         if(auto *checkboxPointer = dynamic_cast<CBaseUICheckbox *>(e)) {
+@@ -1113,9 +1414,12 @@ void ModSelector::updateExperimentalLayout() {
+         if(i == 0) yCounter += 8 * dpiScale;
      }
  
-     this->updateExperimentalLayout();
-@@ -1282,6 +1609,7 @@ void ModSelector::resetMods() {
++    const float top = -1.f;
++    const float height = osu->getVirtScreenHeight() + 1.f;
++
+     // laziness
+-    if(osu->getVirtScreenHeight() > yCounter)
+-        yCounter = 5 * dpiScale + osu->getVirtScreenHeight() / 2.0f - yCounter / 2.0f;
++    if(height > yCounter)
++        yCounter = 5 * dpiScale + height / 2.0f - yCounter / 2.0f;
+     else
+         yCounter = 5 * dpiScale;
+ 
+@@ -1130,10 +1434,9 @@ void ModSelector::updateExperimentalLayout() {
+         if(i == 0) yCounter += 8 * dpiScale;
+     }
+ 
+-    auto &expCont = this->experimentalContainer;
+     expCont
+-        ->setSizeX(experimentalMaxWidth + 25 * dpiScale /*, yCounter*/)  //
+-        ->setPosY(-1);                                                   //
++        ->setSize(experimentalMaxWidth + 25 * dpiScale, height)  //
++        ->setPos(-1.f, top);                                     //
+     expCont
+         ->setScrollSizeToContent(1 * dpiScale)  //
+         ->container.update_pos();               //
+@@ -1201,7 +1504,7 @@ UIButton *ModSelector::addActionButton(const std::string &text) {
+ }
+ 
+ CBaseUILabel *ModSelector::addExperimentalLabel(const std::string &text) {
+-    auto *label = new CBaseUILabel(0, 0, 0, 25, text, text);
++    auto *label = new ExperimentalTitle(text);
+     label->setFont(osu->getSubTitleFont());
+     label->setWidthToContent(0);
+     label->setDrawBackground(false);
+@@ -1282,6 +1585,7 @@ void ModSelector::resetMods() {
              if(cvar != nullptr) cvar->setValue(0.0f);
          }
      }
@@ -6076,7 +6221,7 @@ index 03715cb..08da72f 100644
  }
  
  LegacyFlags ModSelector::getModFlags() const {
-@@ -1343,6 +1671,7 @@ void ModSelector::useCurrentMods() {
+@@ -1343,6 +1647,7 @@ void ModSelector::useCurrentMods() {
      this->updateScoreMultiplierLabelText();
      this->updateOverrideSliderLabels();
      this->updateExperimentalButtons();
@@ -6084,43 +6229,146 @@ index 03715cb..08da72f 100644
  }
  
  void ModSelector::close(bool force) {
-@@ -1401,6 +1730,7 @@ void ModSelector::onOverrideSliderChange(CBaseUISlider *slider) {
+@@ -1391,18 +1696,117 @@ void ModSelector::onOverrideSliderChange(CBaseUISlider *slider) {
+         }
+     }
  
-     // (once the player lets go of it)
-     if(!slider->isBusy()) ui->getRoomScreen()->onModsChanged();
++    // (the room hears once the player lets go of it)
++    this->commitOverride(overrideSlider, sliderValue, !slider->isBusy());
++}
++
++void ModSelector::commitOverride(const OVERRIDE_SLIDER &s, f32 value, bool notify) {
+     // update convar with final value (e.g. cv::ar_override, etc.)
+-    overrideSlider.cvar->setValue(sliderValue);
++    s.cvar->setValue(value);
+ 
+     // HACKHACK: since updateOverrideSliderLabels depends on mods currently applied to beatmap, we need to apply them from cvars here
+     osu->updateMods();
+ 
+     this->updateOverrideSliderLabels();
+ 
+-    // (once the player lets go of it)
+-    if(!slider->isBusy()) ui->getRoomScreen()->onModsChanged();
++    if(notify) ui->getRoomScreen()->onModsChanged();
 +    this->refreshSpeedPresets();
++}
++
++const ModSelector::OVERRIDE_SLIDER &ModSelector::overrideOf(Lazer::Stat stat) const {
++    // (they are added in the order CS, AR, OD, HP, speed)
++    return this->overrideSliders[static_cast<size_t>(stat) - static_cast<size_t>(Lazer::Stat::CS)];
++}
++
++Lazer::ModSelectValues ModSelector::getLazerValues() const {
++    Lazer::ModSelectValues v{};
++    const auto *mapIface = osu->getMapInterface();
++    const DatabaseBeatmap *map = mapIface->getBeatmap();
++    const f32 multiplier = std::max(.01f, mapIface->getSpeedMultiplier());
++    const f32 speedOverride = cv::speed_override.getFloat();
++
++    v.hasMap = map != nullptr;
++    v.speed = speedOverride >= 0.f ? speedOverride : 1.f;
++    v.speedEnabled = this->speedSlider->isEnabled();
++    if(!cv::avoid_flashes.getBool()) {
++        if(const std::optional<f64> beat = MainMenu::getPlayingBeat()) {
++            v.beatPhase = static_cast<f32>(*beat - std::floor(*beat));
++        }
++    }
++    if(map != nullptr) {
++        v.bpm = static_cast<i32>(map->getMostCommonBPM() * multiplier);
++        v.lengthSeconds = static_cast<i32>(std::lround(map->getLengthMS() / multiplier / 1000.f));
++    }
++
++    const std::array<f32, 4> shown{mapIface->getCS(), mapIface->getApproachRateForSpeedMultiplier(),
++                                   mapIface->getOverallDifficultyForSpeedMultiplier(), mapIface->getHP()};
++    for(size_t i = 0; i < shown.size(); ++i) {
++        const OVERRIDE_SLIDER &s = this->overrideSliders[i];
++        const f32 value = s.cvar->getFloat();
++        v.difficulty[i] = {.shown = shown[i],
++                           .overridden = value >= 0.f,
++                           .fine = value >= 0.f && std::abs(value * 10.f - std::round(value * 10.f)) > .01f,
++                           .enabled = s.slider->isEnabled(),
++                           .locked = s.lockCvar != nullptr && s.lockCvar->getBool()};
++    }
++    return v;
++}
++
++f32 ModSelector::getOverrideStart(Lazer::Stat stat) const {
++    const f32 value = this->overrideOf(stat).cvar->getFloat();
++    if(value >= 0.f) return value;
++
++    const auto *mapIface = osu->getMapInterface();
++    switch(stat) {
++        case Lazer::Stat::CS:
++            return mapIface->getCS();
++        case Lazer::Stat::AR:
++            return mapIface->getRawAR();
++        case Lazer::Stat::OD:
++            return mapIface->getRawOD();
++        default:
++            return mapIface->getHP();
++    }
++}
++
++void ModSelector::setOverride(Lazer::Stat stat, f32 value) {
++    const OVERRIDE_SLIDER &s = this->overrideOf(stat);
++    if(!s.slider->isEnabled()) return;
++    // (the hidden slider follows: the lock and the other layouts read it. '+ 1' is its turn-off area)
++    s.slider->setValue(value + 1.f, false, false);
++    this->commitOverride(s, value, false);
++}
++
++bool ModSelector::clearOverride(Lazer::Stat stat) {
++    const OVERRIDE_SLIDER &s = this->overrideOf(stat);
++    const bool locked = s.lockCvar != nullptr && s.lockCvar->getBool();
++    if(!s.slider->isEnabled() || (s.cvar->getFloat() < 0.f && !locked)) return false;
++
++    if(s.lock != nullptr) s.lock->setChecked(false, false);
++    if(s.lockCvar != nullptr) s.lockCvar->setValue(false);
++    s.slider->setValue(s.slider->getMin(), false, false);
++    this->commitOverride(s, -1.f, false);
++    return true;
  }
  
++void ModSelector::toggleLock(Lazer::Stat stat) {
++    const OVERRIDE_SLIDER &s = this->overrideOf(stat);
++    if(s.lock == nullptr || !s.lock->isEnabled()) return;
++    const f32 value = s.cvar->getFloat();
++    s.slider->setValue(value >= 0.f ? value + 1.f : s.slider->getMin(), false, false);
++    s.lock->click();
++}
++
++void ModSelector::setSpeed(f32 speed) {
++    const OVERRIDE_SLIDER &s = this->overrideSliders[static_cast<size_t>(OvrSliderType::SPEED)];
++    if(!s.slider->isEnabled()) return;
++    const f32 value = SpeedPresets::speedOverrideForPreset(speed);
++    s.slider->setValue(value < 0.f ? s.slider->getMin() : value + 1.f, false, false);
++    this->commitOverride(s, value, false);
++}
++
++void ModSelector::finishChange() { ui->getRoomScreen()->onModsChanged(); }
++
  void ModSelector::onOverrideSliderLockChange(CBaseUICheckbox *checkbox) {
-@@ -1459,6 +1789,14 @@ void ModSelector::updateOverrideSliderLabels() {
-         // update label text
-         overrideSlider.label->setText(this->getOverrideSliderLabelText(overrideSlider, convarValue >= 0.0f));
-         overrideSlider.label->setWidthToContent(0);
-+        if(ThemeManager::isLazer() && !this->isInCompactMode() && overrideSlider.slider != nullptr) {
-+            const float rightEdge = overrideSlider.slider->getPos().x + overrideSlider.slider->getSize().x;
-+            const float minX = overrideSlider.desc != nullptr
-+                                   ? (overrideSlider.desc->getPos().x + overrideSlider.desc->getSize().x +
-+                                      6.0f * Osu::getUIScale())
-+                                   : overrideSlider.slider->getPos().x;
-+            overrideSlider.label->setPosX(std::max(minX, rightEdge - overrideSlider.label->getSize().x));
-+        }
+     const auto *mapIface = osu->getMapInterface();
  
-         // update lock checkbox
-         if(overrideSlider.lock != nullptr && overrideSlider.lockCvar != nullptr &&
-@@ -1581,3 +1919,121 @@ void ModSelector::onResolutionChange(vec2 newResolution) {
+@@ -1570,7 +1974,6 @@ void ModSelector::onCheckboxChange(CBaseUICheckbox *checkbox) {
+ void ModSelector::onResolutionChange(vec2 newResolution) {
+     this->setSize(newResolution);
+     this->overrideSliderContainer->setSize(newResolution);
+-    this->experimentalContainer->setSizeY(newResolution.y + 1);
+ 
+     this->updateLayout();
+ }
+@@ -1579,5 +1982,37 @@ void ModSelector::onResolutionChange(vec2 newResolution) {
+     this->allChildren.assign(this->vElements.begin(), this->vElements.end());
+     this->allChildren.push_back(this->overrideSliderContainer.get());
      this->allChildren.push_back(this->experimentalContainer.get());
++    this->allChildren.push_back(this->lazerView.get());
      return this->allChildren;
  }
 +
-+void ModSelector::applySpeedPreset(float value) {
-+    if(this->speedSlider == nullptr || !this->speedSlider->isEnabled()) return;
-+    const float curOverride = cv::speed_override.getFloat();
-+    const float target = SpeedPresets::isActive(value, curOverride) ? -1.0f : SpeedPresets::speedOverrideForPreset(value);
-+    cv::speed_override.setValue(target);
-+    osu->updateMods();
-+    this->updateOverrideSliderLabels();
-+    ui->getRoomScreen()->onModsChanged();
-+    this->refreshSpeedPresets();
++void ModSelector::applySpeedPreset(f32 value) {
++    this->setSpeed(SpeedPresets::isActive(value, cv::speed_override.getFloat()) ? 1.f : value);
++    this->finishChange();
 +}
 +
 +void ModSelector::saveCurrentSpeedPreset() {
@@ -6134,7 +6382,7 @@ index 03715cb..08da72f 100644
 +    }
 +}
 +
-+void ModSelector::removeSpeedPreset(float value) {
++void ModSelector::removeSpeedPreset(f32 value) {
 +    if(this->speedSlider == nullptr || !this->speedSlider->isEnabled()) return;
 +    const std::string raw = cv::speed_presets.getString();
 +    auto presets = SpeedPresets::parsePresets(raw);
@@ -6146,102 +6394,36 @@ index 03715cb..08da72f 100644
 +
 +void ModSelector::refreshSpeedPresets() {
 +    const std::string raw = cv::speed_presets.getString();
-+    const auto presets = SpeedPresets::parsePresets(raw);
-+    const float curOverride = cv::speed_override.getFloat();
-+    const float curEffective = SpeedPresets::effectiveSpeed(curOverride);
-+    const bool speedEnabled = (this->speedSlider != nullptr && this->speedSlider->isEnabled());
-+
-+    for(size_t i = 0; i < SpeedPresets::MAX_PRESETS; ++i) {
-+        auto *chip = dynamic_cast<SpeedPresetChip *>(this->speedPresetButtons[i]);
-+        if(chip == nullptr) continue;
-+        if(i < presets.size()) {
-+            chip->hasPreset = true;
-+            chip->presetValue = presets[i];
-+            chip->setText(SpeedPresets::formatPreset(presets[i]));
-+            chip->isActiveChip = SpeedPresets::isActive(presets[i], curOverride);
-+            chip->setEnabled(speedEnabled);
-+            chip->tooltipLines = {"Left-click: apply (click again to reset)", "Right-click: remove"};
-+            chip->setVisible(true);
-+        } else {
-+            chip->hasPreset = false;
-+            chip->setVisible(false);
-+        }
-+    }
-+
-+    if(auto *saveBtn = dynamic_cast<SpeedPresetChip *>(this->saveSpeedPresetButton)) {
-+        const bool alreadySaved = SpeedPresets::containsPreset(presets, curEffective);
-+        const bool atCap = presets.size() >= SpeedPresets::MAX_PRESETS;
-+        saveBtn->hasPreset = true;
-+        saveBtn->setText(atCap ? "+ Max" : fmt::format("+ {}", SpeedPresets::formatPreset(curEffective)));
-+        saveBtn->setEnabled(speedEnabled && !alreadySaved && !atCap);
-+        saveBtn->tooltipLines = {atCap ? "Maximum 12 speed presets reached"
-+                                    : (alreadySaved ? "Current speed is already saved"
-+                                                    : "Save current speed multiplier as preset")};
-+        saveBtn->setVisible(true);
-+    }
-+    this->updateSpeedPresetsLayout();
-+}
-+
-+void ModSelector::updateSpeedPresetsLayout() {
-+    if(!this->speedPresetsLayoutVisible || this->isInCompactMode() || this->showsGridOnly()) {
-+        if(this->speedPresetsLabel != nullptr) this->speedPresetsLabel->setVisible(false);
-+        for(auto *btn : this->speedPresetButtons) {
-+            if(btn != nullptr) btn->setVisible(false);
-+        }
-+        if(this->saveSpeedPresetButton != nullptr) this->saveSpeedPresetButton->setVisible(false);
-+        return;
-+    }
-+    const float dpiScale = Osu::getUIScale();
-+    if(this->speedPresetsLabel != nullptr) {
-+        this->speedPresetsLabel->setPos(this->speedPresetsOrigin);
-+        this->speedPresetsLabel->setSize(this->speedPresetsWidth, 20.f * dpiScale);
-+        this->speedPresetsLabel->setVisible(true);
-+    }
-+    float x = this->speedPresetsOrigin.x;
-+    float y = this->speedPresetsOrigin.y + 26.f * dpiScale;
-+    const float chipH = 28.f * dpiScale;
-+    const float gapX = 8.f * dpiScale;
-+    const float gapY = 8.f * dpiScale;
-+    const float padX = 12.f * dpiScale;
-+    const float minW = 54.f * dpiScale;
-+    McFont *font = engine->getDefaultFont();
-+    auto layoutChip = [&](CBaseUIButton *btn) {
-+        auto *chip = dynamic_cast<SpeedPresetChip *>(btn);
-+        if(chip == nullptr || !chip->hasPreset) {
-+            if(btn != nullptr) btn->setVisible(false);
-+            return;
-+        }
-+        const std::string text = std::string(btn->getText());
-+        const float chipW = std::max(minW, font->getStringWidth(text) + padX * 2.f);
-+        if(x > this->speedPresetsOrigin.x && x + chipW > this->speedPresetsOrigin.x + this->speedPresetsWidth) {
-+            x = this->speedPresetsOrigin.x;
-+            y += chipH + gapY;
-+        }
-+        if(y + chipH > this->speedPresetsMaxY) {
-+            btn->setVisible(false);
-+            return;
-+        }
-+        btn->setPos(x, y);
-+        btn->setSize(chipW, chipH);
-+        btn->setVisible(true);
-+        x += chipW + gapX;
-+    };
-+    for(auto *btn : this->speedPresetButtons) layoutChip(btn);
-+    layoutChip(this->saveSpeedPresetButton);
++    this->lazerView->setSpeedPresets(SpeedPresets::parsePresets(raw));
 +}
 diff --git a/src/App/Neomod/ModSelector.h b/src/App/Neomod/ModSelector.h
-index d35a64c..5def09a 100644
+index d35a64c..07ac13b 100644
 --- a/src/App/Neomod/ModSelector.h
 +++ b/src/App/Neomod/ModSelector.h
-@@ -3,6 +3,7 @@
+@@ -3,7 +3,9 @@
  #include "AnimationHandler.h"
  #include "noinclude.h"
  #include "ModFlags.h"
 +#include "SpeedPresets.h"
  #include "UIScreen.h"
++#include "Themes/Lazer/LazerModSelectControls.h"
  
  #include <array>
-@@ -54,6 +55,9 @@ class ModSelector final : public UIScreen {
+ #include <memory>
+@@ -23,8 +25,11 @@ class UIButton;
+ class UICheckbox;
+ 
+ class ConVar;
++namespace Lazer {
++class ModSelectView;
++}
+ 
+-class ModSelector final : public UIScreen {
++class ModSelector final : public UIScreen, private Lazer::ModSelectHost {
+     NOCOPY_NOMOVE(ModSelector)
+    public:
+     ModSelector();
+@@ -54,6 +59,9 @@ class ModSelector final : public UIScreen {
      bool isMouseInside() override;
  
      void updateButtons(bool initial = false);
@@ -6251,19 +6433,45 @@ index d35a64c..5def09a 100644
      void updateExperimentalButtons();
      void updateOverrideSliderLabels();
      void updateScoreMultiplierLabelText();
-@@ -98,6 +102,11 @@ class ModSelector final : public UIScreen {
+@@ -91,6 +99,17 @@ class ModSelector final : public UIScreen {
+                                             const std::string &labelText, ConVar *cvar, float min, float max,
+                                             const std::string &tooltipText = {}, ConVar *lockCvar = nullptr);
+     void onOverrideSliderChange(CBaseUISlider *slider);
++    // the value goes to the convar and everything which shows it; notify tells the room
++    void commitOverride(const OVERRIDE_SLIDER &s, f32 value, bool notify);
++
++    [[nodiscard]] const OVERRIDE_SLIDER &overrideOf(Lazer::Stat stat) const;
++    [[nodiscard]] Lazer::ModSelectValues getLazerValues() const override;
++    [[nodiscard]] f32 getOverrideStart(Lazer::Stat stat) const override;
++    void setOverride(Lazer::Stat stat, f32 value) override;
++    bool clearOverride(Lazer::Stat stat) override;
++    void toggleLock(Lazer::Stat stat) override;
++    void setSpeed(f32 speed) override;
++    void finishChange() override;
+     void onOverrideSliderLockChange(CBaseUICheckbox *checkbox);
+     std::string getOverrideSliderLabelText(const OVERRIDE_SLIDER &s, bool active) const;
+ 
+@@ -98,17 +117,35 @@ class ModSelector final : public UIScreen {
      UICheckbox *addExperimentalCheckbox(const std::string &text, const std::string &tooltipText,
                                          ConVar *cvar = nullptr);
      void onCheckboxChange(CBaseUICheckbox *checkbox);
 +    void refreshSpeedPresets();
-+    void updateSpeedPresetsLayout();
-+    void applySpeedPreset(float value);
-+    void saveCurrentSpeedPreset();
-+    void removeSpeedPreset(float value);
++    void applySpeedPreset(f32 value) override;
++    void saveCurrentSpeedPreset() override;
++    void removeSpeedPreset(f32 value) override;
  
      UIButton *addActionButton(const std::string &text);
  
-@@ -106,6 +115,8 @@ class ModSelector final : public UIScreen {
++    // the lazer theme's screen: its own look, except in the compact layout during play
++    [[nodiscard]] bool showsLazer() const;
++    void updateLazerLayout();
++    void drawLazer();
++    void drawExperimentalPanel();
++    void setExperimentalOpen(bool open);
++    void toggleExperimental();
++
+    private:
+     AnimFloat fAnimation;
      AnimFloat fExperimentalAnimation;
      bool bScheduledHide{false};
      bool bExperimentalVisible{false};
@@ -6271,20 +6479,15 @@ index d35a64c..5def09a 100644
 +    double experimentalAwaySince{-1.0};
      std::unique_ptr<CBaseUIContainer> overrideSliderContainer;
      std::unique_ptr<CBaseUIScrollView> experimentalContainer;
-     // vElements + the two manual containers above; rebuilt on each getAllChildren() call (not for per-frame use)
-@@ -169,4 +180,12 @@ class ModSelector final : public UIScreen {
-     CBaseUISlider *speedSlider{nullptr};
-     CBaseUICheckbox *ARLock;
-     CBaseUICheckbox *ODLock;
-+   private:
-+    CBaseUILabel *speedPresetsLabel{nullptr};
-+    std::array<CBaseUIButton *, SpeedPresets::MAX_PRESETS> speedPresetButtons{};
-+    CBaseUIButton *saveSpeedPresetButton{nullptr};
-+    vec2 speedPresetsOrigin{0.f, 0.f};
-+    float speedPresetsWidth{0.f};
-+    float speedPresetsMaxY{0.f};
-+    bool speedPresetsLayoutVisible{false};
- };
+-    // vElements + the two manual containers above; rebuilt on each getAllChildren() call (not for per-frame use)
++    std::unique_ptr<Lazer::ModSelectView> lazerView;
++    // whether the last layout was the lazer one
++    bool bLazerLayout{false};
++    bool bLeftWasDown{false};
++    // vElements + the manual containers above; rebuilt on each getAllChildren() call (not for per-frame use)
+     mutable std::vector<CBaseUIElement *> allChildren;
+ 
+     bool bWaitForCSChangeFinished{false};
 diff --git a/src/App/Neomod/MusicTrack.cpp b/src/App/Neomod/MusicTrack.cpp
 index 2e86cb0..72eb51a 100644
 --- a/src/App/Neomod/MusicTrack.cpp
@@ -7251,7 +7454,7 @@ index ff072b2..995bff5 100644
      OptionsElement *element = nullptr;
      if(const auto &it = this->uiToOptElemMap.find(slider); it != this->uiToOptElemMap.end() && (element = it->second)) {
 diff --git a/src/App/Neomod/Osu.cpp b/src/App/Neomod/Osu.cpp
-index daaef7a..d9dced5 100644
+index daaef7a..9c2c7a5 100644
 --- a/src/App/Neomod/Osu.cpp
 +++ b/src/App/Neomod/Osu.cpp
 @@ -1,7 +1,10 @@
@@ -7507,6 +7710,16 @@ index daaef7a..d9dced5 100644
  void Osu::onSkinChange(std::string_view newSkinName) {
      // (a skin applies its convars while it gets constructed, none of their callbacks get to start another load from
      // in there)
+@@ -1955,6 +2055,9 @@ void Osu::onSpeedChange(float speed) {
+     this->map_iface->setMusicSpeed(speed >= 0.01f ? speed : this->map_iface->getSpeedMultiplier());
+     this->updateAnimationSpeed();
+ 
++    // (a change from the console comes only through here: without this, BPM, length and difficulty stay at the old speed)
++    this->updateMods();
++
+     // Update mod menu UI
+     this->ui_memb->getModSelector()->useCurrentMods();
+ }
 diff --git a/src/App/Neomod/Osu.h b/src/App/Neomod/Osu.h
 index e9dc422..20b3382 100644
 --- a/src/App/Neomod/Osu.h
@@ -14891,11 +15104,254 @@ index eeb9d50..7ebb8aa 100644
 +    std::string server_override;
      bool load_requested;
  };
+diff --git a/src/App/Neomod/UICheckbox.cpp b/src/App/Neomod/UICheckbox.cpp
+index 0131cc0..743c3a9 100644
+--- a/src/App/Neomod/UICheckbox.cpp
++++ b/src/App/Neomod/UICheckbox.cpp
+@@ -4,7 +4,11 @@
+ #include <utility>
+ 
+ #include "Engine.h"
++#include "Font.h"
++#include "Graphics.h"
++#include "Osu.h"
+ #include "SString.h"
++#include "Themes/Lazer/LazerPainter.h"
+ #include "TooltipOverlay.h"
+ #include "UI.h"
+ 
+@@ -39,3 +43,51 @@ void UICheckbox::onFocusStolen() {
+ void UICheckbox::setTooltipText(std::string_view text) {
+     this->tooltipTextLines = SString::split_newlines<std::string>(text);
+ }
++
++void UICheckbox::draw() {
++    if(this->fLazerUnit <= 0.f) {
++        CBaseUICheckbox::draw();
++        return;
++    }
++    if(!this->bVisible) return;
++
++    namespace D = Lazer::Draw;
++    constexpr Color PURPLE = rgb(0xa98cff), DARK = rgb(0x1c2428), TEXT = rgb(0xf2f1f1);
++
++    const f32 u = this->fLazerUnit;
++    const McRect &r = this->getRect();
++    const f32 x = r.getX(), y = r.getY(), w = r.getWidth(), h = r.getHeight();
++    const bool hover = this->bEnabled && this->isMouseInside();
++
++    D::Painter p{1.f};
++    if(!this->bEnabled) p.alpha = .4f;
++
++    Color fill = hover ? rgb(0x4a565c) : rgb(0x353f44);
++    if(this->bChecked) fill = hover ? rgb(0xbfa9ff) : PURPLE;
++    p.box(x, y, w, h, 9.f * u, fill);
++
++    // the tick box
++    const f32 side = 18.f * u, boxX = x + 11.f * u, boxY = y + (h - side) * .5f;
++    if(this->bChecked) {
++        p.box(boxX, boxY, side, side, 5.f * u, DARK);
++        // (drawn: the icon font has no check mark)
++        static D::Mesh mark;
++        mark.clear();
++        const vec2 at{boxX, boxY};
++        const Color ink = D::faded(PURPLE, p.alpha);
++        mark.line(at + vec2{.22f, .52f} * side, at + vec2{.43f, .72f} * side, 2.4f * u, ink, ink);
++        mark.line(at + vec2{.40f, .72f} * side, at + vec2{.79f, .30f} * side, 2.4f * u, ink, ink);
++        mark.draw();
++    } else {
++        p.box(boxX, boxY, side, side, 5.f * u, PURPLE);
++        p.box(boxX + 2.f * u, boxY + 2.f * u, side - 4.f * u, side - 4.f * u, 3.f * u, fill);
++    }
++
++    // a long (translated) name gets smaller rather than cut off
++    McFont *font = osu->getLazerFontSemi();
++    const f32 textX = x + 40.f * u, most = w - 48.f * u;
++    f32 size = 18.f * u;
++    if(const f32 width = p.textWidth(font, this->getText(), size); width > most) size *= most / width;
++    p.text(font, this->getText(), textX, y + h * .5f + size * .28f, size, this->bChecked ? DARK : TEXT, D::Align::LEFT,
++           0.f, false);
++}
+diff --git a/src/App/Neomod/UICheckbox.h b/src/App/Neomod/UICheckbox.h
+index d4c045c..ab96158 100644
+--- a/src/App/Neomod/UICheckbox.h
++++ b/src/App/Neomod/UICheckbox.h
+@@ -10,10 +10,15 @@ class UICheckbox : public CBaseUICheckbox {
+ 
+     void setTooltipText(std::string_view text);
+ 
++    // drawn as a row of the lazer mod selection, at unit screen pixels per design pixel (0 for the plain checkbox)
++    void setLazerLook(f32 unit) { this->fLazerUnit = unit; }
++    void draw() override;
++
+    private:
+     void onFocusStolen() override;
+ 
+     std::vector<std::string> tooltipTextLines;
+ 
++    f32 fLazerUnit{0.f};
+     bool bFocusStolenDelay;
+ };
 diff --git a/src/App/Neomod/UIModSelectorModButton.cpp b/src/App/Neomod/UIModSelectorModButton.cpp
-index 549e75a..7fb8fce 100644
+index 549e75a..55168d4 100644
 --- a/src/App/Neomod/UIModSelectorModButton.cpp
 +++ b/src/App/Neomod/UIModSelectorModButton.cpp
-@@ -94,6 +94,7 @@ void UIModSelectorModButton::resetState() {
+@@ -19,6 +19,66 @@
+ #include "UI.h"
+ #include "SString.h"
+ #include "Graphics.h"
++#include "Font.h"
++#include "Icons.h"
++#include "Themes/Lazer/LazerPainter.h"
++#include "UniString.h"
++
++namespace {
++
++// how a mod is written under its hexagon, and its icon: none for one which shows the letters
++struct HexLabel {
++    std::string_view mod;
++    std::string_view letters;
++    std::string_view icon;
++};
++
++constexpr std::array<HexLabel, 17> HEX_LABELS{{
++    {"ez", "EZ", "mod-easy"},
++    {"nf", "NF", "mod-no-fail"},
++    {"ht", "HT", "mod-half-time"},
++    {"dc", "DC", ""},
++    {"hr", "HR", "mod-hard-rock"},
++    {"sd", "SD", "mod-sudden-death"},
++    {"ss", "PF", "mod-perfect"},
++    {"dt", "DT", "mod-double-time"},
++    {"nc", "NC", "mod-nightcore"},
++    {"hd", "HD", "mod-hidden"},
++    {"fl", "FL", "mod-flashlight"},
++    {"relax", "RX", "mod-relax"},
++    {"autopilot", "AP", "mod-autopilot"},
++    {"spunout", "SO", "mod-spun-out"},
++    {"auto", "AT", "mod-autoplay"},
++    {"v2", "V2", "mod-score-v2"},
++    {"", "", ""},
++}};
++
++std::unique_ptr<Lazer::Draw::Mesh> buildGlow(f32 unit, Color colour) {
++    // the outline of materials/lazer_results/mod-icon at 88x65, clockwise from the left
++    static constexpr std::array<std::array<f32, 2>, 6> CORNERS{
++        {{-42.f, 0.f}, {-25.f, -29.f}, {25.f, -29.f}, {42.f, 0.f}, {25.f, 29.f}, {-25.f, 29.f}}};
++    struct Ring {
++        f32 grow, alpha;
++    };
++    static constexpr std::array<Ring, 4> RINGS{{{-6.f, .6f}, {1.f, .45f}, {6.f, .17f}, {13.f, 0.f}}};
++
++    auto mesh = std::make_unique<Lazer::Draw::Mesh>();
++    const auto at = [unit](size_t corner, f32 grow) {
++        const vec2 p{CORNERS[corner][0], CORNERS[corner][1]};
++        return p * ((1.f + grow / std::hypot(p.x, p.y)) * unit);
++    };
++    for(size_t r = 0; r + 1 < RINGS.size(); ++r) {
++        const Color in = Lazer::Draw::faded(colour, RINGS[r].alpha), out = Lazer::Draw::faded(colour, RINGS[r + 1].alpha);
++        for(size_t i = 0; i < CORNERS.size(); ++i) {
++            const size_t next = (i + 1) % CORNERS.size();
++            mesh->quad(at(i, RINGS[r].grow), in, at(next, RINGS[r].grow), in, at(next, RINGS[r + 1].grow), out,
++                       at(i, RINGS[r + 1].grow), out);
++        }
++    }
++    return mesh;
++}
++
++}  // namespace
+ 
+ UIModSelectorModButton::UIModSelectorModButton(ModSelector *osuModSelector, float xPos, float yPos, float xSize,
+                                                float ySize, std::string name)
+@@ -41,9 +101,87 @@ UIModSelectorModButton::UIModSelectorModButton(ModSelector *osuModSelector, floa
+ 
+ UIModSelectorModButton::~UIModSelectorModButton() = default;
+ 
++void UIModSelectorModButton::setHexLook(const McRect &cell, f32 unit, Color colour) {
++    this->setPos(cell.getPos());
++    this->setSize(cell.getSize());
++    if(colour != this->hexColour) this->glow.reset();
++    this->fHexUnit = unit;
++    this->hexColour = colour;
++}
++
++void UIModSelectorModButton::drawHex() {
++    namespace D = Lazer::Draw;
++
++    if(const bool hover = this->bAvailable && this->isMouseInside(); hover != this->bHexHovered) {
++        this->bHexHovered = hover;
++        this->fHexLift.set(hover ? 1.f : 0.f, .14f, anim::QuadOut);
++    }
++
++    const HexLabel *label = &HEX_LABELS.back();
++    const std::string_view active = this->getActiveModName();
++    for(const HexLabel &l : HEX_LABELS) {
++        if(l.mod == active) label = &l;
++    }
++
++    const f32 u = this->fHexUnit;
++    const f32 lift = this->fHexLift;
++    const vec2 center = this->getPos() + vec2{50.f, 32.5f - 3.f * lift} * u;
++    D::Painter p{u, center};
++    // locked: faded, less so while it's in effect
++    if(!this->bAvailable) p.alpha = this->bOn ? .65f : .35f;
++
++    if(this->bOn) {
++        if(!this->glow || this->fGlowUnit != u) {
++            this->glow = buildGlow(u, this->hexColour);
++            this->fGlowUnit = u;
++        }
++        if(this->bAvailable) {
++            g->pushTransform();
++            g->translate(center.x, center.y);
++            this->glow->draw();
++            g->popTransform();
++        }
++    }
++
++    const f32 size = 1.f + .06f * lift;
++    const Color idle = D::mix(rgb(0x465257), rgb(0x5a696f), lift);
++    p.image(D::icon("mod-icon"), 0.f, 0.f, 88.f * size, 65.f * size, this->bOn ? this->hexColour : idle);
++    const Color ink = this->bOn ? rgb(0x1c2428) : this->hexColour;
++    if(!label->icon.empty()) {
++        p.image(D::icon(label->icon), 0.f, 0.f, 80.f * size, 57.f * size, ink);
++    } else {
++        p.text(osu->getLazerFontBold(), label->letters, 0.f, 7.f * size, 25.f * size, ink, D::Align::CENTER, 0.f,
++               false);
++    }
++
++    if(!this->bAvailable) {
++        static const std::string lock = [] {
++            constexpr char32_t CHARS[]{Icons::LOCK, U'\0'};
++            return UniString::to_utf8(std::u32string_view{&CHARS[0]});
++        }();
++        McFont *icons = osu->getFontIcons();
++        const f32 scale = 17.f * u / icons->getHeight();
++        const vec2 corner = center + vec2{33.f, -18.f} * u;
++        g->setColor(rgb(0xf2f1f1));
++        D::pushPlaced(scale, scale, {corner.x - icons->getStringWidth(lock) * scale * .5f, corner.y});
++        g->drawString(icons, lock);
++        g->popTransform();
++    }
++
++    // (the name doesn't lift with the hexagon)
++    const D::Painter name{u, this->getPos(), p.alpha};
++    name.text(osu->getLazerFontSemi(), label->letters, 50.f, 83.f, 17.f, this->bOn ? this->hexColour : rgb(0xf2f1f1),
++              D::Align::CENTER, 0.f, false);
++}
++
+ void UIModSelectorModButton::draw() {
+     if(!this->bVisible) return;
+ 
++    if(this->fHexUnit > 0.f) {
++        this->drawHex();
++        return;
++    }
++
+     if(const SkinImage *activeImage = this->getActiveSkinImage(); !!activeImage) {
+         g->pushTransform();
+         {
+@@ -94,6 +232,7 @@ void UIModSelectorModButton::resetState() {
  
  void UIModSelectorModButton::onClicked(MouseButtonFlags /*buttons*/) {
      if(!this->bAvailable) return;
@@ -14903,7 +15359,7 @@ index 549e75a..7fb8fce 100644
  
      // increase state, wrap around, switch on and off
      if(this->bOn) {
-@@ -111,6 +112,8 @@ void UIModSelectorModButton::onClicked(MouseButtonFlags /*buttons*/) {
+@@ -111,6 +250,8 @@ void UIModSelectorModButton::onClicked(MouseButtonFlags /*buttons*/) {
      // set new state
      this->setState(this->iState);
  
@@ -14912,6 +15368,61 @@ index 549e75a..7fb8fce 100644
      ui->getRoomScreen()->onModsChanged();
  
      if(BanchoState::is_online()) {
+diff --git a/src/App/Neomod/UIModSelectorModButton.h b/src/App/Neomod/UIModSelectorModButton.h
+index 6ee6dbd..01bac3a 100644
+--- a/src/App/Neomod/UIModSelectorModButton.h
++++ b/src/App/Neomod/UIModSelectorModButton.h
+@@ -2,11 +2,17 @@
+ // Copyright (c) 2016, PG, All rights reserved.
+ #include "AnimationHandler.h"
+ #include "CBaseUIButton.h"
++#include "Color.h"
++
++#include <memory>
+ 
+ struct Skin;
+ class SkinImage;
+ class ModSelector;
+ class ConVar;
++namespace Lazer::Draw {
++class Mesh;
++}
+ 
+ class UIModSelectorModButton final : public CBaseUIButton {
+     NOCOPY_NOMOVE(UIModSelectorModButton);
+@@ -30,6 +36,11 @@ class UIModSelectorModButton final : public CBaseUIButton {
+     void setBaseScale(float xScale, float yScale);
+     void setAvailable(bool available) { this->bAvailable = available; }
+ 
++    // the lazer mod selection's look: a hexagon with the name below, in the colour of its group, `unit` screen pixels
++    // per design pixel. a unit of 0 goes back to the skin's images
++    void setHexLook(const McRect &cell, f32 unit, Color colour);
++    void clearHexLook() { this->fHexUnit = 0.f; }
++
+     [[nodiscard]] std::string_view getActiveModName() const;
+     [[nodiscard]] inline int getState() const { return this->iState; }
+     [[nodiscard]] inline bool isOn() const { return this->bOn; }
+@@ -40,6 +51,7 @@ class UIModSelectorModButton final : public CBaseUIButton {
+     void setOn(bool on, bool silent = false, bool write_cvars = true);
+ 
+     [[nodiscard]] const SkinImage *getActiveSkinImage() const;
++    void drawHex();
+     ModSelector *osuModSelector;
+ 
+     bool bOn;
+@@ -62,4 +74,12 @@ class UIModSelectorModButton final : public CBaseUIButton {
+     SkinImageGetter currentSkinImageGetFunc{nullptr};
+ 
+     bool bFocusStolenDelay;
++
++    f32 fHexUnit{0.f};
++    Color hexColour{};
++    AnimFloat fHexLift{0.f};
++    bool bHexHovered{false};
++    // the light around an active hexagon, around (0, 0)
++    std::unique_ptr<Lazer::Draw::Mesh> glow;
++    f32 fGlowUnit{0.f};
+ };
 diff --git a/src/App/Neomod/UIRankingScreenRankingPanel.cpp b/src/App/Neomod/UIRankingScreenRankingPanel.cpp
 index ee8253e..ae72f71 100644
 --- a/src/App/Neomod/UIRankingScreenRankingPanel.cpp
@@ -17589,3 +18100,769 @@ index 1d972f1..d40d787 100644
  
      if(!SDL_SetWindowFullscreen(m_window, true)) {
          debugLog("Failed to enable fullscreen: {:s}", SDL_GetError());
+diff --git a/tests/ui/scripts/modselector_lazer_4x3.txt b/tests/ui/scripts/modselector_lazer_4x3.txt
+new file mode 100644
+index 0000000..699a575
+--- /dev/null
++++ b/tests/ui/scripts/modselector_lazer_4x3.txt
+@@ -0,0 +1,57 @@
++# the lazer mod selection on a 4:3 screen with 12 saved speeds: all of them show and there is no room for more.
++options_save_on_back 0
++debug_fixed_frametime 0.0166667
++ui_trace 1
++mouse_raw_input 0
++mouse_sensitivity 1
++ui_scale_to_dpi 0
++windowed_resolution 1024x768
++ui_theme lazer
++mouse_to 10 10
++@wait 30
++osu_folder uitest_osu_folder_play
++set_active_ui_screen songbrowser
++@wait 300
++ui_wait map file play.osu
++speed_presets 0.6 0.75 0.85 0.9 1 1.1 1.2 1.3 1.4 1.5 1.75 2
++speed_override 1.2
++sendkey F1
++@wait 20
++ui_assert visible modsel_chip_11 1
++ui_assert enabled modsel_save_preset 0
++speed_override 1.25
++@wait 6
++# 12 are saved
++ui_assert enabled modsel_save_preset 0
++speed_override 1.2
++mouse_to 5 640
++@wait 4
++take_screenshot screenshots/uitest_modsel_12_4x3.png
++@wait 3
++# the experimental mods fit too
++mouse_to 368 746
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++@wait 10
++mouse_to 100 104
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++mouse_to 100 424
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar playfield_mirror_horizontal 1
++ui_assert convar mod_wobble 1
++mouse_to 100 168
++@wait 6
++take_screenshot screenshots/uitest_modsel_experimental_4x3.png
++@wait 3
++exit
+diff --git a/tests/ui/scripts/modselector_lazer_720.txt b/tests/ui/scripts/modselector_lazer_720.txt
+new file mode 100644
+index 0000000..4814a37
+--- /dev/null
++++ b/tests/ui/scripts/modselector_lazer_720.txt
+@@ -0,0 +1,90 @@
++# the lazer mod selection at 1280x720, over the song browser: the hexagons are the mod buttons, so clicking them
++# sets the mods, SD cycles to PF, HR and EZ exclude each other, and the number key resets.
++options_save_on_back 0
++debug_fixed_frametime 0.0166667
++ui_trace 1
++mouse_raw_input 0
++mouse_sensitivity 1
++ui_scale_to_dpi 0
++windowed_resolution 1280x720
++ui_theme lazer
++mouse_to 10 10
++@wait 30
++osu_folder uitest_osu_folder_play
++set_active_ui_screen songbrowser
++@wait 300
++ui_wait map file play.osu
++sendkey F1
++@wait 20
++ui_assert visible modselector 1
++mouse_to 10 10
++@wait 10
++take_screenshot screenshots/uitest_modselector_lazer_idle.png
++@wait 3
++mouse_to 401 311
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar mod_hidden 1
++mouse_to 189 311
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar mod_suddendeath 1
++mouse_to 189 311
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar mod_perfect 1
++ui_assert convar mod_suddendeath 0
++mouse_to 295 311
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar speed_override 1.5
++mouse_to 82 311
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar mod_hardrock 1
++mouse_to 82 177
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar mod_easy 1
++ui_assert convar mod_hardrock 0
++mouse_to 82 311
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar mod_easy 0
++ui_assert convar mod_hardrock 1
++mouse_to 507 311
++@wait 15
++take_screenshot screenshots/uitest_modselector_lazer_on.png
++@wait 3
++mouse_to 10 10
++sendkey 1
++@wait 6
++ui_assert convar mod_hidden 0
++ui_assert convar mod_perfect 0
++ui_assert convar mod_hardrock 0
++ui_assert convar speed_override -1
++sendkey Escape
++@wait 6
++ui_assert visible modselector 0
++exit
+diff --git a/tests/ui/scripts/modselector_lazer_footer.txt b/tests/ui/scripts/modselector_lazer_footer.txt
+new file mode 100644
+index 0000000..a72b1d3
+--- /dev/null
++++ b/tests/ui/scripts/modselector_lazer_footer.txt
+@@ -0,0 +1,125 @@
++# the lazer mod selection's footer: Experimental opens and closes the experimental mods (also a click outside, and
++# the left edge no longer opens them), Reset resets, Back and Done close.
++options_save_on_back 0
++debug_fixed_frametime 0.0166667
++ui_trace 1
++mouse_raw_input 0
++mouse_sensitivity 1
++ui_scale_to_dpi 0
++windowed_resolution 1280x720
++ui_theme lazer
++mouse_to 10 10
++@wait 30
++osu_folder uitest_osu_folder_play
++set_active_ui_screen songbrowser
++@wait 300
++ui_wait map file play.osu
++sendkey F1
++@wait 20
++ui_assert visible modselector 1
++# the left edge opens nothing
++mouse_to 5 360
++@wait 20
++ui_assert hovered mod_wobble 0
++mouse_to 452 693
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 20
++mouse_to 120 513
++@wait 5
++ui_assert hovered mod_wobble 1
++mouse_to 120 513
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar mod_wobble 1
++mouse_to 120 119
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar playfield_mirror_horizontal 1
++mouse_to 120 197
++@wait 10
++take_screenshot screenshots/uitest_modselector_lazer_experimental.png
++@wait 3
++# a checkbox lies over the EZ button: the click is the checkbox's alone
++mouse_to 80 197
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar mod_singletap 1
++ui_assert convar mod_easy 0
++# a click outside closes the panel
++mouse_to 900 200
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 20
++mouse_to 120 513
++@wait 5
++ui_assert hovered mod_wobble 0
++# the button opens and closes it
++mouse_to 452 693
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 20
++mouse_to 120 513
++@wait 5
++ui_assert hovered mod_wobble 1
++mouse_to 452 693
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 20
++mouse_to 120 513
++@wait 5
++ui_assert hovered mod_wobble 0
++mouse_to 401 311
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar mod_hidden 1
++mouse_to 320 693
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar mod_hidden 0
++ui_assert convar mod_wobble 0
++ui_assert convar mod_singletap 0
++ui_assert visible modselector 1
++mouse_to 123 690
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert visible modselector 0
++ui_assert visible songbrowser 1
++sendkey F1
++@wait 20
++ui_assert visible modselector 1
++mouse_to 1179 690
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert visible modselector 0
++ui_assert visible songbrowser 1
++exit
+diff --git a/tests/ui/scripts/modselector_lazer_presets.txt b/tests/ui/scripts/modselector_lazer_presets.txt
+new file mode 100644
+index 0000000..8b8f1df
+--- /dev/null
++++ b/tests/ui/scripts/modselector_lazer_presets.txt
+@@ -0,0 +1,110 @@
++# the lazer mod selection's preset chips: a left click uses a speed (again for 1x), a right click removes it, the "+"
++# saves the present speed and is off while that one is saved; the pulse of the ring follows the music.
++options_save_on_back 0
++debug_fixed_frametime 0.0166667
++ui_trace 1
++mouse_raw_input 0
++mouse_sensitivity 1
++ui_scale_to_dpi 0
++windowed_resolution 1280x720
++ui_theme lazer
++mouse_to 10 10
++@wait 30
++osu_folder uitest_osu_folder_play
++set_active_ui_screen songbrowser
++@wait 300
++ui_wait map file play.osu
++speed_presets 0.9 1 1.1 1.2 1.3 1.4
++speed_override 1.2
++sendkey F1
++@wait 20
++ui_assert visible modselector 1
++ui_assert visible modsel_chip_5 1
++ui_assert visible modsel_chip_6 0
++ui_assert enabled modsel_save_preset 0
++mouse_to 401 311
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar mod_hidden 1
++mouse_to 5 640
++@wait 4
++take_screenshot screenshots/uitest_modsel_six.png
++@wait 3
++@wait 5
++@wait 4
++take_screenshot screenshots/uitest_modsel_six_b.png
++@wait 3
++@wait 5
++@wait 4
++take_screenshot screenshots/uitest_modsel_six_c.png
++@wait 3
++mouse_to 918 547
++@wait 6
++@wait 4
++take_screenshot screenshots/uitest_modsel_chip_hover.png
++@wait 3
++speed_override 1.25
++mouse_to 5 640
++@wait 10
++ui_assert enabled modsel_save_preset 1
++@wait 4
++take_screenshot screenshots/uitest_modsel_unsaved.png
++@wait 3
++mouse_to 1155 547
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert visible modsel_chip_6 1
++ui_assert enabled modsel_save_preset 0
++@wait 4
++take_screenshot screenshots/uitest_modsel_saved.png
++@wait 3
++mouse_to 892 547
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar speed_override 1.1
++mouse_to 892 547
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar speed_override -1
++mouse_to 1057 547
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar speed_override 1.3
++# removing a chip leaves the speed as it is, and the "+" offers it again
++mouse_to 1057 547
++@wait 3
++mouse_down right
++@wait 2
++mouse_up right
++@wait 6
++ui_assert visible modsel_chip_6 0
++ui_assert convar speed_override 1.3
++ui_assert enabled modsel_save_preset 1
++# the DT button and the chips agree
++speed_override -1
++@wait 6
++ui_assert enabled modsel_save_preset 0
++mouse_to 295 311
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar speed_override 1.5
++ui_assert enabled modsel_save_preset 1
++exit
+diff --git a/tests/ui/scripts/modselector_lazer_speed.txt b/tests/ui/scripts/modselector_lazer_speed.txt
+new file mode 100644
+index 0000000..43abdeb
+--- /dev/null
++++ b/tests/ui/scripts/modselector_lazer_speed.txt
+@@ -0,0 +1,139 @@
++# the lazer mod selection's speed ring: a press on the track jumps there, dragging follows and doesn't jump across
++# the gap at the bottom, a right click is 1x again, the DT/HT buttons and the ring agree, and the arrows step 0.05
++# (Alt 0.01) while hovered.
++options_save_on_back 0
++debug_fixed_frametime 0.0166667
++ui_trace 1
++mouse_raw_input 0
++mouse_sensitivity 1
++ui_scale_to_dpi 0
++windowed_resolution 1280x720
++ui_theme lazer
++mouse_to 10 10
++@wait 30
++osu_folder uitest_osu_folder_play
++set_active_ui_screen songbrowser
++@wait 300
++ui_wait map file play.osu
++sendkey F1
++@wait 20
++ui_assert visible modselector 1
++ui_assert convar speed_override -1
++# the middle does nothing
++mouse_to 946 354
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar speed_override -1
++mouse_to 946 177
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar speed_override 1.5
++ui_assert convar mod_doubletime_dummy 1
++# drag: 2x, 2.5x, then through the gap, which stays at 2.5x
++mouse_to 946 177
++@wait 3
++mouse_down
++@wait 2
++mouse_to 1109 287
++@wait 3
++ui_assert convar speed_override 2
++mouse_to 1071 479
++@wait 3
++ui_assert convar speed_override 2.5
++mouse_to 946 525
++@wait 3
++ui_assert convar speed_override 2.5
++mouse_to 821 479
++@wait 3
++ui_assert convar speed_override 2.5
++mouse_up
++@wait 6
++ui_assert convar speed_override 2.5
++ui_assert convar mod_doubletime_dummy 0
++mouse_to 10 700
++@wait 3
++@wait 10
++take_screenshot screenshots/uitest_modselector_lazer_speed_250.png
++@wait 3
++mouse_to 821 479
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar speed_override 0.5
++mouse_to 10 700
++@wait 3
++@wait 10
++take_screenshot screenshots/uitest_modselector_lazer_speed_050.png
++@wait 3
++mouse_to 946 177
++@wait 3
++mouse_down right
++@wait 2
++mouse_up right
++@wait 6
++ui_assert convar speed_override -1
++# DT, then drag the knob down to 1x
++mouse_to 295 311
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar speed_override 1.5
++mouse_to 946 177
++@wait 3
++mouse_down
++@wait 2
++mouse_to 782 287
++@wait 3
++mouse_up
++@wait 6
++ui_assert convar speed_override -1
++ui_assert convar mod_doubletime_dummy 0
++mouse_to 10 700
++@wait 3
++@wait 10
++take_screenshot screenshots/uitest_modselector_lazer_speed_100.png
++@wait 3
++mouse_to 295 177
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar speed_override 0.75
++ui_assert convar mod_halftime_dummy 1
++mouse_to 946 177
++@wait 3
++mouse_down right
++@wait 2
++mouse_up right
++@wait 6
++ui_assert convar speed_override -1
++ui_assert convar mod_halftime_dummy 0
++# arrows while the ring is hovered
++mouse_to 946 177
++@wait 3
++ui_assert hovered modsel_ring 1
++sendkey Right
++@wait 6
++ui_assert convar speed_override 1.05
++sendkey Left Alt down
++@wait 3
++sendkey Right
++@wait 6
++ui_assert convar speed_override 1.06
++sendkey Left Alt up
++@wait 3
++sendkey Left
++@wait 6
++ui_assert convar speed_override 1.01
++exit
+diff --git a/tests/ui/scripts/modselector_lazer_stats.txt b/tests/ui/scripts/modselector_lazer_stats.txt
+new file mode 100644
+index 0000000..2fd5524
+--- /dev/null
++++ b/tests/ui/scripts/modselector_lazer_stats.txt
+@@ -0,0 +1,172 @@
++# the lazer mod selection's stat boxes: dragging CS/AR/OD/HP up or down overrides them (arrow keys too while
++# hovered, Alt for hundredths), a right click gives the map's value back, AR and OD have a lock, and the
++# neomod theme still has its sliders after switching while open.
++options_save_on_back 0
++debug_fixed_frametime 0.0166667
++ui_trace 1
++mouse_raw_input 0
++mouse_sensitivity 1
++ui_scale_to_dpi 0
++windowed_resolution 1280x720
++ui_theme lazer
++mouse_to 10 10
++@wait 30
++osu_folder uitest_osu_folder_play
++set_active_ui_screen songbrowser
++@wait 300
++ui_wait map file play.osu
++sendkey F1
++@wait 20
++ui_assert visible modselector 1
++ui_assert convar ar_override -1
++# a click alone sets nothing, and BPM can't be dragged
++mouse_to 563 564
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar hp_override -1
++mouse_to 86 564
++@wait 3
++mouse_down
++@wait 2
++mouse_to 86 484
++@wait 3
++mouse_up
++@wait 6
++ui_assert convar speed_override -1
++# 40 design pixels up are 2.0 more than the map's AR 5
++mouse_to 372 564
++@wait 3
++ui_assert hovered modsel_stat_ar 1
++mouse_down
++@wait 2
++mouse_to 372 525
++@wait 3
++mouse_up
++@wait 6
++ui_assert convar ar_override 7
++ui_assert convar cs_override -1
++# keeps the box while the cursor leaves it, and stops at 0
++mouse_to 277 564
++@wait 3
++mouse_down
++@wait 2
++mouse_to 277 700
++@wait 3
++mouse_up
++@wait 6
++ui_assert convar cs_override 0
++mouse_to 277 564
++@wait 3
++mouse_down right
++@wait 2
++mouse_up right
++@wait 6
++ui_assert convar cs_override -1
++mouse_to 10 700
++@wait 3
++@wait 10
++take_screenshot screenshots/uitest_modselector_lazer_stats.png
++@wait 3
++# the lock takes the current value; a right click clears both
++mouse_to 372 564
++@wait 3
++mouse_down right
++@wait 2
++mouse_up right
++@wait 6
++ui_assert convar ar_override -1
++mouse_to 410 547
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar ar_override_lock 1
++ui_assert convar ar_override 5
++mouse_to 10 700
++@wait 3
++@wait 10
++take_screenshot screenshots/uitest_modselector_lazer_stats_locked.png
++@wait 3
++mouse_to 410 547
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar ar_override_lock 0
++ui_assert convar ar_override 5
++mouse_to 410 547
++@wait 3
++mouse_down
++@wait 2
++mouse_up
++@wait 6
++ui_assert convar ar_override_lock 1
++mouse_to 372 564
++@wait 3
++mouse_down right
++@wait 2
++mouse_up right
++@wait 6
++ui_assert convar ar_override_lock 0
++ui_assert convar ar_override -1
++# arrows while hovered, from the map's CS 4
++mouse_to 277 564
++@wait 3
++sendkey Right
++@wait 6
++ui_assert convar cs_override 4.1
++sendkey Left
++@wait 6
++ui_assert convar cs_override 4
++sendkey Left Alt down
++@wait 3
++sendkey Right
++@wait 6
++ui_assert convar cs_override 4.01
++sendkey Left Alt up
++@wait 3
++mouse_to 277 564
++@wait 3
++mouse_down right
++@wait 2
++mouse_up right
++@wait 6
++ui_assert convar cs_override -1
++# reset (key 1) clears an override
++mouse_to 468 564
++@wait 3
++mouse_down
++@wait 2
++mouse_to 468 525
++@wait 3
++mouse_up
++@wait 6
++ui_assert convar od_override 7
++sendkey 1
++@wait 6
++ui_assert convar od_override -1
++# the other theme has its sliders back, and they work
++ui_assert visible modsel_ar 0
++ui_theme neomod
++@wait 20
++ui_assert visible modsel_ar 1
++ui_assert visible modsel_lazer 0
++ui_theme lazer
++@wait 20
++ui_assert visible modsel_ar 0
++ui_assert visible modsel_lazer 1
++mouse_to 372 564
++@wait 3
++mouse_down
++@wait 2
++mouse_to 372 525
++@wait 3
++mouse_up
++@wait 6
++ui_assert convar ar_override 7
++exit
+diff --git a/tests/ui/scripts/modselector_lazer_wide.txt b/tests/ui/scripts/modselector_lazer_wide.txt
+new file mode 100644
+index 0000000..4e5bc66
+--- /dev/null
++++ b/tests/ui/scripts/modselector_lazer_wide.txt
+@@ -0,0 +1,31 @@
++# the lazer mod selection on a ultrawide screen with 12 saved speeds: all of them show and there is no room for more.
++options_save_on_back 0
++debug_fixed_frametime 0.0166667
++ui_trace 1
++mouse_raw_input 0
++mouse_sensitivity 1
++ui_scale_to_dpi 0
++windowed_resolution 2560x1080
++ui_theme lazer
++mouse_to 10 10
++@wait 30
++osu_folder uitest_osu_folder_play
++set_active_ui_screen songbrowser
++@wait 300
++ui_wait map file play.osu
++speed_presets 0.6 0.75 0.85 0.9 1 1.1 1.2 1.3 1.4 1.5 1.75 2
++speed_override 1.2
++sendkey F1
++@wait 20
++ui_assert visible modsel_chip_11 1
++ui_assert enabled modsel_save_preset 0
++speed_override 1.25
++@wait 6
++# 12 are saved
++ui_assert enabled modsel_save_preset 0
++speed_override 1.2
++mouse_to 5 640
++@wait 4
++take_screenshot screenshots/uitest_modsel_12_wide.png
++@wait 3
++exit
