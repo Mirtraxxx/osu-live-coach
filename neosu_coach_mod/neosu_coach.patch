@@ -3925,7 +3925,7 @@ index 86c936a..845887c 100644
  // - md5 (if non-empty) is looked up instead: it also resolves unsubmitted maps, which have no beatmap_id.
  // - set_id_hint > 0: cache and return immediately, skipping the network lookup.
 diff --git a/src/App/Neomod/Editor/Editor.cpp b/src/App/Neomod/Editor/Editor.cpp
-index 9586a21..7c62a8d 100644
+index 9586a21..2e3174a 100644
 --- a/src/App/Neomod/Editor/Editor.cpp
 +++ b/src/App/Neomod/Editor/Editor.cpp
 @@ -365,12 +365,12 @@ Editor::Editor(std::span<const u8> session)
@@ -3959,7 +3959,7 @@ index 9586a21..7c62a8d 100644
 -                       BoxItem::fixed(48));
 +    this->testButton = new CBaseUIStyledButton(_("Test"), "editor_test_btn");
 +    this->testButton->setActionStyle(true);
-+    this->testButton->setClickCallback([this] { this->run(Command::TEST, 0); });
++    this->testButton->setClickCallback([this] { this->run(Command::TEST_PLAY, 0); });
 +    this->bottomBar = row("editor_bottom");
 +    this->bottomBar->add(new Transport(this->state), BoxItem::fit())
 +        ->add(new Overview(this->state), BoxItem::flex())
@@ -3975,8 +3975,8 @@ index 9586a21..7c62a8d 100644
          }
      }
 +    if(this->testButton) {
-+        this->testButton->setEnabled(this->canRun(Command::TEST));
-+        Commands::hint(*this->testButton, Command::TEST);
++        this->testButton->setEnabled(this->canRun(Command::TEST_PLAY));
++        Commands::hint(*this->testButton, Command::TEST_PLAY);
 +    }
      CBaseUIContainer::tick();
  }
