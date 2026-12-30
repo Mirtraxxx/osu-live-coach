@@ -2277,7 +2277,7 @@ index 126038b..d27c55f 100644
      // playfield
      f32 fScaleFactor;
 diff --git a/src/App/Neomod/Chat.cpp b/src/App/Neomod/Chat.cpp
-index 78712b0..b49b76c 100644
+index 78712b0..a8937f1 100644
 --- a/src/App/Neomod/Chat.cpp
 +++ b/src/App/Neomod/Chat.cpp
 @@ -1,5 +1,9 @@
@@ -2911,7 +2911,18 @@ index 78712b0..b49b76c 100644
  
      if(keyboard->isAltDown() && sc >= KEY_1 && sc <= KEY_0) {
          static_assert((int)KEY_1 + 9 == (int)KEY_0);
-@@ -924,13 +1290,28 @@ void Chat::onKeyDown(KeyboardEvent &key) {
+@@ -870,6 +1236,10 @@ void Chat::onKeyDown(KeyboardEvent &key) {
+         return;
+     }
+ 
++    // the chat of a multiplayer room is a part of that screen, and has the focus as soon as it opens: function keys
++    // aren't text, they go on to the room (F1: mods)
++    if(sc >= KEY_F1 && sc <= KEY_F12 && this->isVisibilityForced()) return;
++
+     // silenced: the input box takes no text
+     if(this->input_box->isFocused() && BanchoState::get_silence_seconds_left() > 0) {
+         key.consume();
+@@ -924,13 +1294,28 @@ void Chat::onKeyDown(KeyboardEvent &key) {
  }
  
  void Chat::onKeyUp(KeyboardEvent &key) {
@@ -2941,7 +2952,7 @@ index 78712b0..b49b76c 100644
      CBaseUIElement *target = UIScreen::getTextTarget(focus);
      // silenced: the input box takes no text
      if(target == this->input_box && BanchoState::get_silence_seconds_left() > 0) return this;
-@@ -967,8 +1348,21 @@ void Chat::switchToChannel(ChatChannel *chan) {
+@@ -967,8 +1352,21 @@ void Chat::switchToChannel(ChatChannel *chan) {
  
  void Chat::openChannel(std::string_view channel_name) {
      this->addChannel(channel_name, true);
@@ -2965,7 +2976,7 @@ index 78712b0..b49b76c 100644
  }
  
  void Chat::addChannel(std::string_view channel_name, bool switch_to) {
-@@ -1179,19 +1573,69 @@ void Chat::updateLayout(vec2 newResolution) {
+@@ -1179,19 +1577,69 @@ void Chat::updateLayout(vec2 newResolution) {
      }
  
      // In the lobby and in multi rooms don't take the full horizontal width to allow for cleaner UI designs.
@@ -3036,7 +3047,7 @@ index 78712b0..b49b76c 100644
      this->input_box->setPos(vec2{0.f, chat_y + chat_h});
      this->input_box->setSize(vec2{chat_w, this->input_box_height});
  
-@@ -1214,6 +1658,87 @@ void Chat::updateButtonLayout(vec2 screen) {
+@@ -1214,6 +1662,87 @@ void Chat::updateButtonLayout(vec2 screen) {
  
      Mc::ranges::sort(this->channels, [](ChatChannel *a, ChatChannel *b) { return a->name < b->name; });
  
@@ -3124,7 +3135,7 @@ index 78712b0..b49b76c 100644
      // the sort button keeps the right end of the first row: the channels (and the join button) wrap before it
      this->user_sort_btn->setText(cv::chat_userlist_sort.getInt() == 1 ? _("Users by rank") : _("Users by name"));
      const f32 sort_width = chat_font->getStringWidth(this->user_sort_btn->getText()) + space + border;
-@@ -1254,7 +1779,10 @@ void Chat::updateButtonLayout(vec2 screen) {
+@@ -1254,7 +1783,10 @@ void Chat::updateButtonLayout(vec2 screen) {
          // Buttons are drawn a bit smaller than they should, so we up the size here
          btn->setSize(button_width + border, this->button_height + border);
  
@@ -3136,7 +3147,7 @@ index 78712b0..b49b76c 100644
              btn->setColor(rgb(0xc9c9c9));
          } else {
              if(chan->read) {
-@@ -1306,19 +1834,59 @@ void Chat::updateUserList() {
+@@ -1306,19 +1838,59 @@ void Chat::updateUserList() {
  
      auto size = this->getSize();
      size.y = this->button_container->getPos().y;
@@ -3200,7 +3211,7 @@ index 78712b0..b49b76c 100644
              sorted_users.push_back(pair.second);
          }
      }
-@@ -1335,7 +1903,7 @@ void Chat::updateUserList() {
+@@ -1335,7 +1907,7 @@ void Chat::updateUserList() {
      }
  
      for(const auto *user : sorted_users) {
@@ -3209,7 +3220,7 @@ index 78712b0..b49b76c 100644
              total_x = INITIAL_MARGIN;
              total_y += card_size.y + MARGIN;
          }
-@@ -1356,8 +1924,10 @@ void Chat::updateUserList() {
+@@ -1356,8 +1928,10 @@ void Chat::updateUserList() {
              card = new UserCard2(user->user_id);
          }
  
@@ -3221,7 +3232,7 @@ index 78712b0..b49b76c 100644
          card->setVisible(false);
  
          this->user_list->container.addBaseUIElement(card);
-@@ -1366,7 +1936,17 @@ void Chat::updateUserList() {
+@@ -1366,7 +1940,17 @@ void Chat::updateUserList() {
          // (presence data is only fetched *after* UserCard2 is initialized)
          if(user->has_presence) {
              card->setVisible(true);
@@ -3240,7 +3251,7 @@ index 78712b0..b49b76c 100644
          }
      }
  
-@@ -1463,6 +2043,8 @@ f32 Chat::getSmallChatWidth(vec2 resolution) {
+@@ -1463,6 +2047,8 @@ f32 Chat::getSmallChatWidth(vec2 resolution) {
  
  bool Chat::isVisibilityForced() {
      bool is_forced = this->isSmallChat();
@@ -3249,7 +3260,7 @@ index 78712b0..b49b76c 100644
      if(is_forced != this->visibility_was_forced) {
          // Chat width changed: update the layout now
          this->visibility_was_forced = is_forced;
-@@ -1472,12 +2054,20 @@ bool Chat::isVisibilityForced() {
+@@ -1472,12 +2058,20 @@ bool Chat::isVisibilityForced() {
  }
  
  void Chat::updateVisibility() {
@@ -3274,7 +3285,7 @@ index 78712b0..b49b76c 100644
      }
  
      // the gameplay modselector doesn't dim the screen, and Osu's in-play F1 toggle is off while chat is visible
-@@ -1504,7 +2094,11 @@ void Chat::updateVisibility() {
+@@ -1504,7 +2098,11 @@ void Chat::updateVisibility() {
      } else if(this->isVisibilityForced()) {
          this->setVisible(true);
      } else {
@@ -3287,7 +3298,7 @@ index 78712b0..b49b76c 100644
      }
  }
  
-@@ -1522,7 +2116,12 @@ CBaseUIContainer *Chat::setVisible(bool visible) {
+@@ -1522,7 +2120,12 @@ CBaseUIContainer *Chat::setVisible(bool visible) {
      this->bVisible = visible;
      if(visible) {
          ui->getOptionsOverlay()->setVisible(false);
@@ -3301,7 +3312,7 @@ index 78712b0..b49b76c 100644
  
          if(this->selected_channel != nullptr && !this->selected_channel->read) {
              this->mark_as_read(this->selected_channel);
-@@ -1536,7 +2135,11 @@ CBaseUIContainer *Chat::setVisible(bool visible) {
+@@ -1536,7 +2139,11 @@ CBaseUIContainer *Chat::setVisible(bool visible) {
              this->updateUserList();
          }
      } else {
@@ -3314,7 +3325,7 @@ index 78712b0..b49b76c 100644
      }
  
      return this;
-@@ -1550,6 +2153,7 @@ bool Chat::isMouseInChat() {
+@@ -1550,6 +2157,7 @@ bool Chat::isMouseInChat() {
  }
  
  bool Chat::isMouseInside() {
@@ -18865,4 +18876,37 @@ index 0000000..4e5bc66
 +@wait 4
 +take_screenshot screenshots/uitest_modsel_12_wide.png
 +@wait 3
++exit
+diff --git a/tests/ui/scripts/room_f1_mods.txt b/tests/ui/scripts/room_f1_mods.txt
+new file mode 100644
+index 0000000..285d5ca
+--- /dev/null
++++ b/tests/ui/scripts/room_f1_mods.txt
+@@ -0,0 +1,27 @@
++# F1 opens and closes the mod selection from the lazer multiplayer room, whose chat has the keyboard focus as soon as
++# the room opens. what is typed over the mods stays out of the chat.
++options_save_on_back 0
++debug_fixed_frametime 0.0166667
++ui_trace 1
++mouse_raw_input 0
++mouse_sensitivity 1
++ui_scale_to_dpi 0
++windowed_resolution 1280x720
++ui_theme lazer
++mouse_to 10 10
++@wait 30
++debug_fake_room
++@wait 20
++ui_assert screen_active room 1
++ui_assert visible modselector 0
++sendkey F1
++@wait_secs 0.5
++ui_assert visible modselector 1
++ui_assert text_target none
++take_screenshot screenshots/uitest_room_f1_mods.png
++@wait 3
++sendkey F1
++@wait_secs 0.5
++ui_assert visible modselector 0
++ui_assert visible room 1
 +exit
