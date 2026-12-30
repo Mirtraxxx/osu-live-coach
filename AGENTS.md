@@ -15,6 +15,8 @@ reviews and read-only checks do not require a branch or a commit.
   or the user's chosen location. Never commit personal paths or samples.
 - When switching from the old layout, preserve any local Live Coach
   manifest, uploads and cache. See README.md for the new data directory.
+- For coaching, map suggestions or skill questions, first read the optional
+  local file `.local/Privado/PERFIL_OSU.md`. Keep its contents out of Git.
 
 ## New chats and the playable client
 
