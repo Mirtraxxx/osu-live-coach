@@ -40,6 +40,7 @@ def package_release(
     package_name: str = "neomod",
     os_name: str = "win-x64",
     zip_asset_name: str | None = None,
+    include_pdb: bool = False,
 ) -> tuple[Path, Path, str]:
     """Create a package-rooted zip and matching four-line updater metadata."""
     dist = Path(dist).resolve()
@@ -78,7 +79,8 @@ def package_release(
 
     with tempfile.TemporaryDirectory(prefix="osu-live-coach-release-") as temp_dir:
         package_root = Path(temp_dir) / package_name
-        shutil.copytree(dist, package_root)
+        ignore_fn = None if include_pdb else shutil.ignore_patterns("*.pdb")
+        shutil.copytree(dist, package_root, ignore=ignore_fn)
         underride = package_root / "cfg" / "underride.cfg"
         underride.parent.mkdir(parents=True, exist_ok=True)
         underride.write_text(PORTABLE_UNDERRIDE, encoding="utf-8", newline="\n")
@@ -105,6 +107,7 @@ def main() -> None:
     parser.add_argument("--package-name", default="neomod", help="PACKAGE_NAME archive prefix")
     parser.add_argument("--os-name", default="win-x64", help="OS_NAME used by the updater")
     parser.add_argument("--zip-asset-name", help="override the default zip Release asset name")
+    parser.add_argument("--include-pdb", action="store_true", help="include large .pdb symbol files in the zip")
     args = parser.parse_args()
 
     zip_path, version_path, digest = package_release(
@@ -115,6 +118,7 @@ def main() -> None:
         args.package_name,
         args.os_name,
         args.zip_asset_name,
+        include_pdb=args.include_pdb,
     )
     print(f"Created {zip_path}")
     print(f"Created {version_path}")

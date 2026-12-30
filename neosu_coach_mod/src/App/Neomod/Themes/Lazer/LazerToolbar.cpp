@@ -347,10 +347,11 @@ bool LazerToolbar::updateUpdateNotification(CBaseUIEventCtx &c) {
     if(!rect.contains(m)) return false;
 
     if(mouse->isLeftPressed() && !c.mouse_consumed()) {
+        const bool isInstalling = (st == UpdateHandler::STATUS::STATUS_INSTALLING_UPDATE);
         const McRect closeRect(rect.getX() + rect.getWidth() - 28.f, rect.getY(), 28.f, rect.getHeight());
-        if(closeRect.contains(m)) {
+        if(!isInstalling && closeRect.contains(m)) {
             this->updateToastDismissed = true;
-        } else {
+        } else if(!isInstalling) {
             this->activateUpdateNotification();
         }
         c.consume_mouse();
@@ -900,6 +901,13 @@ void LazerToolbar::drawUpdateNotificationCard(float x, float y, float w, float h
             line1 = "An update has been downloaded.";
             line2 = "Click to restart to apply!";
             break;
+        case STATUS_INSTALLING_UPDATE:
+            iconTop = Lazer::OsuColour::BlueDark;
+            iconBot = Lazer::OsuColour::BlueLight;
+            showProgressBar = true;
+            line1 = "Installing update...";
+            line2 = "Game will restart shortly";
+            break;
         case STATUS_MANUAL_UPDATE:
             iconTop = Lazer::OsuColour::BlueDark;
             iconBot = Lazer::OsuColour::Blue;
@@ -979,8 +987,9 @@ void LazerToolbar::drawUpdateNotificationCard(float x, float y, float w, float h
     drawTextLeft(semi, fitText(semi, line1, l1Scale, textMaxW), l1Scale, tx, centerY - 9.f, Colors::WHITE);
     drawTextLeft(reg, fitText(reg, line2, l2Scale, textMaxW), l2Scale, tx, centerY + 10.f, rgb(0xD8D0E4));
 
-    // Right 28px CloseButton (Notification.cs)
-    if(!inDrawer) {
+    // Right 28px CloseButton (Notification.cs) — hidden while installing so restart isn't interrupted
+    const bool allowClose = !inDrawer && (st != UpdateHandler::STATUS::STATUS_INSTALLING_UPDATE);
+    if(allowClose) {
         if(closeHov) {
             g->pushClipRect(McRect(x + w - closeW, y, closeW, iconH));
             drawToolbarRect(x, y, w, h, rgba(0x000000, 0.20f), rad);

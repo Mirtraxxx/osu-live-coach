@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.2-beta (2026-12-29)
+
+- Redesigned **Mod Select** in the Lazer theme: hexagonal mod icons in slanted rows, a **speed ring** from 0.5x to 2.5x that pulses with the music, **speed presets** (click to use, right-click to remove, `+` to save), and CS/AR/OD/HP boxes you can drag (right-click to reset). It has its own backdrop, separate from Song Select.
+- Fixed the Lazer main menu repeating the hover sound non-stop while the mouse rested on a button.
+- The Lazer main menu now stays open when idle instead of closing by itself.
+- `F1` now opens Mod Select in multiplayer rooms while the room's chat is focused.
+- Refined the Lazer results screen and Song Select, and made drawing lighter in DirectX 11.
+- Updates now install in the background without freezing the game, skip unchanged files, and are a smaller download.
+
 ## v0.1.1-beta (2026-12-29)
 
 - Improved Song Select responsiveness and audio loading speed: prioritized audio (`Sound`/`Shader`/`Font`) ahead of beatmap cover image decoding (`Lane::Background`), cancelled superseded preview audio loads immediately when switching maps quickly, paused card cover requests during fast carousel scrolling, and loaded the selected map's main background immediately.
