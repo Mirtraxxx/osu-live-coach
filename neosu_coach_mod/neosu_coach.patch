@@ -4442,7 +4442,7 @@ index ab2c628..f56c404 100644
      Sidebar *sidebar;
      SetupPanel *setup;
 diff --git a/src/App/Neomod/Editor/Panels/Sidebar.cpp b/src/App/Neomod/Editor/Panels/Sidebar.cpp
-index 894f0bb..272a5a8 100644
+index 894f0bb..b694251 100644
 --- a/src/App/Neomod/Editor/Panels/Sidebar.cpp
 +++ b/src/App/Neomod/Editor/Panels/Sidebar.cpp
 @@ -25,6 +25,7 @@
@@ -4462,7 +4462,7 @@ index 894f0bb..272a5a8 100644
 +    NOCOPY_NOMOVE(SidebarSectionHeader)
 +   public:
 +    explicit SidebarSectionHeader(std::string title, bool topGap = true)
-+        : CBaseUIElement(0, 0, 0, 0), title(std::move(title)), topGap(topGap) {
++        : CBaseUIElement(0, 0, 0, 0, ""), title(std::move(title)), topGap(topGap) {
 +        this->setHandleLeftMouse(false);
 +    }
 +    void draw() override {
@@ -4829,7 +4829,7 @@ index 2a2f0fd..e2e1252 100644
 +    std::string lazerBpmText;
  };
 diff --git a/src/App/Neomod/Editor/Panels/Toolbox.cpp b/src/App/Neomod/Editor/Panels/Toolbox.cpp
-index bd573a8..636e73d 100644
+index bd573a8..e01a280 100644
 --- a/src/App/Neomod/Editor/Panels/Toolbox.cpp
 +++ b/src/App/Neomod/Editor/Panels/Toolbox.cpp
 @@ -4,26 +4,68 @@
@@ -4852,7 +4852,7 @@ index bd573a8..636e73d 100644
 +class LazerGroupHeader final : public CBaseUIElement {
 +    NOCOPY_NOMOVE(LazerGroupHeader)
 +   public:
-+    explicit LazerGroupHeader(std::string title) : CBaseUIElement(0, 0, 0, 0), title(std::move(title)) {
++    explicit LazerGroupHeader(std::string title) : CBaseUIElement(0, 0, 0, 0, ""), title(std::move(title)) {
 +        this->setHandleLeftMouse(false);
 +    }
 +    void draw() override {
