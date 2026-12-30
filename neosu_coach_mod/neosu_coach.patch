@@ -3925,7 +3925,7 @@ index 86c936a..845887c 100644
  // - md5 (if non-empty) is looked up instead: it also resolves unsubmitted maps, which have no beatmap_id.
  // - set_id_hint > 0: cache and return immediately, skipping the network lookup.
 diff --git a/src/App/Neomod/Editor/Editor.cpp b/src/App/Neomod/Editor/Editor.cpp
-index 9586a21..2e3174a 100644
+index 9586a21..f1c5619 100644
 --- a/src/App/Neomod/Editor/Editor.cpp
 +++ b/src/App/Neomod/Editor/Editor.cpp
 @@ -365,12 +365,12 @@ Editor::Editor(std::span<const u8> session)
@@ -3947,6 +3947,19 @@ index 9586a21..2e3174a 100644
      auto *timeline = new Timeline(this->state);
      auto *zoomIn = new CBaseUIStyledButton("+", "editor_zoom_in");
      zoomIn->setClickCallback([timeline] { timeline->zoom(1); });
+@@ -388,10 +388,10 @@ Editor::Editor(std::span<const u8> session)
+             ->add(timeline, BoxItem::flex()),
+         BoxItem::fixed(64));
+     this->content->add(row("editor_middle")
+-                           ->add(this->toolbox, BoxItem::fixed(110))
++                           ->add(this->toolbox, BoxItem::fixed(128))
+                            ->add(this->playfield, BoxItem::flex())
+                            ->add(this->emptyState, BoxItem::flex())
+-                           ->add(this->sidebar, BoxItem::fixed(150))
++                           ->add(this->sidebar, BoxItem::fixed(192))
+                            ->add(this->timing, BoxItem::flex())
+                            ->add(this->setup, BoxItem::flex())
+                            ->add(this->verify, BoxItem::flex())
 @@ -406,12 +406,16 @@ Editor::Editor(std::span<const u8> session)
          },
          [this] { return fmt::format("1/{}", this->state.divisor); });
@@ -18860,7 +18873,7 @@ index 3f7104d..c9d5095 100644
      tab->setChecked(index == this->chosen);
      tab->setClickCallback([this, index] {
 diff --git a/src/GUI/UIStyle.cpp b/src/GUI/UIStyle.cpp
-index 03b51e5..fba12dc 100644
+index 03b51e5..301ce88 100644
 --- a/src/GUI/UIStyle.cpp
 +++ b/src/GUI/UIStyle.cpp
 @@ -6,6 +6,7 @@
@@ -18989,16 +19002,24 @@ index 03b51e5..fba12dc 100644
      g->setColor(state == ControlState::DISABLED ? this->palette.panel : this->palette.background);
      g->fillRect(rect);
      g->setColor(focused                          ? this->palette.accent
-@@ -53,7 +149,7 @@ void UIStyle::drawField(const McRect &rect, ControlState state, bool focused) co
+@@ -53,26 +149,43 @@ void UIStyle::drawField(const McRect &rect, ControlState state, bool focused) co
  }
  
  void UIStyle::drawText(const McRect &rect, std::string_view text, TEXT_JUSTIFICATION justification, ControlState state,
 -                       bool dim) const {
 +                       bool dim, bool onAccent) const {
      McFont *font = this->font();
++    std::string fitted;
++    std::string_view shown = text;
++    if(rect.getWidth() > 0.f && font->getStringWidth(shown) > rect.getWidth()) {
++        fitted = font->ellipsize(std::string{shown}, rect.getWidth());
++        shown = fitted;
++    }
      float x = rect.getX();
      if(justification != TEXT_JUSTIFICATION::LEFT) {
-@@ -62,6 +158,7 @@ void UIStyle::drawText(const McRect &rect, std::string_view text, TEXT_JUSTIFICA
+-        const float free = rect.getWidth() - font->getStringWidth(text);
++        const float free = rect.getWidth() - font->getStringWidth(shown);
+         x += justification == TEXT_JUSTIFICATION::CENTERED ? free / 2.f : free;
      }
  
      g->setColor(state == ControlState::DISABLED ? this->palette.textDisabled
@@ -19006,7 +19027,12 @@ index 03b51e5..fba12dc 100644
                  : dim                           ? this->palette.textDim
                                                  : this->palette.text);
      g->pushTransform();
-@@ -73,6 +170,16 @@ void UIStyle::drawText(const McRect &rect, std::string_view text, TEXT_JUSTIFICA
+     {
+         g->translate(std::round(x), std::round(rect.getY() + rect.getHeight() / 2.f + font->getHeight() / 2.f));
+-        g->drawString(font, text);
++        g->drawString(font, shown);
+     }
+     g->popTransform();
  }
  
  void UIStyle::drawPopup(const McRect &rect) const {
@@ -19023,7 +19049,7 @@ index 03b51e5..fba12dc 100644
      g->setColor(this->palette.control);
      g->fillRect(rect);
      g->setColor(this->palette.border);
-@@ -87,6 +194,10 @@ void UIStyle::drawRow(const McRect &rect, ControlState state, bool selected) con
+@@ -87,6 +200,10 @@ void UIStyle::drawRow(const McRect &rect, ControlState state, bool selected) con
      } else {
          return;
      }
