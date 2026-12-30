@@ -3397,6 +3397,19 @@ index e9f7e4e..449699b 100644
  
      AnimFloat fAnimation;
      bool user_wants_chat = false;
+diff --git a/src/App/Neomod/ChatLink.cpp b/src/App/Neomod/ChatLink.cpp
+index 3361771..c4fa340 100644
+--- a/src/App/Neomod/ChatLink.cpp
++++ b/src/App/Neomod/ChatLink.cpp
+@@ -58,7 +58,7 @@ void ChatLink::onMouseUpInside(MouseButtonFlags /*buttons*/) {
+ 
+     // Detect multiplayer invite links
+     if(this->link.starts_with("osump://")) {
+-        if(ui->getRoomScreen()->isVisible()) {
++        if(BanchoState::is_in_a_multi_room()) {
+             ui->getNotificationOverlay()->addNotification("You are already in a multiplayer room.");
+             return;
+         }
 diff --git a/src/App/Neomod/Collections.cpp b/src/App/Neomod/Collections.cpp
 index 1217905..314348b 100644
 --- a/src/App/Neomod/Collections.cpp
@@ -4428,7 +4441,7 @@ index 35beded..cdc83f2 100644
  
  };  // namespace Icons
 diff --git a/src/App/Neomod/Lobby.cpp b/src/App/Neomod/Lobby.cpp
-index 7a8ac2d..d35b934 100644
+index 7a8ac2d..d4ad37d 100644
 --- a/src/App/Neomod/Lobby.cpp
 +++ b/src/App/Neomod/Lobby.cpp
 @@ -1,5 +1,7 @@
@@ -4814,6 +4827,18 @@ index 7a8ac2d..d35b934 100644
      packet.id = OUTP_JOIN_ROOM;
      packet.write<u32>(id);
      packet.write_string(password);
+@@ -264,9 +489,9 @@ void Lobby::on_create_room_clicked() {
+     if(osu->getMapInterface() && osu->getMapInterface()->getBeatmap()) {
+         const auto* map = osu->getMapInterface()->getBeatmap();
+         BanchoState::room.map_name =
+-            fmt::format("{:s} - {:s} [{:s}]", map->getArtist(), map->getTitle(), map->getDifficultyName());
++            fmt::format("{:s} - {:s} [{:s}]", map->getArtistLatin(), map->getTitleLatin(), map->getDifficultyName());
+         BanchoState::room.map_md5 = map->getMD5();
+-        BanchoState::room.map_id = map->getID();
++        BanchoState::room.map_id = (map->getID() == -1) ? 0 : map->getID();
+     }
+ 
+     Packet packet;
 @@ -280,6 +505,6 @@ void Lobby::on_create_room_clicked() {
  void Lobby::on_room_join_with_password(std::string_view password) { this->joinRoom(this->room_to_join, password); }
  
@@ -7949,7 +7974,7 @@ index ac12391..65e1cb8 100644
  
  }  // namespace cv
 diff --git a/src/App/Neomod/OsuDirectScreen.cpp b/src/App/Neomod/OsuDirectScreen.cpp
-index f9bd71d..d573d2e 100644
+index f9bd71d..1bbe627 100644
 --- a/src/App/Neomod/OsuDirectScreen.cpp
 +++ b/src/App/Neomod/OsuDirectScreen.cpp
 @@ -1,4 +1,7 @@
@@ -8157,7 +8182,16 @@ index f9bd71d..d573d2e 100644
      ScreenBackable::draw();
  
      if(this->loading) {
-@@ -1228,6 +1272,12 @@ void OsuDirectScreen::onResolutionChange(vec2 newResolution) {
+@@ -1215,6 +1259,8 @@ void OsuDirectScreen::onBack() {
+     if(BanchoState::is_in_a_multi_room()) {
+         ui->getRoomScreen()->set_current_map(osu->getMapInterface()->getBeatmap());
+         ui->setScreen(ui->getRoomScreen());
++    } else if(BanchoState::spectating) {
++        ui->setScreen(ui->getSpectatorScreenBase());
+     } else {
+         ui->setScreen(ui->getMainMenu());
+     }
+@@ -1228,6 +1274,12 @@ void OsuDirectScreen::onResolutionChange(vec2 newResolution) {
      f32 x = 50.f;
      f32 y = 30.f;
  
@@ -8170,7 +8204,7 @@ index f9bd71d..d573d2e 100644
      // Screen title
      this->title->setFont(osu->getTitleFont());
      this->title->setSizeToContent(0, 0);
-@@ -1241,11 +1291,11 @@ void OsuDirectScreen::onResolutionChange(vec2 newResolution) {
+@@ -1241,11 +1293,11 @@ void OsuDirectScreen::onResolutionChange(vec2 newResolution) {
      const f32 x_start = Mc::min((f32)osu->getVirtScreenWidth() / 2.f - results_width / 2.f,
                                  newResolution.x - preview_column - results_width);
      x = x_start;
@@ -14670,7 +14704,7 @@ index c525f9c..f3666c0 100644
      // draw diff name
      McFont* fontBold = osu->getSongBrowserFontBold();
 diff --git a/src/App/Neomod/SpectatorScreen.cpp b/src/App/Neomod/SpectatorScreen.cpp
-index 76ad793..de40df8 100644
+index 76ad793..ce33d4e 100644
 --- a/src/App/Neomod/SpectatorScreen.cpp
 +++ b/src/App/Neomod/SpectatorScreen.cpp
 @@ -1,5 +1,6 @@
@@ -14688,7 +14722,17 @@ index 76ad793..de40df8 100644
  #include "RoomScreen.h"
  #include "Skin.h"
  #include "SongBrowser.h"
-@@ -70,6 +72,7 @@ void start(int user_id) {
+@@ -56,6 +58,9 @@ static Mc::Registration selection_hold;
+ 
+ void start(int user_id) {
+     Spectating::stop();
++    if(BanchoState::is_in_a_multi_room() && ui && ui->getRoomScreen()) {
++        ui->getRoomScreen()->ragequit(false);
++    }
+ 
+     Packet packet;
+     packet.id = OUTP_START_SPECTATING;
+@@ -70,6 +75,7 @@ void start(int user_id) {
      BanchoState::spectated_player_id = user_id;
      map_fetcher.clear();
      selection_hold = osu->getMusicTrack()->hold();
@@ -14696,7 +14740,7 @@ index 76ad793..de40df8 100644
  
      if(!db->isFinished() || db->isCancelled()) {
          // TODO: what happens if user cancels db load? probably nothing good...
-@@ -98,6 +101,9 @@ void forget() {
+@@ -98,6 +104,9 @@ void forget() {
      BanchoState::spectated_player_id = 0;
      map_fetcher.clear();
      selection_hold.reset();
@@ -14706,7 +14750,7 @@ index 76ad793..de40df8 100644
  }
  
  void stop() {
-@@ -118,6 +124,7 @@ void stop() {
+@@ -118,6 +127,7 @@ void stop() {
      BANCHO::Net::send_packet(packet);
  
      ui->setScreen(ui->getMainMenuBase());
@@ -14714,7 +14758,7 @@ index 76ad793..de40df8 100644
      soundEngine->play(osu->getSkin()->s_menu_back);
  }
  
-@@ -156,6 +163,13 @@ SpectatorScreen::SpectatorScreen() {
+@@ -156,6 +166,13 @@ SpectatorScreen::SpectatorScreen() {
      this->addBaseUIElement(this->stop_btn);
  }
  
@@ -14728,7 +14772,7 @@ index 76ad793..de40df8 100644
  void SpectatorScreen::controlClientState() {
      if(!BanchoState::spectating) return;
  
-@@ -182,9 +196,33 @@ void SpectatorScreen::controlClientState() {
+@@ -182,9 +199,33 @@ void SpectatorScreen::controlClientState() {
      }
  
      // gameplay buffer management & auto-seek (forwards only)
@@ -14764,7 +14808,7 @@ index 76ad793..de40df8 100644
          i32 leeway = map_iface->getSpectatingLeeway();
          if(map_iface->is_buffering) {
              // make sure music is actually paused
-@@ -194,7 +232,7 @@ void SpectatorScreen::controlClientState() {
+@@ -194,7 +235,7 @@ void SpectatorScreen::controlClientState() {
                  map_iface->bIsPaused = true;
              }
  
@@ -14773,7 +14817,7 @@ index 76ad793..de40df8 100644
                  debugLog("UNPAUSING: leeway: {:d}, music pos: {:d}", leeway, map_iface->getJudgeMusicPos());
                  osu->getMusicTrack()->play();
                  map_iface->bIsPlaying = true;
-@@ -216,10 +254,10 @@ void SpectatorScreen::controlClientState() {
+@@ -216,10 +257,10 @@ void SpectatorScreen::controlClientState() {
          }
  
          // make sure we're not too far behind the liveplay
@@ -14787,7 +14831,7 @@ index 76ad793..de40df8 100644
                  debugLog("We're {:d}ms behind, seeking to catch up to player...",
                           target - map_iface->getJudgeMusicPos());
                  map_iface->judge->bTempSeekNF = true;
-@@ -236,30 +274,83 @@ void SpectatorScreen::controlClientState() {
+@@ -236,30 +277,83 @@ void SpectatorScreen::controlClientState() {
      // clear all frames that aren't from the remote player's current map
      // (so we can be sure that user_info->map_md5 is our target)
      UserInfo *user_info = BANCHO::User::get_user_info(BanchoState::spectated_player_id, true);
@@ -14883,7 +14927,7 @@ index 76ad793..de40df8 100644
      if(this->player_updates.empty()) return;
      const auto &update = this->player_updates[0];
  
-@@ -267,13 +358,18 @@ void SpectatorScreen::controlClientState() {
+@@ -267,13 +361,18 @@ void SpectatorScreen::controlClientState() {
      i32 last_music_pos = -1000;
      if(!map_iface->judge->replay.empty()) last_music_pos = map_iface->judge->replay.back().cur_music_pos;
      if(update.music_pos < last_music_pos) {
@@ -14903,7 +14947,7 @@ index 76ad793..de40df8 100644
          } else {
              debugLog("Remote player seeked backwards, seeking to {:d}ms", target);
              map_iface->judge->bTempSeekNF = true;
-@@ -312,6 +408,9 @@ void SpectatorScreen::controlClientState() {
+@@ -312,6 +411,9 @@ void SpectatorScreen::controlClientState() {
              // some servers do a little too much caching, let's kick ourselves off the map
              user_info->map_id = 0;
              user_info->map_md5.clear();
@@ -14913,7 +14957,7 @@ index 76ad793..de40df8 100644
              break;
          }
          default:
-@@ -335,16 +434,33 @@ void SpectatorScreen::tick() {
+@@ -335,16 +437,33 @@ void SpectatorScreen::tick() {
      this->spectating->setText(tformat("Spectating {:s}", user_info->name));
  
      {
@@ -14955,7 +14999,7 @@ index 76ad793..de40df8 100644
          }
      }
  
-@@ -356,8 +472,12 @@ void SpectatorScreen::tick() {
+@@ -356,8 +475,12 @@ void SpectatorScreen::tick() {
              // this text shouldn't be visible, it's a failsafe in case we fucked up the complex db loading logic
              this->status->setText(tformat("Database not loaded, cannot install map"));
          } else if(fs.status == MapFetcher::Status::NotFound) {
@@ -14970,7 +15014,7 @@ index 76ad793..de40df8 100644
  
              if(user_info->map_md5 != this->last_failed_map) {
                  Packet packet;
-@@ -435,6 +555,15 @@ void SpectatorScreen::onKeyDown(KeyboardEvent &key) {
+@@ -435,6 +558,15 @@ void SpectatorScreen::onKeyDown(KeyboardEvent &key) {
  
  void SpectatorScreen::onStopSpectatingClicked() { Spectating::stop(); }
  
@@ -14986,7 +15030,7 @@ index 76ad793..de40df8 100644
  void SpectatorScreen::handleFrameBundle(PacketReader &packet) {
      if(!BanchoState::spectating) return;
  
-@@ -478,6 +607,30 @@ void SpectatorScreen::handleFrameBundle(PacketReader &packet) {
+@@ -478,6 +610,30 @@ void SpectatorScreen::handleFrameBundle(PacketReader &packet) {
      auto sequence = packet.read<u16>();
      (void)sequence;  // don't know how to use this
  
@@ -15017,7 +15061,7 @@ index 76ad793..de40df8 100644
      // some clients send frames in the wrong order, so we're correcting it here.
      Mc::ranges::stable_sort(update.replay_frames, [](const Replay::Frame &a, const Replay::Frame &b) {
          return a.cur_music_pos < b.cur_music_pos;
-@@ -489,5 +642,15 @@ void SpectatorScreen::handleFrameBundle(PacketReader &packet) {
+@@ -489,5 +645,15 @@ void SpectatorScreen::handleFrameBundle(PacketReader &packet) {
          update.music_pos = frame.cur_music_pos;
      }
  
@@ -16335,7 +16379,7 @@ index 8262790..e111a5e 100644
 +    bool lazer_grid_mode{false};
  };
 diff --git a/src/App/Neomod/UserStatsScreen.cpp b/src/App/Neomod/UserStatsScreen.cpp
-index cd364ff..ce3b488 100644
+index cd364ff..9ef7aba 100644
 --- a/src/App/Neomod/UserStatsScreen.cpp
 +++ b/src/App/Neomod/UserStatsScreen.cpp
 @@ -1,5 +1,7 @@
@@ -16346,7 +16390,7 @@ index cd364ff..ce3b488 100644
  
  #include "Bancho.h"
  #include "CBaseUIContainer.h"
-@@ -8,6 +10,9 @@
+@@ -8,11 +10,15 @@
  #include "Database.h"
  #include "DatabaseBeatmap.h"
  #include "Engine.h"
@@ -16356,7 +16400,13 @@ index cd364ff..ce3b488 100644
  #include "HUD.h"
  #include "OptionsOverlay.h"
  #include "Osu.h"
-@@ -44,8 +49,29 @@ void UserStatsScreen::draw() {
+ #include "Graphics.h"
+ #include "Replay.h"
++#include "RoomScreen.h"
+ #include "Skin.h"
+ #include "SongBrowser/ScoreButton.h"
+ #include "SongBrowser/SongBrowser.h"
+@@ -44,8 +50,29 @@ void UserStatsScreen::draw() {
      if(!this->isVisible()) return;
  
      auto screen = osu->getVirtScreenSize();
@@ -16388,7 +16438,44 @@ index cd364ff..ce3b488 100644
  
      ScreenBackable::draw();
      m_contextMenu->draw();
-@@ -122,8 +148,14 @@ void UserStatsScreen::updateLayout() {
+@@ -74,7 +101,15 @@ CBaseUIContainer *UserStatsScreen::setVisible(bool visible) {
+     return this;
+ }
+ 
+-void UserStatsScreen::onBack() { ui->setScreen(ui->getSongBrowser()); }
++void UserStatsScreen::onBack() {
++    if(BanchoState::is_in_a_multi_room()) {
++        ui->setScreen(ui->getRoomScreenBase());
++    } else if(BanchoState::spectating) {
++        ui->setScreen(ui->getSpectatorScreenBase());
++    } else {
++        ui->setScreen(ui->getSongBrowser());
++    }
++}
+ 
+ void UserStatsScreen::rebuildScoreButtons() {
+     // hard reset (delete)
+@@ -102,6 +137,19 @@ void UserStatsScreen::rebuildScoreButtons() {
+         button->setScore(*score, map, n, std::move(title), weight);
+         button->setClickCallback(SA::MakeDelegate([](ScoreButton *button) -> void {
+             const FinishedScore &btnsc = button->getScore();
++            if(BanchoState::is_in_a_multi_room()) {
++                if(BanchoState::room.is_host()) {
++                    if(const DatabaseBeatmap *diff = db->getBeatmapDifficulty(btnsc.beatmap_hash)) {
++                        ui->getRoomScreen()->set_current_map(diff);
++                    }
++                }
++                ui->setScreen(ui->getRoomScreenBase());
++                return;
++            }
++            if(BanchoState::spectating) {
++                ui->setScreen(ui->getSpectatorScreenBase());
++                return;
++            }
+             const CarouselNode diff_btn = ui->getSongBrowser()->getDiffNodeByHash(btnsc.beatmap_hash);
+             ui->setScreen(ui->getSongBrowser());
+             ui->getSongBrowser()->selectSongButton(diff_btn);
+@@ -122,8 +170,14 @@ void UserStatsScreen::updateLayout() {
  
      setSize(osu->getVirtScreenSize());
  
@@ -16405,7 +16492,7 @@ index cd364ff..ce3b488 100644
      m_scores->setPos(osu->getVirtScreenWidth() / 2 - m_scores->getSize().x / 2,
                       osu->getVirtScreenHeight() - scoreListHeight);
  
-@@ -141,8 +173,10 @@ void UserStatsScreen::updateLayout() {
+@@ -141,8 +195,10 @@ void UserStatsScreen::updateLayout() {
  
      m_scores->setScrollSizeToContent();
  

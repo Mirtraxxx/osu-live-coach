@@ -25,7 +25,9 @@
 #include "OsuDirectScreen.h"
 #include "Paths.h"
 #include "ResourceManager.h"
+#include "RoomScreen.h"
 #include "SongBrowser/SongBrowser.h"
+#include "SpectatorScreen.h"
 #include "Themes/Lazer/LazerNotificationHistory.h"
 #include "Themes/Lazer/OsuColour.h"
 #include "Themes/ThemeManager.h"
@@ -410,14 +412,24 @@ bool LazerToolbar::updatePopover(CBaseUIEventCtx &c) {
                 if(shuffleRect.contains(m) && osu && osu->getMusicTrack()) {
                     osu->getMusicTrack()->setLoop(!osu->getMusicTrack()->isLooped());
                 } else if(prevRect.contains(m) && ui && ui->getMainMenu()) {
-                    ui->getMainMenu()->selectPreviousRandomBeatmap();
+                    if(!BanchoState::is_in_a_multi_room() && !BanchoState::spectating) {
+                        ui->getMainMenu()->selectPreviousRandomBeatmap();
+                    }
                 } else if(playRect.contains(m) && osu && osu->getMusicTrack()) {
                     osu->getMusicTrack()->togglePause();
                 } else if(nextRect.contains(m) && ui && ui->getMainMenu()) {
-                    ui->getMainMenu()->selectRandomBeatmap();
+                    if(!BanchoState::is_in_a_multi_room() && !BanchoState::spectating) {
+                        ui->getMainMenu()->selectRandomBeatmap();
+                    }
                 } else if(playlistRect.contains(m) && ui && ui->getSongBrowser()) {
                     this->activePopover = Popover::None;
-                    ui->setScreen(ui->getSongBrowser());
+                    if(BanchoState::is_in_a_multi_room()) {
+                        if(BanchoState::room.is_host() && ui->getRoomScreen()) {
+                            ui->getRoomScreen()->onSelectMapClicked();
+                        }
+                    } else if(!BanchoState::spectating) {
+                        ui->setScreen(ui->getSongBrowser());
+                    }
                 }
             }
         } else if(this->activePopover == Popover::Profile) {
@@ -591,14 +603,21 @@ void LazerToolbar::onItemClick(const std::string &id) {
         }
     } else if(id == "home") {
         this->activePopover = Popover::None;
-        if(ui && ui->getMainMenu()) {
+        if(BanchoState::is_in_a_multi_room() && ui && ui->getRoomScreen()) {
+            ui->getRoomScreen()->ragequit();
+            if(ui->getMainMenu()) ui->setScreen(ui->getMainMenu());
+        } else if(BanchoState::spectating) {
+            Spectating::stop();
+        } else if(ui && ui->getMainMenu()) {
             ui->setScreen(ui->getMainMenu());
         }
     } else if(id == "ruleset_osu") {
         this->activePopover = Popover::None;
     } else if(id == "beatmaps") {
         this->activePopover = Popover::None;
-        if(ui && ui->getOsuDirectScreen()) {
+        if(BanchoState::is_in_a_multi_room() && BanchoState::room.is_host() && ui && ui->getRoomScreen()) {
+            ui->getRoomScreen()->onDownloadMapsClicked();
+        } else if(ui && ui->getOsuDirectScreen()) {
             ui->setScreen(ui->getOsuDirectScreen());
         }
     } else if(id == "collector") {
