@@ -5145,7 +5145,7 @@ index e1d17b9..627299d 100644
      }
  }
 diff --git a/src/App/Neomod/Editor/Timeline/Overview.cpp b/src/App/Neomod/Editor/Timeline/Overview.cpp
-index 585e7ed..c07aee5 100644
+index 585e7ed..aa8c5b7 100644
 --- a/src/App/Neomod/Editor/Timeline/Overview.cpp
 +++ b/src/App/Neomod/Editor/Timeline/Overview.cpp
 @@ -24,6 +24,8 @@ constexpr Color PREVIEW_COLOR{argb(150, 255, 247, 17)};
@@ -5261,7 +5261,7 @@ index 585e7ed..c07aee5 100644
          const f64 end = i + 1 < points.size() ? points[i + 1].time : (f64)this->state.clock.getLength();
 -        band(points[i].time, end, 0.36f, 0.64f, KIAI_COLOR);
 +        band(points[i].time, end, lazer ? 0.42f : 0.36f, lazer ? 0.58f : 0.64f,
-+             lazer ? style.palette.orange1.setA(0.55f) : KIAI_COLOR);
++             lazer ? Color(style.palette.orange1).setA(0.55f) : KIAI_COLOR);
      }
      for(const auto &b : this->state.document->getPrimitives().breaks) {
 -        band((f64)b.startTime, (f64)b.endTime, 0.4f, 0.6f, BREAK_COLOR);
