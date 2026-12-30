@@ -7,6 +7,7 @@
 #include "Chat.h"
 #include "DashboardActivityFormat.h"
 #include "DatabaseBeatmap.h"
+#include "EditorScreen.h"
 #include "Engine.h"
 #include "Environment.h"
 #include "Font.h"
@@ -486,7 +487,8 @@ bool LazerToolbar::updatePopover(CBaseUIEventCtx &c) {
 }
 
 void LazerToolbar::update(CBaseUIEventCtx &c) {
-    if(!ThemeManager::isLazer() || osu->isInPlayMode()) {
+    const bool inEditor = ui && ui->getEditorScreen() && ui->getEditorScreen()->isVisible();
+    if(!ThemeManager::isLazer() || osu->isInPlayMode() || inEditor) {
         this->activePopover = Popover::None;
         return;
     }
@@ -1107,7 +1109,8 @@ void LazerToolbar::drawPopover() {
 }
 
 void LazerToolbar::draw() {
-    if(!ThemeManager::isLazer() || osu->isInPlayMode()) return;
+    const bool inEditor = ui && ui->getEditorScreen() && ui->getEditorScreen()->isVisible();
+    if(!ThemeManager::isLazer() || osu->isInPlayMode() || inEditor) return;
 
     this->rebuildLayout();
     const float w = osu->getVirtScreenWidth();
