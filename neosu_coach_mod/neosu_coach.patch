@@ -3925,7 +3925,7 @@ index 86c936a..845887c 100644
  // - md5 (if non-empty) is looked up instead: it also resolves unsubmitted maps, which have no beatmap_id.
  // - set_id_hint > 0: cache and return immediately, skipping the network lookup.
 diff --git a/src/App/Neomod/Editor/Editor.cpp b/src/App/Neomod/Editor/Editor.cpp
-index 9586a21..e1ce669 100644
+index 9586a21..1d6e35f 100644
 --- a/src/App/Neomod/Editor/Editor.cpp
 +++ b/src/App/Neomod/Editor/Editor.cpp
 @@ -26,6 +26,7 @@
@@ -3976,21 +3976,7 @@ index 9586a21..e1ce669 100644
      void tick() override {
          CBaseUIContainer::tick();
          if(const vec2 size = HUD::getFpsCounterSize(); size != this->counterSize) {
-@@ -207,12 +220,210 @@ class FpsCorner final : public CBaseUIContainer {
-             this->requestLayout();
-         }
-     }
--    [[nodiscard]] vec2 getNaturalSize() override { return this->counterSize; }
-+    [[nodiscard]] vec2 getNaturalSize() override {
-+        if(this->counterSize.x <= 0.f) return this->counterSize;
-+        if(uiStyle().isLazer()) {
-+            // Leave comfortable room for the build stamp below the FPS counter so it never overlaps the Test button
-+            return {std::max(this->counterSize.x + uiStyle().px(14.f), uiStyle().px(136.f)), this->counterSize.y};
-+        }
-+        return this->counterSize;
-+    }
- 
-    private:
+@@ -213,6 +226,211 @@ class FpsCorner final : public CBaseUIContainer {
      vec2 counterSize{-1.f};
  };
  
@@ -4008,32 +3994,37 @@ index 9586a21..e1ce669 100644
 +        g->setColor(style.palette.bg3);
 +        g->fillRect(r);
 +
-+        // Circular edit badge on the left (matching OsuIcon.EditCircle)
-+        const float radius = style.px(10.5f);
++        // Crisp filled pencil badge (replaces accidental prohibited-sign slash)
 +        const vec2 iconC{r.getX() + style.px(19.f), r.getY() + r.getHeight() * 0.5f};
-+        constexpr int SEGS = 24;
-+        const float thick = std::max(1.6f, style.px(1.8f));
-+        const float inner = std::max(1.f, radius - thick);
-+        auto ring = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
-+        const Color white = style.palette.text;
-+        for(int i = 0; i < SEGS; ++i) {
-+            const float a0 = (float)i / SEGS * 6.2831853f;
-+            const float a1 = (float)(i + 1) / SEGS * 6.2831853f;
-+            const vec2 d0{std::cos(a0), std::sin(a0)}, d1{std::cos(a1), std::sin(a1)};
-+            const vec2 i0 = iconC + d0 * inner, o0 = iconC + d0 * radius;
-+            const vec2 i1 = iconC + d1 * inner, o1 = iconC + d1 * radius;
-+            ring->addVertices(std::array<vec3, 6>{vec3{i0.x, i0.y, 0.f}, vec3{o0.x, o0.y, 0.f}, vec3{o1.x, o1.y, 0.f},
-+                                                  vec3{i0.x, i0.y, 0.f}, vec3{o1.x, o1.y, 0.f}, vec3{i1.x, i1.y, 0.f}});
-+            ring->addColors(std::array<Color, 6>{white, white, white, white, white, white});
-+        }
++        const float badgeR = style.px(10.5f);
++        g->setColor(rgba(0x66FFCC, 0.14f));
++        g->fillRectf(Graphics::FillRectOptions{.x = iconC.x - badgeR,
++                                               .y = iconC.y - badgeR,
++                                               .width = badgeR * 2.f,
++                                               .height = badgeR * 2.f,
++                                               .cornerRadius = badgeR});
++        // Tilted filled pencil body + sharp triangular tip pointing down-left
++        const Color pCol = style.palette.highlight;
++        const float u = style.px(1.f);
++        auto pen = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
++        const vec2 axis{0.7071f * u, -0.7071f * u};
++        const vec2 norm{0.7071f * u, 0.7071f * u};
++        const vec2 a0 = iconC - axis * 2.2f - norm * 1.9f;
++        const vec2 a1 = iconC + axis * 4.8f - norm * 1.9f;
++        const vec2 a2 = iconC + axis * 4.8f + norm * 1.9f;
++        const vec2 a3 = iconC - axis * 2.2f + norm * 1.9f;
++        const vec2 tip = iconC - axis * 5.6f;
++        pen->addVertices(std::array<vec3, 9>{vec3{a0.x, a0.y, 0.f}, vec3{a1.x, a1.y, 0.f}, vec3{a2.x, a2.y, 0.f},
++                                             vec3{a0.x, a0.y, 0.f}, vec3{a2.x, a2.y, 0.f}, vec3{a3.x, a3.y, 0.f},
++                                             vec3{a0.x, a0.y, 0.f}, vec3{a3.x, a3.y, 0.f}, vec3{tip.x, tip.y, 0.f}});
++        pen->addColors(std::array<Color, 9>{pCol, pCol, pCol, pCol, pCol, pCol, style.palette.text, style.palette.text,
++                                            style.palette.text});
 +        g->setColor(Colors::WHITE);
-+        g->drawVAO(ring.get());
-+        // Diagonal pencil glyph inside ring
-+        const float p = radius * 0.42f;
-+        g->setColor(white);
-+        for(float o = -0.5f; o <= 0.5f; o += 1.f) {
-+            g->drawLinef(iconC.x - p + o, iconC.y + p, iconC.x + p + o, iconC.y - p);
-+        }
++        g->drawVAO(pen.get());
++
++        // Subtle right separator between branding and menu bar
++        g->setColor(rgba(0xFFFFFF, 0.08f));
++        g->fillRectf(r.getX() + r.getWidth() - 1.f, r.getY() + style.px(9.f), 1.f, r.getHeight() - style.px(18.f));
 +
 +        // "osu!" + "editor"
 +        McFont *font = style.fontBold();
@@ -4115,6 +4106,15 @@ index 9586a21..e1ce669 100644
 +            }
 +        };
 +
++        // Subtle horizontal slider rail behind the 8 beat divisor ticks
++        const float railH = std::max(2.f, style.px(2.f));
++        g->setColor(style.palette.border);
++        g->fillRectf(Graphics::FillRectOptions{.x = r.getX() + padX,
++                                               .y = midY - railH * 0.5f,
++                                               .width = usableW,
++                                               .height = railH,
++                                               .cornerRadius = railH * 0.5f});
++
 +        // Evenly spaced clickable preset ticks across 0..1 so 1/1..1/16 never pile up on top of each other
 +        const float tickW = std::max(2.5f, style.px(3.5f));
 +        const size_t n = BeatSnap::DIVISORS.size();
@@ -4188,7 +4188,7 @@ index 9586a21..e1ce669 100644
  CBaseUIBox *row(std::string name) {
      auto *box = new CBaseUIBox(CBaseUIBox::Axis::ROW, std::move(name));
      box->setGap(uiStyle().metrics.gap);
-@@ -230,7 +441,8 @@ std::string describe(const DatabaseBeatmap &map) {
+@@ -230,7 +448,8 @@ std::string describe(const DatabaseBeatmap &map) {
  // what the editor takes a dropped file for
  bool isImage(std::string_view path) {
      const std::string extension = SString::to_lower(Environment::getFileExtensionFromFilePath(path));
@@ -4198,7 +4198,7 @@ index 9586a21..e1ce669 100644
  }
  
  void notify(std::string text) { ui->getNotificationOverlay()->addNotification(std::move(text)); }
-@@ -317,12 +529,13 @@ Editor::Editor(std::span<const u8> session)
+@@ -317,12 +536,13 @@ Editor::Editor(std::span<const u8> session)
               this->session.open ? this->session.open->file : "none open", this->session.draft ? " (changed)" : "");
  
      const UIStyle &style = uiStyle();
@@ -4214,7 +4214,7 @@ index 9586a21..e1ce669 100644
  
      auto *menuBar = new CBaseUIMenuBar(*this->popups, "editor_menu");
      menuBar->add("editor_menu_file", _("File"), [this] { return this->fileMenu(); })
-@@ -331,11 +544,16 @@ Editor::Editor(std::span<const u8> session)
+@@ -331,11 +551,16 @@ Editor::Editor(std::span<const u8> session)
          ->add("editor_menu_timing", _("Timing"), [this] { return this->timingMenu(); })
          ->add("editor_menu_view", _("View"), [this] { return this->viewMenu(); })
          ->add("editor_menu_help", _("Help"), [this] { return this->helpMenu(); });
@@ -4232,7 +4232,7 @@ index 9586a21..e1ce669 100644
      this->tabs = new CBaseUITabBar("editor_tabs");
      this->tabs->add("editor_tab_compose", _("Compose"))
          ->add("editor_tab_timing", _("Timing"))
-@@ -365,38 +583,21 @@ Editor::Editor(std::span<const u8> session)
+@@ -365,38 +590,21 @@ Editor::Editor(std::span<const u8> session)
          ->add(newBeatmapButton, BoxItem::fit(BoxItem::Align::CENTER))
          ->add(new CBaseUIContainer(), BoxItem::flex());
  
@@ -4279,7 +4279,7 @@ index 9586a21..e1ce669 100644
      auto *divisor = new Stepper(
          "editor_divisor",
          [this](i32 by) {
-@@ -405,13 +606,83 @@ Editor::Editor(std::span<const u8> session)
+@@ -405,13 +613,83 @@ Editor::Editor(std::span<const u8> session)
              this->setDivisor(divisors[Mc::clamp<i64>(at + by, 0, (i64)divisors.size() - 1)]);
          },
          [this] { return fmt::format("1/{}", this->state.divisor); });
@@ -4315,15 +4315,15 @@ index 9586a21..e1ce669 100644
 +        this->timelineRow->setGap(0.f);
 +        this->timelineRow->add(timeline, BoxItem::flex())
 +            ->add(zoom, BoxItem::fixed(30.f))
-+            ->add(divisorBox, BoxItem::fixed(216.f));
++            ->add(divisorBox, BoxItem::fixed(148.f));
 +        this->content->add(this->timelineRow, BoxItem::fixed(84.f));
 +
 +        auto *middle = new CBaseUIBox(CBaseUIBox::Axis::ROW, "editor_middle");
 +        middle->setGap(0.f);
-+        middle->add(this->toolbox, BoxItem::fixed(188.f))
++        middle->add(this->toolbox, BoxItem::fixed(172.f))
 +            ->add(this->playfield, BoxItem::flex())
 +            ->add(this->emptyState, BoxItem::flex())
-+            ->add(this->sidebar, BoxItem::fixed(216.f))
++            ->add(this->sidebar, BoxItem::fixed(224.f))
 +            ->add(this->timing, BoxItem::flex())
 +            ->add(this->setup, BoxItem::flex())
 +            ->add(this->verify, BoxItem::flex())
@@ -4332,10 +4332,10 @@ index 9586a21..e1ce669 100644
 +
 +        this->bottomBar = new CBaseUIBox(CBaseUIBox::Axis::ROW, "editor_bottom");
 +        this->bottomBar->setGap(0.f);
-+        this->bottomBar->add(timeDisplay, BoxItem::fixed(166.f))
++        this->bottomBar->add(timeDisplay, BoxItem::fixed(158.f))
 +            ->add(new Overview(this->state), BoxItem::flex())
-+            ->add(new Transport(this->state), BoxItem::fixed(272.f))
-+            ->add(this->testButton, BoxItem::fixed(96.f))
++            ->add(new Transport(this->state), BoxItem::fixed(266.f))
++            ->add(this->testButton, BoxItem::fixed(104.f))
 +            ->add(new FpsCorner(), BoxItem::fit());
 +        this->content->add(this->bottomBar, BoxItem::fixed(56.f));
 +    } else {
@@ -4370,7 +4370,7 @@ index 9586a21..e1ce669 100644
  
      this->addBaseUIElement(this->content);
      this->addBaseUIElement(this->popups);
-@@ -792,15 +1063,65 @@ void Editor::tick() {
+@@ -792,15 +1070,65 @@ void Editor::tick() {
              ui->getEditorScreen()->sessionChanged();
          }
      }
@@ -4477,7 +4477,7 @@ index 4477263..5942e98 100644
  
  void SetupPanel::editVersion() {
 diff --git a/src/App/Neomod/Editor/Panels/Sidebar.cpp b/src/App/Neomod/Editor/Panels/Sidebar.cpp
-index 894f0bb..0c3ad37 100644
+index 894f0bb..4cb8a99 100644
 --- a/src/App/Neomod/Editor/Panels/Sidebar.cpp
 +++ b/src/App/Neomod/Editor/Panels/Sidebar.cpp
 @@ -25,6 +25,7 @@
@@ -4530,7 +4530,7 @@ index 894f0bb..0c3ad37 100644
 -    this->setPadding(style.metrics.padding);
 -    this->setGap(style.metrics.gap);
 +    const bool lazer = style.isLazer();
-+    this->setPadding(lazer ? 10.f : style.metrics.padding);
++    this->setPadding(lazer ? 8.f : style.metrics.padding);
 +    this->setGap(lazer ? 6.f : style.metrics.gap);
  
 -    this->newCombo = new CBaseUIStyledButton(_("New Combo"), "editor_new_combo");
@@ -4663,10 +4663,15 @@ index 894f0bb..0c3ad37 100644
          this->hitSounds[i]->setChecked(shown && compose.hasHitSound(HIT_SOUNDS[i]));
          Commands::hint(*this->hitSounds[i], Commands::Command::HITSOUND, HIT_SOUNDS[i]);
 diff --git a/src/App/Neomod/Editor/Panels/Stepper.cpp b/src/App/Neomod/Editor/Panels/Stepper.cpp
-index 104805d..c2a9b60 100644
+index 104805d..85dbe7f 100644
 --- a/src/App/Neomod/Editor/Panels/Stepper.cpp
 +++ b/src/App/Neomod/Editor/Panels/Stepper.cpp
-@@ -7,17 +7,47 @@
+@@ -3,25 +3,69 @@
+ 
+ #include "CBaseUIStyledButton.h"
+ #include "CBaseUIStyledLabel.h"
++#include "Graphics.h"
+ #include "UIStyle.h"
  
  #include <utility>
  
@@ -4696,7 +4701,7 @@ index 104805d..c2a9b60 100644
 +    const UIStyle &style = uiStyle();
 +    const bool lazer = style.isLazer();
 +    const bool isDivisor = (name == "editor_divisor");
-+    this->setGap(lazer ? 2.f : style.metrics.gap);
++    this->setGap(lazer ? 0.f : style.metrics.gap);
  
      auto *previous = new CBaseUIStyledButton("<", name + "_previous");
      previous->setClickCallback([step] { step(-1); });
@@ -4704,21 +4709,50 @@ index 104805d..c2a9b60 100644
      next->setClickCallback([step] { step(1); });
 -    this->label = new CBaseUIStyledLabel({}, name + "_value");
 +    if(lazer) {
-+        previous->setFlatStyle(true)->setToolIcon(CBaseUIStyledButton::ToolIcon::CHEV_LEFT)->setHeightUnits(24.f);
-+        next->setFlatStyle(true)->setToolIcon(CBaseUIStyledButton::ToolIcon::CHEV_RIGHT)->setHeightUnits(24.f);
++        previous->setFlatStyle(true)->setToolIcon(CBaseUIStyledButton::ToolIcon::CHEV_LEFT)->setHeightUnits(26.f);
++        next->setFlatStyle(true)->setToolIcon(CBaseUIStyledButton::ToolIcon::CHEV_RIGHT)->setHeightUnits(26.f);
 +    }
 +    this->label = isDivisor ? static_cast<CBaseUIStyledLabel *>(new BlueDivisorLabel(name + "_value"))
 +                            : new CBaseUIStyledLabel({}, name + "_value");
      this->label->setJustification(TEXT_JUSTIFICATION::CENTERED);
 -    this->add(previous, BoxItem::fit())->add(this->label, BoxItem::flex())->add(next, BoxItem::fit());
-+    this->add(previous, lazer ? BoxItem::fixed(24.f) : BoxItem::fit())
++    this->add(previous, lazer ? BoxItem::fixed(26.f) : BoxItem::fit())
 +        ->add(this->label, BoxItem::flex())
-+        ->add(next, lazer ? BoxItem::fixed(24.f) : BoxItem::fit());
++        ->add(next, lazer ? BoxItem::fixed(26.f) : BoxItem::fit());
  }
  
  Stepper::~Stepper() = default;
+ 
++void Stepper::draw() {
++    if(!this->isVisible()) return;
++    const UIStyle &style = uiStyle();
++    if(style.isLazer() && this->getName() != "editor_divisor") {
++        // Cohesive rounded pill connecting < value > into a single modern osu!lazer control
++        const McRect r = this->getRect();
++        g->setColor(style.palette.bg4);
++        g->fillRectf(Graphics::FillRectOptions{
++            .x = r.getX(), .y = r.getY(), .width = r.getWidth(), .height = r.getHeight(), .cornerRadius = style.px(5.f)});
++    }
++    CBaseUIBox::draw();
++}
++
+ void Stepper::tick() {
+     this->label->setText(this->text());
+     CBaseUIBox::tick();
+diff --git a/src/App/Neomod/Editor/Panels/Stepper.h b/src/App/Neomod/Editor/Panels/Stepper.h
+index 3b151cc..1d8772b 100644
+--- a/src/App/Neomod/Editor/Panels/Stepper.h
++++ b/src/App/Neomod/Editor/Panels/Stepper.h
+@@ -18,6 +18,7 @@ class Stepper final : public CBaseUIBox {
+     Stepper(const std::string &name, std::function<void(i32)> step, std::function<std::string()> text);
+     ~Stepper() override;
+ 
++    void draw() override;
+     void tick() override;
+ 
+    private:
 diff --git a/src/App/Neomod/Editor/Panels/TimeDisplay.cpp b/src/App/Neomod/Editor/Panels/TimeDisplay.cpp
-index 0847d76..0696dce 100644
+index 0847d76..d159d71 100644
 --- a/src/App/Neomod/Editor/Panels/TimeDisplay.cpp
 +++ b/src/App/Neomod/Editor/Panels/TimeDisplay.cpp
 @@ -6,6 +6,7 @@
@@ -4739,7 +4773,7 @@ index 0847d76..0696dce 100644
      const McFont *font = style.font();
      // a time as long as the song, every digit the widest one, after a '-'
      float digit = 0.f;
-@@ -142,6 +146,54 @@ vec2 TimeDisplay::getNaturalSize() {
+@@ -142,6 +146,53 @@ vec2 TimeDisplay::getNaturalSize() {
      return natural;
  }
  
@@ -4754,13 +4788,13 @@ index 0847d76..0696dce 100644
 +        g->fillRect(r);
 +
 +        const float padX = style.px(12.f);
-+        const float padTop = style.px(5.f);
-+        const float padBot = style.px(5.f);
++        const float padTop = style.px(6.f);
++        const float padBot = style.px(8.f);
++        const float innerH = std::max(1.f, r.getHeight() - padTop - padBot);
 +        if(this->field->isVisible()) {
 +            this->field->draw();
 +        } else {
-+            const McRect timeRect{r.getX() + padX, r.getY() + padTop, r.getWidth() - padX * 2.f,
-+                                  (r.getHeight() - padTop - padBot) * 0.62f};
++            const McRect timeRect{r.getX() + padX, r.getY() + padTop, r.getWidth() - padX * 2.f, innerH * 0.60f};
 +            if(this->bMouseInside && this->state.document) {
 +                g->setColor(rgba(0xFFFFFF, 0.10f));
 +                g->fillRectf(Graphics::FillRectOptions{.x = timeRect.getX() - style.px(3.f),
@@ -4775,9 +4809,8 @@ index 0847d76..0696dce 100644
 +            }
 +        }
 +
-+        const float subY = r.getY() + padTop + (r.getHeight() - padTop - padBot) * 0.62f;
-+        const McRect subRect{r.getX() + padX, subY, r.getWidth() - padX * 2.f,
-+                             (r.getHeight() - padTop - padBot) * 0.38f};
++        const float subY = r.getY() + padTop + innerH * 0.60f;
++        const McRect subRect{r.getX() + padX, subY, r.getWidth() - padX * 2.f, innerH * 0.40f};
 +        if(!this->lazerProgressText.empty()) {
 +            style.drawTextColored(subRect, this->lazerProgressText, TEXT_JUSTIFICATION::LEFT, style.palette.purple1,
 +                                  style.fontBold());
@@ -4794,7 +4827,7 @@ index 0847d76..0696dce 100644
  void TimeDisplay::tick() {
      // each field change that reads as a time is taken at once
      if(this->field->isVisible()) {
-@@ -156,21 +208,47 @@ void TimeDisplay::tick() {
+@@ -156,21 +207,47 @@ void TimeDisplay::tick() {
      if(!s.document) {
          this->time->setText({});
          this->progress->setText({});
@@ -5050,7 +5083,7 @@ index 5fd4677..6d8c7c0 100644
 +    std::array<CBaseUIStyledButton *, 3> hitSounds{};
  };
 diff --git a/src/App/Neomod/Editor/Panels/Transport.cpp b/src/App/Neomod/Editor/Panels/Transport.cpp
-index fc07284..ed30c78 100644
+index fc07284..d3ccad4 100644
 --- a/src/App/Neomod/Editor/Panels/Transport.cpp
 +++ b/src/App/Neomod/Editor/Panels/Transport.cpp
 @@ -2,13 +2,19 @@
@@ -5139,13 +5172,13 @@ index fc07284..ed30c78 100644
 -    this->setPadding(style.metrics.padding);
 -    this->setGap(style.metrics.gap);
 +    const bool lazer = style.isLazer();
-+    this->setPadding(lazer ? 8.f : style.metrics.padding);
-+    this->setGap(lazer ? 8.f : style.metrics.gap);
++    this->setPadding(lazer ? 10.f : style.metrics.padding);
++    this->setGap(lazer ? 10.f : style.metrics.gap);
  
      this->playButton = new EditorPauseButton(this->state.clock, "editor_play");
 -    this->add(this->playButton, BoxItem::fixed(style.metrics.controlHeight));
 -    // side by side, as tabs are
-+    this->add(this->playButton, BoxItem::fixed(lazer ? 38.f : style.metrics.controlHeight));
++    this->add(this->playButton, BoxItem::fixed(lazer ? 36.f : style.metrics.controlHeight));
 +
      auto *rates = new CBaseUIBox(Axis::ROW, "editor_rates");
 +    if(lazer) rates->setGap(4.f);
@@ -5635,7 +5668,7 @@ index 125540f..43ed3c1 100644
 +    bool builtForLazer{false};
  };
 diff --git a/src/App/Neomod/HUD.cpp b/src/App/Neomod/HUD.cpp
-index e634875..5b21b64 100644
+index e634875..5151c9c 100644
 --- a/src/App/Neomod/HUD.cpp
 +++ b/src/App/Neomod/HUD.cpp
 @@ -16,6 +16,7 @@
@@ -5646,7 +5679,15 @@ index e634875..5b21b64 100644
  #include "Engine.h"
  #include "Environment.h"
  #include "GameRules.h"
-@@ -300,6 +301,18 @@ void HUD::draw() {
+@@ -36,6 +37,7 @@
+ #include "SkinImage.h"
+ #include "SongBrowser/SongBrowser.h"
+ #include "SoundEngine.h"
++#include "EditorScreen.h"
+ #include "UI.h"
+ #include "VertexArrayObject.h"
+ #include "score.h"
+@@ -300,6 +302,18 @@ void HUD::draw() {
          if(cv::draw_accuracy.getBool()) this->drawAccuracy(score->getAccuracy() * 100.0f);
  
          if(osu->getModTarget() && cv::draw_target_heatmap.getBool()) this->drawTargetHeatmap(pf->fHitcircleDiameter);
@@ -5665,7 +5706,7 @@ index e634875..5b21b64 100644
      } else if(!cv::hud_shift_tab_toggles_everything.getBool()) {
          if(cv::draw_inputoverlay.getBool()) {
              const bool isAutoClicking = (osu->getModAuto() || osu->getModRelax());
-@@ -366,28 +379,87 @@ void HUD::draw() {
+@@ -366,28 +380,87 @@ void HUD::draw() {
          (cv::skip_breaks_enabled.getBool() && pf->getCurrentHitObjectIndex() > 0)))
          this->drawSkip();
  
@@ -5772,7 +5813,7 @@ index e634875..5b21b64 100644
          g->popTransform();
      }
  
-@@ -781,10 +853,13 @@ void HUD::drawFps() {
+@@ -781,10 +854,13 @@ void HUD::drawFps() {
          current_second = engine->getTime();
      }
  
@@ -5787,7 +5828,7 @@ index e634875..5b21b64 100644
      const std::string msString = fmt::format("{:.{}f} ms", frametime_ms, frametime_ms < 0.1 ? 2 : 1);
  
      const f32 dpiScale = Osu::getUIScale();
-@@ -825,9 +900,9 @@ void HUD::drawFps() {
+@@ -825,9 +901,9 @@ void HUD::drawFps() {
      {
          Color msColor{};
  
@@ -5799,7 +5840,7 @@ index e634875..5b21b64 100644
              msColor = rgb(0xdddd00);
          } else {
              const f32 pulse = std::abs(std::sin(engine->getTime() * 4));
-@@ -1277,6 +1352,24 @@ void HUD::drawAccuracy(f32 accuracy) {
+@@ -1277,6 +1353,24 @@ void HUD::drawAccuracy(f32 accuracy) {
  
  void HUD::drawSkip() {
      const f32 scale = cv::hud_scale.getFloat();
@@ -5824,7 +5865,7 @@ index e634875..5b21b64 100644
  
      g->setColor(Colors::WHITE);
      osu->getSkin()->i_play_skip.draw(osu->getVirtScreenSize() - (osu->getSkin()->i_play_skip.getSize() / 2.f) * scale,
-@@ -2659,6 +2752,217 @@ void HUD::resetHitErrorBar() { this->hiterrors.clear(); }
+@@ -2659,6 +2753,217 @@ void HUD::resetHitErrorBar() { this->hiterrors.clear(); }
  
  void HUD::resetInputOverlayTrail() {
      for(auto &blocks : this->inputOverlayTrails) blocks.clear();
@@ -6042,6 +6083,14 @@ index e634875..5b21b64 100644
  }
  
  McRect HUD::getSkipClickRect() {
+@@ -2693,6 +2998,7 @@ bool HUD::shouldDrawRuntimeInfo() {
+ 
+ void HUD::drawRuntimeInfo() {
+     if(!HUD::shouldDrawRuntimeInfo()) return;
++    if(ui && ui->getEditorScreen() && ui->getEditorScreen()->isVisible()) return;
+ 
+     // this information shouldn't scale with DPI
+     McFont *font = engine->getConsoleFont();
 diff --git a/src/App/Neomod/HUD.h b/src/App/Neomod/HUD.h
 index 49f0e7c..7fd6220 100644
 --- a/src/App/Neomod/HUD.h
@@ -20042,7 +20091,7 @@ index a25242a..8c92d56 100644
          }
          g->popTransform();
 diff --git a/src/GUI/CBaseUIMenuBar.cpp b/src/GUI/CBaseUIMenuBar.cpp
-index eaae31d..27dccda 100644
+index eaae31d..ca792b2 100644
 --- a/src/GUI/CBaseUIMenuBar.cpp
 +++ b/src/GUI/CBaseUIMenuBar.cpp
 @@ -3,6 +3,7 @@
@@ -20053,16 +20102,17 @@ index eaae31d..27dccda 100644
  #include "UIStyle.h"
  
  #include <utility>
-@@ -21,13 +22,25 @@ class CBaseUIMenuBar::Title final : public CBaseUIElement {
+@@ -21,13 +22,26 @@ class CBaseUIMenuBar::Title final : public CBaseUIElement {
                                              : this->bMouseInside               ? HOVERED
                                                                                 : NORMAL;
          const UIStyle &style = uiStyle();
 +        if(style.isLazer()) {
-+            // Exact EditorMenuBar.DrawableEditorBarMenuItem:
-+            // Background2 idle / Background1 hover or selected, Light3 idle text / Content1 bold hover text
++            // Unified sleek top bar menu item: sits seamlessly on bg3, lights up cleanly on hover/open
 +            const bool active = state == PRESSED || state == HOVERED;
-+            g->setColor(active ? style.palette.bg1 : style.palette.bg2);
-+            g->fillRect(this->getRect());
++            if(active) {
++                g->setColor(style.palette.bg1);
++                g->fillRect(this->getRect());
++            }
 +            style.drawTextColored(this->getRect(), this->label, TEXT_JUSTIFICATION::CENTERED,
 +                                  active ? style.palette.text : style.palette.light3,
 +                                  active ? style.fontBold() : style.font());
@@ -20083,10 +20133,10 @@ index eaae31d..27dccda 100644
  
     protected:
 diff --git a/src/GUI/CBaseUIStyledButton.cpp b/src/GUI/CBaseUIStyledButton.cpp
-index a027d3c..f7bb449 100644
+index a027d3c..9d227e5 100644
 --- a/src/GUI/CBaseUIStyledButton.cpp
 +++ b/src/GUI/CBaseUIStyledButton.cpp
-@@ -2,10 +2,172 @@
+@@ -2,10 +2,185 @@
  #include "CBaseUIStyledButton.h"
  
  #include "Font.h"
@@ -20147,13 +20197,26 @@ index a027d3c..f7bb449 100644
 +            drawDisc(center, r * 0.28f);
 +            break;
 +        case CBaseUIStyledButton::ToolIcon::SLIDER: {
-+            // Capsule slider silhouette
-+            const float w = r * 1.85f;
-+            const float h = r * 0.96f;
-+            g->fillRectf(Graphics::FillRectOptions{
-+                .x = center.x - w * 0.5f, .y = center.y - h * 0.5f, .width = w, .height = h, .cornerRadius = h * 0.5f});
-+            g->setColor(rgba(0x171C1A, 0.45f));
-+            drawDisc(vec2{center.x - w * 0.26f, center.y}, h * 0.26f);
++            // Crisp osu!lazer slider icon: two endpoints joined by a thick clean diagonal/horizontal track
++            const float dx = r * 0.56f;
++            const float dy = r * 0.22f;
++            const vec2 a{center.x - dx, center.y + dy};
++            const vec2 b{center.x + dx, center.y - dy};
++            const vec2 d = b - a;
++            const float len = std::hypot(d.x, d.y);
++            if(len > 0.1f) {
++                const vec2 n{-d.y / len, d.x / len};
++                const float half = std::max(1.2f, r * 0.22f);
++                auto vao = VertexArrayObject::temp(DrawPrimitive::TRIANGLES);
++                const vec2 p0 = a - n * half, p1 = b - n * half, p2 = b + n * half, p3 = a + n * half;
++                vao->addVertices(std::array<vec3, 6>{vec3{p0.x, p0.y, 0.f}, vec3{p1.x, p1.y, 0.f},
++                                                     vec3{p2.x, p2.y, 0.f}, vec3{p0.x, p0.y, 0.f},
++                                                     vec3{p2.x, p2.y, 0.f}, vec3{p3.x, p3.y, 0.f}});
++                vao->addColors(std::array<Color, 6>{color, color, color, color, color, color});
++                g->drawVAO(vao.get());
++            }
++            drawRing(a, r * 0.42f, std::max(1.5f, size * 0.11f));
++            drawDisc(b, r * 0.34f);
 +            break;
 +        }
 +        case CBaseUIStyledButton::ToolIcon::SPINNER:
@@ -20259,7 +20322,7 @@ index a027d3c..f7bb449 100644
  CBaseUIStyledButton::CBaseUIStyledButton(std::string text, std::string name)
      : CBaseUIButton(0, 0, 0, 0, std::move(name), std::move(text)) {}
  
-@@ -25,12 +187,126 @@ void CBaseUIStyledButton::draw() {
+@@ -25,12 +200,140 @@ void CBaseUIStyledButton::draw() {
                                          : this->bMouseInside                  ? HOVERED
                                                                                : NORMAL;
      const UIStyle &style = uiStyle();
@@ -20313,13 +20376,27 @@ index a027d3c..f7bb449 100644
 +    }
 +
 +    if(this->flatStyle && style.isLazer()) {
-+        const Color hoverBg = (this->toolIcon == ToolIcon::EXIT) ? rgb(0xD93848) : style.palette.bg1;
-+        style.drawFlatButton(rect, state, style.palette.bg2, hoverBg);
++        const bool isExit = (this->toolIcon == ToolIcon::EXIT);
++        const bool isChev = (this->toolIcon == ToolIcon::CHEV_LEFT || this->toolIcon == ToolIcon::CHEV_RIGHT);
++        if(isChev) {
++            if(state == HOVERED || state == PRESSED) {
++                g->setColor(rgba(0xFFFFFF, state == PRESSED ? 0.14f : 0.08f));
++                g->fillRectf(Graphics::FillRectOptions{.x = rect.getX() + 1.f,
++                                                       .y = rect.getY() + 1.f,
++                                                       .width = std::max(1.f, rect.getWidth() - 2.f),
++                                                       .height = std::max(1.f, rect.getHeight() - 2.f),
++                                                       .cornerRadius = style.px(4.f)});
++            }
++        } else {
++            const Color idleBg = isExit ? style.palette.bg3 : style.palette.bg2;
++            const Color hoverBg = isExit ? rgb(0xD93848) : style.palette.bg1;
++            style.drawFlatButton(rect, state, idleBg, hoverBg);
++        }
 +        if(this->toolIcon != ToolIcon::NONE) {
 +            const Color col = state == DISABLED                          ? style.palette.textDisabled
 +                              : (state == HOVERED || state == PRESSED) ? style.palette.text
 +                                                                       : style.palette.light3;
-+            drawVectorToolIcon(this->toolIcon, rect.getCenter(), std::min(rect.getWidth(), rect.getHeight()) * 0.56f,
++            drawVectorToolIcon(this->toolIcon, rect.getCenter(), std::min(rect.getWidth(), rect.getHeight()) * 0.54f,
 +                               col);
 +        } else {
 +            const Color col = state == DISABLED ? style.palette.textDisabled : style.palette.text;
@@ -20342,8 +20419,8 @@ index a027d3c..f7bb449 100644
 +                                                   .height = std::max(2.f, rect.getHeight() - padY * 2.f),
 +                                                   .cornerRadius = accentW * 0.5f});
 +        }
-+        const float iconBox = style.px(18.f);
-+        const float iconPad = style.px(10.f);
++        const float iconBox = style.px(16.f);
++        const float iconPad = style.px(8.f);
 +        const vec2 iconCenter{rect.getX() + iconPad + iconBox * 0.5f, rect.getY() + rect.getHeight() * 0.5f};
 +        const Color iconColor = state == DISABLED ? style.palette.textDisabled
 +                                : this->checked   ? style.palette.highlight
@@ -20351,10 +20428,10 @@ index a027d3c..f7bb449 100644
 +                                                   : style.palette.light3;
 +        drawVectorToolIcon(this->toolIcon, iconCenter, iconBox, iconColor);
 +
-+        const float textLeft = rect.getX() + iconPad + iconBox + style.px(8.f);
-+        float textRight = rect.getX() + rect.getWidth() - style.px(7.f);
++        const float textLeft = rect.getX() + iconPad + iconBox + style.px(6.f);
++        float textRight = rect.getX() + rect.getWidth() - style.px(6.f);
 +        if(!this->hotkeyLabel.empty()) {
-+            const float pillW = std::max(style.px(18.f), style.font()->getStringWidth(this->hotkeyLabel) + style.px(8.f));
++            const float pillW = std::max(style.px(16.f), style.font()->getStringWidth(this->hotkeyLabel) + style.px(6.f));
 +            const float pillH = std::min(rect.getHeight() - style.px(8.f), style.px(18.f));
 +            const McRect hkRect{textRight - pillW, rect.getY() + (rect.getHeight() - pillH) * 0.5f, pillW, pillH};
 +            g->setColor(this->checked ? rgba(0x131718, 0.42f) : rgba(0x131718, 0.50f));
@@ -20365,7 +20442,7 @@ index a027d3c..f7bb449 100644
 +                                                   .cornerRadius = style.px(3.f)});
 +            const Color hkCol = this->checked ? style.palette.highlight : style.palette.textDim;
 +            style.drawTextColored(hkRect, this->hotkeyLabel, TEXT_JUSTIFICATION::CENTERED, hkCol, style.fontBold());
-+            textRight -= pillW + style.px(5.f);
++            textRight -= pillW + style.px(4.f);
 +        }
 +        const McRect textRect{textLeft, rect.getY(), std::max(1.f, textRight - textLeft), rect.getHeight()};
 +        style.drawText(textRect, this->getText(), TEXT_JUSTIFICATION::LEFT, state, false, false,
@@ -20474,14 +20551,25 @@ index 740383a..dac8e65 100644
 +    float heightUnits{0.f};
  };
 diff --git a/src/GUI/CBaseUIStyledTextbox.cpp b/src/GUI/CBaseUIStyledTextbox.cpp
-index b9416f3..14f1e0e 100644
+index b9416f3..ef9cd71 100644
 --- a/src/GUI/CBaseUIStyledTextbox.cpp
 +++ b/src/GUI/CBaseUIStyledTextbox.cpp
-@@ -61,6 +61,7 @@ void CBaseUIStyledTextbox::draw() {
+@@ -15,6 +15,7 @@ CBaseUIStyledTextbox::CBaseUIStyledTextbox(std::string name) : CBaseUITextbox(0,
+     // (the style draws them)
+     this->setDrawBackground(false);
+     this->setDrawFrame(false);
++    this->setFont(uiStyle().font());
+ }
+ 
+ CBaseUIStyledTextbox::~CBaseUIStyledTextbox() = default;
+@@ -61,6 +62,10 @@ void CBaseUIStyledTextbox::draw() {
      using enum UIStyle::ControlState;
      const UIStyle::ControlState state = !this->isEnabled() ? DISABLED : this->bMouseInside ? HOVERED : NORMAL;
      const UIStyle &style = uiStyle();
-+    if(this->font != style.font()) this->setFont(style.font());
++    if(this->font != style.font()) {
++        this->setFont(style.font());
++        this->onResized();
++    }
      style.drawField(this->getRect(), state, this->isFocused());
  
      // the text, the selection and the caret (which keeps its blinking) in the style's colours
@@ -20498,7 +20586,7 @@ index 3f7104d..c9d5095 100644
      tab->setChecked(index == this->chosen);
      tab->setClickCallback([this, index] {
 diff --git a/src/GUI/UIStyle.cpp b/src/GUI/UIStyle.cpp
-index 03b51e5..5bb3305 100644
+index 03b51e5..e9dcc3d 100644
 --- a/src/GUI/UIStyle.cpp
 +++ b/src/GUI/UIStyle.cpp
 @@ -6,7 +6,9 @@
@@ -20598,7 +20686,7 @@ index 03b51e5..5bb3305 100644
      g->setColor(this->palette.panel);
      g->fillRect(rect);
      g->setColor(this->palette.border);
-@@ -32,18 +110,92 @@ void UIStyle::drawControl(const McRect &rect, ControlState state, bool checked)
+@@ -32,18 +110,94 @@ void UIStyle::drawControl(const McRect &rect, ControlState state, bool checked)
              g->setColor(checked ? this->palette.accentHovered : this->palette.controlHovered);
              break;
          case ControlState::PRESSED:
@@ -20649,13 +20737,15 @@ index 03b51e5..5bb3305 100644
 +        this->drawControl(rect, state, active);
 +        return;
 +    }
-+    // Exact EditorScreenSwitcherControl.cs: Background2 idle, Background1 hover, subtle Highlight1 glow + bottom bar
-+    g->setColor((state == ControlState::HOVERED || state == ControlState::PRESSED) ? this->palette.bg1
-+                                                                                   : this->palette.bg2);
-+    g->fillRect(rect);
-+    if(active) {
-+        g->setColor(rgba(0x66FFCC, 0.10f));
++    // Unified sleek top bar tab: sits seamlessly on bg3, subtle hover/active wash + Highlight1 bottom strip
++    if(state == ControlState::HOVERED || state == ControlState::PRESSED) {
++        g->setColor(this->palette.bg1);
 +        g->fillRect(rect);
++    } else if(active) {
++        g->setColor(rgba(0x66FFCC, 0.08f));
++        g->fillRect(rect);
++    }
++    if(active) {
 +        const float barH = std::max(2.f, std::round(this->px(3.f)));
 +        g->setColor(this->palette.highlight);
 +        g->fillRectf(rect.getX(), rect.getY() + rect.getHeight() - barH, rect.getWidth(), barH);
@@ -20693,7 +20783,7 @@ index 03b51e5..5bb3305 100644
      g->setColor(state == ControlState::DISABLED ? this->palette.panel : this->palette.background);
      g->fillRect(rect);
      g->setColor(focused                          ? this->palette.accent
-@@ -52,27 +204,48 @@ void UIStyle::drawField(const McRect &rect, ControlState state, bool focused) co
+@@ -52,27 +206,48 @@ void UIStyle::drawField(const McRect &rect, ControlState state, bool focused) co
      g->drawRect(rect);
  }
  
@@ -20750,7 +20840,7 @@ index 03b51e5..5bb3305 100644
      g->setColor(this->palette.control);
      g->fillRect(rect);
      g->setColor(this->palette.border);
-@@ -80,6 +253,13 @@ void UIStyle::drawPopup(const McRect &rect) const {
+@@ -80,6 +255,13 @@ void UIStyle::drawPopup(const McRect &rect) const {
  }
  
  void UIStyle::drawRow(const McRect &rect, ControlState state, bool selected) const {
@@ -20764,7 +20854,7 @@ index 03b51e5..5bb3305 100644
      if(selected) {
          g->setColor(state == ControlState::HOVERED ? this->palette.accentHovered : this->palette.accent);
      } else if(state == ControlState::HOVERED || state == ControlState::PRESSED) {
-@@ -91,15 +271,14 @@ void UIStyle::drawRow(const McRect &rect, ControlState state, bool selected) con
+@@ -91,15 +273,14 @@ void UIStyle::drawRow(const McRect &rect, ControlState state, bool selected) con
  }
  
  void UIStyle::drawSeparator(const McRect &rect) const {
