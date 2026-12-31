@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.3-beta (2026-12-30)
+
+- Redesigned the **Beatmap Editor** in the Lazer theme combining `osu!stable` floating-tile ergonomics with the app's cohesive dark Plum/Purple/Pink palette: full-bleed beatmap background, larger centered playfield, compact floating tool/toggle/sample/snap tiles with accurate hotkey badges, floating beatmap title pill, compact top/timeline/bottom bars with colored `BeatDivisor` ticks, crisp `9pt`/`15pt` typography across all panels/popups, and hidden global toolbar/build watermark.
+- Expanded Editor drag-and-drop background image support to `.webp` and `.bmp` (alongside `.jpg`/`.jpeg`/`.png`) with automatic copy into the map folder, live background reload, and confirmation toast.
+- Fixed **Multiplayer** map-pick click leaks, `!mp abort` black screen, and custom mods UI/sync in multiplayer rooms.
+- Tracked played maps in **Recently Played** during multiplayer sessions and polished room state sync.
+- Guarded the global top toolbar, spectating, user stats, lobby, and invite links during multiplayer gameplay/rooms.
+
 ## v0.1.2-beta (2026-12-29)
 
 - Redesigned **Mod Select** in the Lazer theme: hexagonal mod icons in slanted rows, a **speed ring** from 0.5x to 2.5x that pulses with the music, **speed presets** (click to use, right-click to remove, `+` to save), and CS/AR/OD/HP boxes you can drag (right-click to reset). It has its own backdrop, separate from Song Select.

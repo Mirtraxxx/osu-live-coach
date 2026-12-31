@@ -129,7 +129,7 @@ index 0260a76..2fad38e 100644
      AppDescriptor{"PlayfieldTest", [] -> App * { return new Mc::Tests::PlayfieldTest(); }},
      AppDescriptor{"SliderRenderTest", [] -> App * { return new Mc::Tests::SliderRenderTest(); }},
 diff --git a/src/App/Neomod/AboutScreen.cpp b/src/App/Neomod/AboutScreen.cpp
-index 7fbf2c8..f79c778 100644
+index 7fbf2c8..1cac667 100644
 --- a/src/App/Neomod/AboutScreen.cpp
 +++ b/src/App/Neomod/AboutScreen.cpp
 @@ -1,5 +1,8 @@
@@ -175,10 +175,14 @@ index 7fbf2c8..f79c778 100644
  
              const int margin = 0;
              const int marginX = margin + 10;
-@@ -83,6 +104,54 @@ class ChangelogTitleLabel final : public CBaseUILabel {
+@@ -83,6 +104,58 @@ class ChangelogTitleLabel final : public CBaseUILabel {
          : CBaseUILabel(0, 0, 0, 0, "", std::string{text}) {
          if(text.empty()) return;
  
++        if(text.starts_with("DesgracadaoOsu! 0.1.3 beta")) {
++            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.1.3-beta";
++            return;
++        }
 +        if(text.starts_with("DesgracadaoOsu! 0.1.2 beta")) {
 +            this->clickableURL = "https://github.com/Mirtraxxx/osu-live-coach/releases/tag/v0.1.2-beta";
 +            return;
@@ -230,7 +234,7 @@ index 7fbf2c8..f79c778 100644
          const auto [curVerStr, curVerNum] = parseVerFromText(text);
  
          // NOTE: PACKAGE_URL should point to https://github.com/neomodnet/neomod
-@@ -104,7 +173,7 @@ class ChangelogTitleLabel final : public CBaseUILabel {
+@@ -104,7 +177,7 @@ class ChangelogTitleLabel final : public CBaseUILabel {
      void draw() override {
          if(this->bVisible && this->isMouseInside() && !this->clickableURL.empty()) {
              // highlight if we have a clickable url
@@ -239,7 +243,7 @@ index 7fbf2c8..f79c778 100644
  
              const int marginY = 10;
              const int marginX = 10;
-@@ -131,6 +200,8 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
+@@ -131,6 +204,8 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
      const float dpiScale = Osu::getUIScale();
  
      for(CBaseUIButton *line : lines) {
@@ -248,7 +252,7 @@ index 7fbf2c8..f79c778 100644
          line->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
          line->setSizeToContent();
          line->setSizeY(line->getSize().y * 2.0f);
-@@ -143,6 +214,7 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
+@@ -143,6 +218,7 @@ void layoutLines(const std::vector<CBaseUIButton *> &lines, float &yCounter) {
  
  AboutScreen::AboutScreen() : ScreenBackable() {
      this->setPos(-1, -1);
@@ -256,7 +260,7 @@ index 7fbf2c8..f79c778 100644
  
      // the pages themselves are filled in lazily, on first selection of their tab
      const auto makeTab = [this](Tab tab, const std::string &name, std::string text) {
-@@ -203,7 +275,6 @@ void AboutScreen::setActiveTab(Tab tab) {
+@@ -203,7 +279,6 @@ void AboutScreen::setActiveTab(Tab tab) {
  
      for(size_t i = 0; i < NUM_TABS; i++) {
          const bool active = (i == static_cast<size_t>(tab));
@@ -264,7 +268,7 @@ index 7fbf2c8..f79c778 100644
          this->tabs[i].view->setVisible(active);
      }
  }
-@@ -304,13 +375,17 @@ void AboutScreen::updateLayout() {
+@@ -304,13 +379,17 @@ void AboutScreen::updateLayout() {
      const float dpiScale = Osu::getUIScale();
      const float margin = TAB_MARGIN * dpiScale;
      const float stripHeight = TAB_HEIGHT * dpiScale;
@@ -283,7 +287,7 @@ index 7fbf2c8..f79c778 100644
          page.button->onResized();  // HACKHACK: framework, setWidthToContent() does not update string metrics
          page.button->setWidthToContent(static_cast<int>(20 * dpiScale));
          tabWidth = Mc::max(tabWidth, page.button->getSize().x);
-@@ -318,9 +393,16 @@ void AboutScreen::updateLayout() {
+@@ -318,9 +397,16 @@ void AboutScreen::updateLayout() {
      tabWidth = Mc::min(tabWidth, (this->getSize().x - 2 * margin) / static_cast<f32>(NUM_TABS));
  
      for(size_t i = 0; i < NUM_TABS; i++) {
@@ -302,7 +306,7 @@ index 7fbf2c8..f79c778 100644
  
          // the pages start below the strip, so scrolled content gets clipped by it instead of
          // drawn underneath it
-@@ -342,13 +424,27 @@ void AboutScreen::layoutTab(Tab tab) {
+@@ -342,13 +428,27 @@ void AboutScreen::layoutTab(Tab tab) {
  
      float yCounter = 20 * dpiScale;
  
@@ -330,12 +334,23 @@ index 7fbf2c8..f79c778 100644
              changelog.title->onResized();  // HACKHACK: framework, setSizeToContent() does not update string metrics
              changelog.title->setSizeToContent();
  
-@@ -395,6 +491,146 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
+@@ -395,6 +495,157 @@ void AboutScreen::onChangeClicked(CBaseUIButton *button) {
  void AboutScreen::buildChangelog() {
      std::vector<CHANGELOG> changelogs;
  
++    CHANGELOG desgracadao_0_1_3_beta;
++    desgracadao_0_1_3_beta.title = "DesgracadaoOsu! 0.1.3 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_1_3_beta.changes = {
++        "- Redesigned the Beatmap Editor in the Lazer theme combining osu!stable floating-tile ergonomics with the app's cohesive dark Plum/Purple/Pink palette: full-bleed beatmap background, larger playfield, compact floating tool/snap tiles, floating beatmap title pill, colored BeatDivisor ticks, clean 9pt/15pt typography, and hidden global toolbar/build watermark.",
++        "- Expanded Editor drag-and-drop background image support to include .webp and .bmp (alongside .jpg/.jpeg/.png) with live reload and confirmation toast.",
++        "- Fixed Multiplayer map-picking click leaks, !mp abort black screen, and custom mod sync/UI in Multiplayer rooms.",
++        "- Tracked played maps in Recently Played during multiplayer sessions and polished room state sync.",
++        "- Added integration guards for top toolbar, spectating, stats, lobby, and invite links while in multiplayer.",
++    };
++    changelogs.push_back(std::move(desgracadao_0_1_3_beta));
++
 +    CHANGELOG desgracadao_0_1_2_beta;
-+    desgracadao_0_1_2_beta.title = "DesgracadaoOsu! 0.1.2 beta (" CHANGELOG_TIMESTAMP ")";
++    desgracadao_0_1_2_beta.title = "DesgracadaoOsu! 0.1.2 beta (2026-12-29)";
 +    desgracadao_0_1_2_beta.changes = {
 +        "- Redesigned Mod Select in the Lazer theme: hexagonal mod icons, a speed ring from 0.5x to 2.5x that pulses with the music, speed presets, and CS/AR/OD/HP boxes to drag.",
 +        "- Fixed the Lazer main menu repeating the hover sound non-stop while the mouse rested on a button.",
@@ -4569,7 +4584,7 @@ index 4477263..5942e98 100644
  
  void SetupPanel::editVersion() {
 diff --git a/src/App/Neomod/Editor/Panels/Sidebar.cpp b/src/App/Neomod/Editor/Panels/Sidebar.cpp
-index 894f0bb..ebd20a7 100644
+index 894f0bb..5b91878 100644
 --- a/src/App/Neomod/Editor/Panels/Sidebar.cpp
 +++ b/src/App/Neomod/Editor/Panels/Sidebar.cpp
 @@ -25,6 +25,7 @@
@@ -4745,7 +4760,7 @@ index 894f0bb..ebd20a7 100644
 +    if(lazer) {
 +        this->gridSnap->setTileStyle(true)
 +            ->setToolIcon(CBaseUIStyledButton::ToolIcon::GRID_SNAP)
-+            ->setHotkeyLabel("G")
++            ->setHotkeyLabel("T")
 +            ->setHeightUnits(50.f);
 +    }
      this->gridSnap->setClickCallback([this, toggle] { toggle(this->state.gridSnap); });
@@ -4758,7 +4773,7 @@ index 894f0bb..ebd20a7 100644
 +    if(lazer) {
 +        this->distanceSnap->setTileStyle(true)
 +            ->setToolIcon(CBaseUIStyledButton::ToolIcon::DISTANCE_SNAP)
-+            ->setHotkeyLabel("T")
++            ->setHotkeyLabel("Y")
 +            ->setHeightUnits(50.f);
 +    }
      this->distanceSnap->setClickCallback([this, toggle] { toggle(this->state.distanceSnap); });
@@ -6794,7 +6809,7 @@ index af56e20..29dd444 100644
      CBaseUIScrollView* list;
      i32 room_to_join{0};
 diff --git a/src/App/Neomod/MainMenu.cpp b/src/App/Neomod/MainMenu.cpp
-index 6a65d7d..56a19a3 100644
+index 6a65d7d..3c3a804 100644
 --- a/src/App/Neomod/MainMenu.cpp
 +++ b/src/App/Neomod/MainMenu.cpp
 @@ -1,5 +1,6 @@
@@ -6945,7 +6960,7 @@ index 6a65d7d..56a19a3 100644
 -        this->versionButton->setTextColor(rgb(255, 220, 220))->setText(versionString);
 -    } else {
 -        static std::string versionString = tformat("Version {:.2f}", cv::version.getFloat());
-+            tformat("DesgracadaoOsu! 0.1.2 beta ({:s})", cv::build_timestamp.getString());
++            tformat("DesgracadaoOsu! 0.1.3 beta ({:s})", cv::build_timestamp.getString());
          this->versionButton->setTextColor(rgb(255, 255, 255))->setText(versionString);
      }
  
